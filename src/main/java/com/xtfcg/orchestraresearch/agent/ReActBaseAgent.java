@@ -1,0 +1,419 @@
+package com.xtfcg.orchestraresearch.agent;
+
+import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.io.resource.ResourceUtil;
+import cn.hutool.core.map.MapUtil;
+import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONObject;
+import cn.hutool.json.JSONUtil;
+import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
+import com.xtfcg.orchestraresearch.agent.bean.ReActInput;
+import com.xtfcg.orchestraresearch.config.ModelConfig;
+import com.xtfcg.orchestraresearch.config.ReActConfig;
+import com.xtfcg.orchestraresearch.message.MessageSession;
+import jakarta.annotation.Resource;
+import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.definition.DefaultToolDefinition;
+import org.springframework.ai.tool.definition.ToolDefinition;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Slf4j
+public abstract class ReActBaseAgent extends BaseAgent{
+
+    public static final String AGENT_OUTPUT_METHOD = "AgentOutput";
+
+    @Resource
+    protected ReActConfig reActConfig;
+    @Resource(name = ModelConfig.MAIN_AGENT_MODEL_CONFIG)
+    private ModelConfig.BaseModelConfig modelConfig;
+    // 注入 AiConfig 中定义的 chatClient（绑定 mainAgentModel）
+    @Resource(name = "chatClient")
+    private ChatClient chatClient;
+
+    @Getter
+    protected int currentStep = 1;
+
+    protected MessageSession messageSession;
+    // 是否停止标识
+    private boolean agentStop = false;
+    // 最终结果
+    private String finalResult;
+
+    // 定义动作映射，key为动作名称，value为动作执行函数（key：参数，value：执行返回值）
+    // 由子类在 initActionMao() 中注册，与传入的 schema 中的 action 定义一一对应
+    protected final Map<String, Function<Map<String, Object>, String>> actionRegistry = new HashMap<>();
+    // 工具定义
+    private DefaultToolDefinition toolDefinition;
+    // 工具定义结构内容
+    private String toolSchema;
+
+    public ReActBaseAgent(MessageSession messageSession) {
+        this(messageSession, "schema/schemaBaseReAct.json");
+    }
+
+    public ReActBaseAgent(MessageSession messageSession, String toolSchemaPath) {
+        this.messageSession = messageSession;
+        this.toolSchema = ResourceUtil.readStr(toolSchemaPath, StandardCharsets.UTF_8);
+        this.refreshToolDefinition();
+    }
+
+    @Override
+    protected String solve(String task) {
+        return this.reActSolve(task);
+    }
+
+    public String reActSolve(String task) {
+        // 初始化当前步骤
+        this.currentStep = 1;
+        // 初始化动作列表
+        this.initActionMap();
+        // 定义输入消息列表
+        List<Message> inputList = new LinkedList<>();
+        // 将当前任务加入到列表中
+        this.addInitInput(inputList, task);
+
+        // 定义token计数器
+        var tokenCount = new AtomicLong(0L);
+
+        // 如果没有标记为停止，并且当前的步骤小于等于最大步骤
+        while (!this.agentStop && this.currentStep <= this.reActConfig.getMaxStep()) {
+            this.buildCurrentParse(inputList);
+            this.callingLLM(inputList, tokenCount);
+            log.info("step:{},tokenCount:{}", this.currentStep, tokenCount.get());
+            log.info("[{}👆]------------------", getClass().getSimpleName());
+            this.currentStep++;
+        }
+
+        // 最后一步检查
+        if (this.currentStep >= this.reActConfig.getMaxStep() && !this.agentStop){
+            String text = """
+                    注意，你的执行已达到最大步数限制，请立即使用done操作返回截至到目前的工作成果，
+                    需要包含具体的内容，不允许任何省略，最后总结尚未完成的任务并对遇到的问题加以说明
+                    """;
+            inputList.add(new UserMessage(text));
+            this.callingLLM(inputList, tokenCount);
+        }
+        return finalResult;
+    }
+
+    protected void refreshToolDefinition() {
+        JSONObject jsonObject = JSONUtil.parseObj(this.toolSchema);
+        this.toolDefinition = new DefaultToolDefinition(
+                jsonObject.getStr("name"),
+                jsonObject.getStr("description"),
+                jsonObject.getStr("inputSchema"));
+    }
+
+    /**
+     * 调用 LLM
+     */
+    private void callingLLM(List<Message> inputList, AtomicLong tokenCount) {
+        ChatResponse chatResponse;
+        try {
+            DashScopeChatOptions chatOptions = DashScopeChatOptions.builder()
+                    .internalToolExecutionEnabled(false)
+                    .toolChoice("{\"type\":\"function\",\"function\":{\"name\":\"AgentOutput\"}}")
+                    .build();
+
+            if (modelConfig.isStream()){
+                // 流式调用：收集所有 chunk 后聚合成一个完整响应
+                var chunks = this.chatClient().prompt()
+                        .messages(inputList)
+                        .toolCallbacks(this.getToolCallbacks())
+                        .options(chatOptions)
+                        .stream()
+                        .chatResponse()
+                        .collectList()
+                        .block();
+                chatResponse = this.mergeStreamingChunks(chunks);
+            } else {
+                // 非流式调用
+                chatResponse = this.chatClient().prompt()
+                        .messages(inputList)
+                        .toolCallbacks(this.getToolCallbacks())
+                        .options(chatOptions)
+                        .call()
+                        .chatResponse();
+            }
+        } catch (Exception e) {
+            log.error("调用AI大模型时出错！", e);
+            throw new RuntimeException(e);
+        }
+
+        // 统计 token 使用量
+        Optional.of(chatResponse)
+                .map(ChatResponse::getMetadata)
+                .map(ChatResponseMetadata::getUsage)
+                .map(Usage::getTotalTokens)
+                .ifPresent(tokenCount::addAndGet);
+
+        // 处理响应
+        Optional.of(chatResponse)
+                .map(ChatResponse::getResult)
+                .map(Generation::getOutput)
+                .ifPresent(assistantMessage -> this.processResponse(assistantMessage, inputList));
+    }
+
+    private void processResponse(AssistantMessage assistantMessage, List<Message> inputList) {
+        var text = assistantMessage.getText();
+        log.info("开始处理大模型的响应，内容：{}", text);
+        if (assistantMessage.hasToolCalls()) {
+            if (assistantMessage.getToolCalls().size() > 1) {
+                log.warn("找到1个以上的工具执行请求列表:{}", assistantMessage.getToolCalls());
+            }
+
+            var tool = CollUtil.getFirst(assistantMessage.getToolCalls());
+            if (StrUtil.equalsIgnoreCase(tool.name(), AGENT_OUTPUT_METHOD)) {
+                var reActInput = JSONUtil.toBean(tool.arguments(), ReActInput.class);
+                this.agentOutput(reActInput, inputList, assistantMessage);
+            } else {
+                log.error("未知工具名称:{}", tool.name());
+            }
+            return;
+        }
+    }
+
+    private void agentOutput(ReActInput reActInput, List<Message> inputList, AssistantMessage assistantMessage) {
+        var status = reActInput.getStatus();
+        log.info("🏹 previous goal:{}", status.getEvaluationPreviousGoal());
+        log.info("💾 memory:{}", status.getMemory());
+        log.info("🧠 thinking:{}", status.getThinking());
+
+        // 向客户端发送消息
+        this.messageSession.sendMessage(String.format("[%s]%s", this.name(), status.getThinking()));
+
+        // 获取动作列表
+        var srcActionList = reActInput.getAction();
+        log.info("🛠 action:{}", reActInput.getAction());
+
+        var processActionList = new LinkedList<Map<String, Object>>();
+        var resultBuilder = new StringBuilder();
+
+        // 1.run all action
+        for (var action : srcActionList) {
+            processActionList.add(action);
+            var actName = action.keySet().stream().findFirst().orElseThrow();
+            try {
+                var actionResult = actionRegistry.get(actName).apply(BeanUtil.beanToMap(action.get(actName)));
+                resultBuilder.append(action).append("->").append(actionResult).append("\n");
+            } catch (Exception e) {
+                log.error("error in running action:{}", action, e);
+                resultBuilder.append(action).append("->").append("Exception:").append(StrUtil.truncateUtf8(e.getMessage(), 32)).append('\n');
+                break;
+            }
+            // 如果当前动作不是最后一个动作，并且状态发生了显著变化，则通过 break 提前终止循环。
+            if (srcActionList.indexOf(action) != srcActionList.size() -1 && this.isStatusSignificantChanged()){
+                break;
+            }
+        }
+
+        if (processActionList.size() < srcActionList.size()) {
+            // 如果已经执行的动作数量小于总动作数量，则说明状态发生了显著变化，需要忽略已经执行的动作。
+            // 注意：前面的操作会导致上下文发生重大变化，忽略以下操作：
+            resultBuilder.append("NOTICE:previous action leads a significant change on context,ignore following action:");
+            var ignore = new ArrayList<>(srcActionList);
+            ignore.removeAll(processActionList);
+            ignore.forEach(act -> {
+                resultBuilder.append(act);
+                resultBuilder.append("\n");
+            });
+            // 您应该根据最新状态继续操作
+            resultBuilder.append("You should continue you step based on the newest status");
+        }
+
+        // 2.得到结果
+        var actionResult = resultBuilder.toString();
+        log.info("📃 obs:{}", actionResult);
+
+        // 3.按当前结果重建消息列表（历史部分）
+        // 删除最新的聊天消息（UserMessage）
+        inputList.remove(inputList.size() - 1);
+        // 把响应加入到输入列表中
+        inputList.add(assistantMessage);
+        if (assistantMessage.hasToolCalls()) {
+            var toolCall = CollUtil.getFirst(assistantMessage.getToolCalls());
+            // 添加工具消息响应
+            var toolResponseMessage = ToolResponseMessage.builder()
+
+
+                    .responses(List.of(new ToolResponseMessage.ToolResponse(toolCall.id(), toolCall.name(), "success")))
+                    .build();
+            inputList.add(toolResponseMessage);
+        }
+        inputList.add(new UserMessage(String.format("思路'%s'的行动结果如下:\n%s", status.getThinking(), actionResult)));
+    }
+
+    /**
+     * 结束 Agent 循环：记录最终结果并停止迭代。
+     * 由 done 动作等终止型动作调用。
+     *
+     * @param result 最终结果
+     */
+    protected void finish(String result) {
+        this.finalResult = result;
+        this.agentStop = true;
+    }
+
+    /**
+     * 将流式响应的多个 chunk 聚合成一个完整的 ChatResponse。
+     * 流式场景下：文本按分片累积、工具调用参数按 id 合并分片、metadata 取最后一个 chunk。
+     *
+     * @param chunks 流式响应分片列表
+     * @return 聚合后的完整响应
+     */
+    private ChatResponse mergeStreamingChunks(List<ChatResponse> chunks) {
+        if (CollUtil.isEmpty(chunks)) {
+            throw new RuntimeException("流式响应为空");
+        }
+
+        // 1. 拼接完整文本
+        var text = chunks.stream()
+                .map(ChatResponse::getResult)
+                .filter(Objects::nonNull)
+                .map(Generation::getOutput)
+                .filter(Objects::nonNull)
+                .map(AssistantMessage::getText)
+                .filter(StrUtil::isNotBlank)
+                .collect(Collectors.joining());
+
+        // 2. 工具调用按 id 合并（流式下 arguments 会跨 chunk 分片）
+        var toolCallMap = new LinkedHashMap<String, AssistantMessage.ToolCall>();
+        for (var chunk : chunks) {
+            var output = chunk.getResult() == null ? null : chunk.getResult().getOutput();
+            if (output == null) {
+                continue;
+            }
+            for (var toolCall : output.getToolCalls()) {
+                toolCallMap.merge(toolCall.id(), toolCall,
+                        (prev, cur) -> new AssistantMessage.ToolCall(prev.id(), prev.type(), prev.name(),
+                                prev.arguments() + cur.arguments()));
+            }
+        }
+
+        // 3. 完整响应：文本 + 合并后的工具调用 + 最后一个 chunk 的元数据（usage/finishReason）
+        var assistantMessage = AssistantMessage.builder()
+                .content(text)
+                .properties(Map.of())
+                .toolCalls(new ArrayList<>(toolCallMap.values()))
+                .build();
+        return ChatResponse.builder()
+                .generations(List.of(new Generation(assistantMessage)))
+                .metadata(chunks.get(chunks.size() - 1).getMetadata())
+                .build();
+    }
+
+    protected boolean isStatusSignificantChanged() {
+        return false;
+    }
+
+    private List<ToolCallback> getToolCallbacks() {
+        return List.of(new ToolCallback() {
+            @Override
+            public ToolDefinition getToolDefinition() {
+                return toolDefinition;
+            }
+
+            @Override
+            public String call(String toolInput) {
+                throw new UnsupportedOperationException("toolCalling should controlled by native program.");
+            }
+        });
+    }
+
+    private void buildCurrentParse(List<Message> inputList) {
+        inputList.add(new UserMessage(this.getCurrentStatus()));
+    }
+
+    /**
+     *  获取任务当前的状态数据，使用L2M规则每次放入上下文最末端
+     * @return
+     */
+    protected abstract String getCurrentStatus();
+
+    /**
+     * 1.增加SystemMessage
+     * 2.增加主任务对应的UserMessage
+     * 3.增加One-Shot Example（可选）
+     */
+    protected abstract void addInitInput(List<Message> inputList, String task);
+
+    /**
+     * 初始化action方法绑定，应与构造参数中传入的schema匹配
+     */
+    protected void initActionMap() {
+        actionRegistry.put("done", paramMap -> {
+            var result = MapUtil.getStr(paramMap, "text");
+            this.done(result);
+            return result;
+        });
+        toolCallbackProvider().forEach(this::mergeByToolCallbackProvider);
+    }
+
+    protected List<ToolCallbackProvider> toolCallbackProvider() {
+        return List.of();
+    }
+
+    /**
+     * 将已有Tool的定义并入ReAct的Schema中，例如MCP服务提供的能力
+     */
+    private void mergeByToolCallbackProvider(ToolCallbackProvider toolCallback) {
+        // 读取原始的工具定义
+        JSONObject jsonObject = JSONUtil.parseObj(this.toolSchema);
+        String expression = "inputSchema.properties.action.items.properties";
+        // 读取具体工具的定义
+        JSONObject actionEntry = jsonObject.getByPath(expression, JSONObject.class);
+        for (ToolCallback tool : toolCallback.getToolCallbacks()) {
+            var def = tool.getToolDefinition();
+            // 将子类中定义的工具加入到工具定义中
+            actionEntry.set(def.name(), JSONUtil.parseObj(def.inputSchema()));
+            actionRegistry.put(def.name(), mp -> tool.call(JSONUtil.toJsonStr(mp)));
+        }
+        // 回写到原始对象中
+        jsonObject.putByPath(expression, actionEntry);
+        this.toolSchema = jsonObject.toString();
+        this.refreshToolDefinition();
+    }
+
+    /**
+     * 完成动作
+     */
+    protected void done(String result) {
+        this.agentStop = true;
+        this.finalResult = result;
+    }
+
+    public void resetReActConfig(Consumer<ReActConfig> cons) {
+        cons.accept(reActConfig);
+    }
+
+    @Override
+    public ChatClient chatClient() {
+        return this.chatClient;
+    }
+}

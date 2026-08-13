@@ -1,0 +1,75 @@
+server:
+  port: 8090  #端口
+  tomcat:
+    uri-encoding: UTF-8   #服务编码
+
+spring:
+  application:
+    name: OrchestraResearch
+
+  # 排除 DashScope 全家自动配置：模型由 ModelConfig 手写管理（agent-model / plan-model 走火山 ARK），
+  # 不依赖 spring.ai.dashscope.api-key，避免自动配置创建未使用的 bean（agent/audio/image/video 等）
+  autoconfigure:
+    exclude:
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeChatAutoConfiguration
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeAgentAutoConfiguration
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeImageAutoConfiguration
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeVideoAutoConfiguration
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeAudioSpeechAutoConfiguration
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeAudioTranscriptionAutoConfiguration
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeRerankAutoConfiguration
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeEmbeddingAutoConfiguration
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeAsyncToolCallingManagerAutoConfiguration
+
+  elasticsearch:
+    uris: http://127.0.0.1:9201
+    socket-timeout: 10s
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/knowledge_db
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:password}
+    driver-class-name: org.postgresql.Driver
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: 123456
+      database: 2
+  ai:
+    alibaba:
+      toolcalling:
+        tavilysearch:
+          # 空默认值：未配置 TAVILY_API_KEY 时自动配置跳过，不阻塞启动/测试
+          api-key: ${TAVILY_API_KEY:}
+
+# ========== 提示词加载路径 ==========
+prompt:
+  locale: /prompts
+
+
+agent-model:
+  base-url: https://ark.cn-beijing.volces.com/api/
+  api-key: ${AGENT_API_KEY}
+  model-name: deepseek-v4-flash-ga-260731
+  completions-path: /v3/chat/completions
+  stream: false
+plan-model:
+  base-url: https://ark.cn-beijing.volces.com/api/
+  api-key: ${AGENT_API_KEY}
+  model-name: deepseek-v4-pro-260425
+  completions-path: /v3/chat/completions
+
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+
+xtfcg:
+  memory:
+    max: 100
+
+logging:
+  level:
+    com.alibaba.cloud.ai: DEBUG
+    org.springframework.ai: DEBUG
