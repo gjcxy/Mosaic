@@ -17,6 +17,8 @@ public interface Constant {
         String RESEARCH_PLANNER_SYSTEM = "ResearchPlannerSystem";
         String RESEARCH_PLANNER_USER_TASK = "ResearchPlannerUserTask";
         String PLANNING_STATUS_CONTEXT = "PlanningStatusContext";
+        String SUB_TASK_EXECUTOR = "SubTaskExecutor";                       // ReAct 类 Agent 的子任务合并模板
+        String SUB_TASK_EXECUTOR_GENERATION = "SubTaskExecutorGeneration";  // 生成类 Agent 的子任务合并模板（无 done 指令）
 
         // ==================== Researcher Agent（研究员/采集智能体） ====================
         String BROWSER_COLLECTOR_SYSTEM = "BrowserCollectorSystem";
@@ -24,11 +26,15 @@ public interface Constant {
         String CONTENT_EXTRACTOR = "ContentExtractor";
         String BROWSER_STATUS_CONTEXT = "BrowserStatusContext";
 
+        // ==================== Analyst Agent（分析师智能体） ====================
+        String DATA_ANALYST_SYSTEM = "DataAnalystSystem";
+        String DATA_ANALYST_USER_TASK = "DataAnalystUserTask";
+
         // ==================== Writer Agent（作家/报告生成智能体） ====================
-        String REPORT_TABLE_GENERATOR = "ReportTableGenerator";   // 对应原 promptTable / promptVisionExtract
-        String REPORT_CHART_GENERATOR = "ReportChartGenerator";   // 对应原 promptChart
+        String REPORT_WRITER_SYSTEM = "ReportWriterSystem";
+        String REPORT_TABLE_GENERATOR = "ReportTableGenerator";   // 对应原 promptTable / promptVisionExtract（表格导出，暂搁置）
+        String REPORT_CHART_GENERATOR = "ReportChartGenerator";   // 对应原 promptChart（图表导出，暂搁置）
         String FINAL_REPORT_GENERATOR = "FinalReportGenerator";   // 对应原 promptHtmlDoc
-        String SUB_TASK_EXECUTOR = "SubTaskExecutor";             // 对应原 promptPlanningTaskMerging
 
         // ==================== Reviewer Agent（审核智能体） ====================
         String QUALITY_REVIEWER = "QualityReviewerPrompt";        // 新设计的审核 Prompt

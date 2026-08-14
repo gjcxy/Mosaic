@@ -7,7 +7,6 @@ import cn.hutool.core.map.MapUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
-import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import com.xtfcg.orchestraresearch.agent.bean.ReActInput;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.config.ReActConfig;
@@ -24,6 +23,8 @@ import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.deepseek.DeepSeekChatOptions;
+import org.springframework.ai.deepseek.api.DeepSeekApi;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
@@ -136,9 +137,14 @@ public abstract class ReActBaseAgent extends BaseAgent{
     private void callingLLM(List<Message> inputList, AtomicLong tokenCount) {
         ChatResponse chatResponse;
         try {
-            DashScopeChatOptions chatOptions = DashScopeChatOptions.builder()
+            DeepSeekChatOptions chatOptions = DeepSeekChatOptions.builder()
                     .internalToolExecutionEnabled(false)
-                    .toolChoice("{\"type\":\"function\",\"function\":{\"name\":\"AgentOutput\"}}")
+                    // 强制模型输出 AgentOutput 工具调用。
+                    // OpenAI 协议下 tool_choice 必须是标准对象结构（字符串仅支持 none/auto/required），
+                    // 传 JSON 字符串会被 ARK 等网关拒绝
+                    .toolChoice(DeepSeekApi.ChatCompletionRequest.ToolChoiceBuilder.FUNCTION(AGENT_OUTPUT_METHOD))
+                    // 放宽单次输出上限，避免 AgentOutput 的长 JSON 参数被截断（finish_reason=length）
+                    .maxTokens(this.reActConfig.getMaxTokens())
                     .build();
 
             if (modelConfig.isStream()){
@@ -173,6 +179,14 @@ public abstract class ReActBaseAgent extends BaseAgent{
                 .map(Usage::getTotalTokens)
                 .ifPresent(tokenCount::addAndGet);
 
+        // 记录结束原因，finishReason=length 说明输出被 max_tokens 截断
+        Optional.of(chatResponse)
+                .map(ChatResponse::getResult)
+                .map(Generation::getMetadata)
+                .map(metadata -> metadata.getFinishReason())
+                .filter(StrUtil::isNotBlank)
+                .ifPresent(fr -> log.info("finishReason:{}", fr));
+
         // 处理响应
         Optional.of(chatResponse)
                 .map(ChatResponse::getResult)
@@ -190,13 +204,43 @@ public abstract class ReActBaseAgent extends BaseAgent{
 
             var tool = CollUtil.getFirst(assistantMessage.getToolCalls());
             if (StrUtil.equalsIgnoreCase(tool.name(), AGENT_OUTPUT_METHOD)) {
-                var reActInput = JSONUtil.toBean(tool.arguments(), ReActInput.class);
+                ReActInput reActInput;
+                try {
+                    reActInput = JSONUtil.toBean(tool.arguments(), ReActInput.class);
+                } catch (RuntimeException e) {
+                    // JSON 解析失败（通常是输出被截断，也可能是模型生成了非法 JSON）：
+                    // 不中断整个任务，将失败反馈给模型，令其在下一轮重新生成完整输出
+                    var rawArgs = StrUtil.nullToEmpty(tool.arguments());
+                    log.error("AgentOutput 参数解析失败，arguments 长度:{}, 尾部内容:{}",
+                            rawArgs.length(), StrUtil.subSuf(rawArgs, 300), e);
+                    this.retryAfterParseFailure(assistantMessage, tool, inputList);
+                    return;
+                }
                 this.agentOutput(reActInput, inputList, assistantMessage);
             } else {
                 log.error("未知工具名称:{}", tool.name());
             }
             return;
         }
+    }
+
+    /**
+     * 参数解析失败自愈：保留助手消息与工具调用，追加工具失败响应与重试指令，
+     * 让模型在下一轮 ReAct 循环中重新生成完整的 AgentOutput 参数。
+     */
+    private void retryAfterParseFailure(AssistantMessage assistantMessage, AssistantMessage.ToolCall tool, List<Message> inputList) {
+        // 删除最新的聊天消息（UserMessage）
+        inputList.remove(inputList.size() - 1);
+        // 保留助手消息
+        inputList.add(assistantMessage);
+        // 添加工具失败响应
+        var toolResponseMessage = ToolResponseMessage.builder()
+                .responses(List.of(new ToolResponseMessage.ToolResponse(tool.id(), tool.name(),
+                        "FAILURE: arguments is not valid JSON, it may be truncated. Please regenerate a complete JSON output.")))
+                .build();
+        inputList.add(toolResponseMessage);
+        // 添加重试指令
+        inputList.add(new UserMessage("你上一次的输出不是合法的 JSON（可能被截断），请重新输出完整且合法的 JSON，确保所有字段和括号闭合。"));
     }
 
     private void agentOutput(ReActInput reActInput, List<Message> inputList, AssistantMessage assistantMessage) {

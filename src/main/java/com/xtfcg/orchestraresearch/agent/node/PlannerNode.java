@@ -6,6 +6,7 @@ import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import com.xtfcg.orchestraresearch.agent.Agent;
 import com.xtfcg.orchestraresearch.agent.AgentFactory;
+import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
 import com.xtfcg.orchestraresearch.agent.ReActBaseAgent;
 import com.xtfcg.orchestraresearch.agent.prompt.PromptManagement;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
@@ -99,8 +100,6 @@ public class PlannerNode extends ReActBaseAgent {
                 .ifPresent(last -> {
                     // 获取当前任务
                     String originalTask = last.getSubTask();
-                    // 将原任务与目标任务合并
-                    String subTaskWithCtx = this.taskMerging(targetTask, originalTask, subTaskMidResult);
 
                     //  查找对应的智能体，修改最大步数为当前任务的最大步数
                     Function<MessageSession, Agent> agentFunction = AgentFactory.getAgent(AgentTypeEnum.agentNameOf(last.getAgent()));
@@ -112,6 +111,11 @@ public class PlannerNode extends ReActBaseAgent {
                         // 修改任务的最大步数为最后一个任务的最大步数
                         base.resetReActConfig(c -> c.setMaxStep(last.maxStep));
                     }
+
+                    // 将原任务与目标任务合并（生成类 Agent 使用无 done 指令的合并模板）
+                    String subTaskWithCtx = agent instanceof GenerationBaseAgent
+                            ? this.taskMergingGeneration(targetTask, originalTask, subTaskMidResult)
+                            : this.taskMerging(targetTask, originalTask, subTaskMidResult);
 
                     // 调用智能体，获取结果
                     String result = agent.solveTask(subTaskWithCtx);
@@ -146,6 +150,20 @@ public class PlannerNode extends ReActBaseAgent {
 
     private String taskMerging(String targetTask, String subTask, Object context) {
         String prompt = this.promptManagement.getPrompt(Constant.Prompts.SUB_TASK_EXECUTOR);
+        var params = Map.of(
+                "targetTask", targetTask,
+                "subTask", subTask,
+                "context", Convert.toStr(context)
+        );
+        return StrUtil.format(prompt, params);
+    }
+
+    /**
+     * 面向生成类 Agent（分析师/作家）的子任务合并模板：
+     * 与 {@link #taskMerging(String, String, Object)} 相同，但不带"使用 done 操作结束"的 ReAct 协议指令
+     */
+    private String taskMergingGeneration(String targetTask, String subTask, Object context) {
+        String prompt = this.promptManagement.getPrompt(Constant.Prompts.SUB_TASK_EXECUTOR_GENERATION);
         var params = Map.of(
                 "targetTask", targetTask,
                 "subTask", subTask,

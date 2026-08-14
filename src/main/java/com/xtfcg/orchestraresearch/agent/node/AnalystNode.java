@@ -1,19 +1,35 @@
 package com.xtfcg.orchestraresearch.agent.node;
 
+import cn.hutool.core.util.StrUtil;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
+import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import lombok.extern.slf4j.Slf4j;
+
+import java.util.Map;
 
 /**
  * 分析师节点
  * <p>
- * 纯生成任务：对研究员采集的数据进行单轮分析，不参与工具循环。
- * 提示词由后续实现覆盖 {@link #systemPrompt(String)} / {@link #userPrompt(String)} 定制。
+ * 纯生成任务：对研究员采集的数据进行单轮结构化分析
+ * （核心结论/关键发现/数据支撑/不足与建议），不参与工具循环。
+ * 分析结果由规划器作为子任务中间结果注入后续子任务上下文。
  */
 @Slf4j
 public class AnalystNode extends GenerationBaseAgent {
 
     public AnalystNode(MessageSession messageSession) {
         // 工厂按原型约定传入会话；单轮生成节点暂不消费会话
+    }
+
+    @Override
+    protected String systemPrompt(String task) {
+        return this.promptManagement.getPrompt(Constant.Prompts.DATA_ANALYST_SYSTEM);
+    }
+
+    @Override
+    protected String userPrompt(String task) {
+        return StrUtil.format(this.promptManagement.getPrompt(Constant.Prompts.DATA_ANALYST_USER_TASK),
+                Map.of(Constant.TASK, task));
     }
 }

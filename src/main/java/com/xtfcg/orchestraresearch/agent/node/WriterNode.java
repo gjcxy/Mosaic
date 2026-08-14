@@ -1,19 +1,100 @@
 package com.xtfcg.orchestraresearch.agent.node;
 
+import cn.hutool.core.util.StrUtil;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
+import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.message.MessageSession;
+import com.xtfcg.orchestraresearch.service.FileStorageService;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 /**
  * 作家节点
  * <p>
- * 纯生成任务：基于分析结果单轮生成研究报告，不参与工具循环。
- * 提示词由后续实现覆盖 {@link #systemPrompt(String)} / {@link #userPrompt(String)} 定制。
+ * 纯生成任务：基于分析结果单轮生成中文 HTML 研究报告。
+ * 生成结果经 {@link #extractHtml(String)} 清洗后写入文件存储（{@link FileStorageService}），
+ * 以在线预览链接作为结果返回（由规划器消费并最终推送给客户端）。
+ * 表格/图表导出等其他格式后续扩展。
  */
 @Slf4j
 public class WriterNode extends GenerationBaseAgent {
 
+    @Resource
+    private FileStorageService fileStorageService;
+    private final MessageSession messageSession;
+
     public WriterNode(MessageSession messageSession) {
-        // 工厂按原型约定传入会话；单轮生成节点暂不消费会话
+        this.messageSession = messageSession;
+    }
+
+    @Override
+    protected String solve(String task) {
+        // 单轮生成 HTML 报告
+        var raw = super.solve(task);
+        // 清洗输出（剥离 markdown 围栏/前导解释文字），得到纯 HTML
+        var html = extractHtml(raw);
+        if (StrUtil.isBlank(html)) {
+            log.error("[{}] 模型输出为空，无法生成报告", name());
+            return "[WriterNode] 生成报告失败：模型输出为空";
+        }
+        // 写入文件存储，得到在线预览链接
+        var uuid = this.fileStorageService.saveFile(html.getBytes(StandardCharsets.UTF_8));
+        var openUrl = this.fileStorageService.generateOpenUrl(uuid);
+        log.info("[{}] 报告已生成并保存，uuid:{}，预览链接:{}", name(), uuid, openUrl);
+        // 将预览链接推送给客户端
+        this.messageSession.sendMessage(StrUtil.format("报告已生成，点击预览:{}", openUrl));
+        return openUrl;
+    }
+
+    @Override
+    protected String systemPrompt(String task) {
+        return this.promptManagement.getPrompt(Constant.Prompts.REPORT_WRITER_SYSTEM);
+    }
+
+    @Override
+    protected String userPrompt(String task) {
+        return StrUtil.format(this.promptManagement.getPrompt(Constant.Prompts.FINAL_REPORT_GENERATOR),
+                Map.of(Constant.TASK, task));
+    }
+
+    /**
+     * 清洗 LLM 输出，提取纯 HTML 内容。
+     * 处理两类常见污染：```html 围栏、HTML 标签前的前导解释文字。
+     *
+     * @param raw LLM 原始输出
+     * @return 纯 HTML 字符串
+     */
+    static String extractHtml(String raw) {
+        var text = StrUtil.nullToEmpty(raw).trim();
+        var lower = text.toLowerCase();
+
+        // 1. 剥离 ```html ... ``` 围栏
+        var fenceStart = lower.indexOf("```html");
+        if (fenceStart >= 0) {
+            var contentStart = text.indexOf('\n', fenceStart) + 1;
+            var contentEnd = text.indexOf("```", contentStart);
+            if (contentEnd > contentStart) {
+                return text.substring(contentStart, contentEnd).trim();
+            }
+        }
+
+        // 2. 定位 HTML 文档起点，截断前导解释文字
+        var doctype = lower.indexOf("<!doctype");
+        var htmlStart = lower.indexOf("<html");
+        int start;
+        if (doctype >= 0 && htmlStart >= 0) {
+            start = Math.min(doctype, htmlStart);
+        } else {
+            start = Math.max(doctype, htmlStart);
+        }
+        if (start > 0) {
+            return text.substring(start).trim();
+        }
+
+        // 3. 原样返回
+        return text;
     }
 }

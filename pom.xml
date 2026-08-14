@@ -35,10 +35,17 @@
             <version>3.5.10</version>
         </dependency>
 
-        <!-- DashScope ChatModel -->
+        <!-- DashScope ChatModel（仅保留 Tavily 等工具链的传递依赖；模型客户端改用 spring-ai-deepseek 对接 OpenAI 兼容端点） -->
         <dependency>
             <groupId>com.alibaba.cloud.ai</groupId>
             <artifactId>spring-ai-alibaba-starter-dashscope</artifactId>
+        </dependency>
+
+        <!-- DeepSeek ChatModel：OpenAI 兼容协议（顶层 messages），用于对接火山 ARK /v3/chat/completions
+             版本由 spring-ai-bom 1.1.2 统一管理 -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-deepseek</artifactId>
         </dependency>
 
         <!-- Graph 工作流引擎（预留：后续编排扩展） -->
@@ -91,6 +98,13 @@
         <dependency>
             <groupId>com.alibaba.cloud.ai</groupId>
             <artifactId>spring-ai-alibaba-starter-tool-calling-tavilysearch</artifactId>
+        </dependency>
+
+        <!-- Apache Tika 核心库，用于文档解析 -->
+        <dependency>
+            <groupId>org.apache.tika</groupId>
+            <artifactId>tika-core</artifactId>
+            <version>3.1.0</version>
         </dependency>
     </dependencies>
 

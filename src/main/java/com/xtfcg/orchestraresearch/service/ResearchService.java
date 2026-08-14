@@ -1,4 +1,4 @@
 package com.xtfcg.orchestraresearch.service;
 
-public class ResearchService {
+public interface ResearchService {
 }

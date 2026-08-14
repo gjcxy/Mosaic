@@ -47,6 +47,10 @@ spring:
 prompt:
   locale: /prompts
 
+file:
+  base: D:\\tmp\\my-manus\\
+  domain: http://localhost:8090
+
 
 agent-model:
   base-url: https://ark.cn-beijing.volces.com/api/
@@ -66,8 +70,9 @@ mybatis-plus:
     map-underscore-to-camel-case: true
 
 xtfcg:
-  memory:
-    max: 100
+  ai:
+    memory:
+      max: 100
 
 logging:
   level:
