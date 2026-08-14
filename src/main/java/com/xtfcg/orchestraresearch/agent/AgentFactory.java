@@ -3,6 +3,7 @@ package com.xtfcg.orchestraresearch.agent;
 import com.xtfcg.orchestraresearch.agent.node.AnalystNode;
 import com.xtfcg.orchestraresearch.agent.node.PlannerNode;
 import com.xtfcg.orchestraresearch.agent.node.ResearcherNode;
+import com.xtfcg.orchestraresearch.agent.node.ReviewerNode;
 import com.xtfcg.orchestraresearch.agent.node.WriterNode;
 import com.xtfcg.orchestraresearch.enums.AgentTypeEnum;
 import com.xtfcg.orchestraresearch.message.MessageSession;
@@ -16,6 +17,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 
+/**
+ * Agent 工厂：按类型注册 Agent 的创建函数，Agent 均为 prototype 作用域。
+ */
+@SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection")
 @Configuration
 public class AgentFactory {
 
@@ -35,12 +40,20 @@ public class AgentFactory {
         AGENT_FUNC_MAP.put(AgentTypeEnum.ANALYST_AGENT, this::AnalystAgent);
         // 注册作家智能体
         AGENT_FUNC_MAP.put(AgentTypeEnum.WRITER_AGENT, this::WriterAgent);
+        // 注册审核智能体
+        AGENT_FUNC_MAP.put(AgentTypeEnum.REVIEWER_AGENT, this::ReviewerAgent);
     }
 
     @Bean
     @Scope(value = ConfigurableBeanFactory.SCOPE_PROTOTYPE)
     public Agent WriterAgent(MessageSession messageSession) {
         return new WriterNode(messageSession);
+    }
+
+    @Bean
+    @Scope(value = ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+    public Agent ReviewerAgent(MessageSession messageSession) {
+        return new ReviewerNode(messageSession);
     }
 
     @Bean

@@ -1,0 +1,7 @@
+# 审核任务
+{task}
+# 报告内容
+{reportContent}
+# 机器评估结果（LLM-as-a-Judge 评分，0~1，供参考）
+{machineScores}
+请严格按照系统要求完成审核并输出 JSON。

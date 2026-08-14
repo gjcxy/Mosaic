@@ -13,7 +13,6 @@ import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.enums.AgentTypeEnum;
 import com.xtfcg.orchestraresearch.message.MessageSession;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -65,18 +64,14 @@ public class PlannerNode extends ReActBaseAgent {
 
     public PlannerNode(MessageSession messageSession) {
         super(messageSession);
-        // 注册可用 Agent 列表（规划器只能从该列表中选择执行者）
+        // 注册可派发的执行 Agent 列表（规划器只能从该列表中选择执行者）。
+        // 排除 PLANNING_AGENT（规划器自身）与 SUPERVISOR_AGENT（未注册，点名会抛异常）
         for (AgentTypeEnum agentType : AgentTypeEnum.values()) {
+            if (agentType == AgentTypeEnum.PLANNING_AGENT || agentType == AgentTypeEnum.SUPERVISOR_AGENT) {
+                continue;
+            }
             this.agentInfo.put(agentType.getAgentName(), agentType.getDesc());
         }
-    }
-
-    @PostConstruct
-    void init() {
-        // 将需要的智能体名称和描述添加到智能体信息中
-        agentInfo.put(AgentTypeEnum.RESEARCHER_AGENT.getAgentName(), AgentTypeEnum.RESEARCHER_AGENT.getDesc());
-        agentInfo.put(AgentTypeEnum.ANALYST_AGENT.getAgentName(), AgentTypeEnum.ANALYST_AGENT.getDesc());
-        agentInfo.put(AgentTypeEnum.WRITER_AGENT.getAgentName(), AgentTypeEnum.WRITER_AGENT.getDesc());
     }
 
     @Override

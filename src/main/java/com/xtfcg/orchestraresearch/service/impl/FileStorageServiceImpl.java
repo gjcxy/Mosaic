@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
@@ -52,16 +53,28 @@ public class FileStorageServiceImpl implements FileStorageService {
 
     @Override
     public DownloadTableContent generateDownloadableContent(String uuid) {
-        // 获取文件输入流
-        var is = FileUtil.getInputStream(this.getFilePath(uuid));
+        byte[] bytes = this.getFileBytes(uuid);
+        if (bytes == null) {
+            log.warn("文件不存在，uuid:{}", uuid);
+            return new DownloadTableContent(MediaType.APPLICATION_OCTET_STREAM, new ByteArrayInputStream(new byte[0]));
+        }
+        // 通过tika检测文件类型：基于字节内容检测，避免 tika 消耗流导致下载内容缺失
+        String mimeType;
         try {
-            // 通过tika获取文件类型
-            String mimeType = tika.detect(is);
-            // 创建下载内容对象返回
-            return new DownloadTableContent(new MediaType(MediaType.valueOf(mimeType), StandardCharsets.UTF_8), is);
+            mimeType = tika.detect(bytes);
         } catch (Exception e) {
             log.error("IOException in generateDownloadableContent", e);
-            return new DownloadTableContent(MediaType.APPLICATION_OCTET_STREAM, is);
+            mimeType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
         }
+        return new DownloadTableContent(new MediaType(MediaType.valueOf(mimeType), StandardCharsets.UTF_8),
+                new ByteArrayInputStream(bytes));
+    }
+
+    @Override
+    public byte[] getFileBytes(String uuid) {
+        if (!FileUtil.exist(this.getFilePath(uuid))) {
+            return null;
+        }
+        return FileUtil.readBytes(this.getFilePath(uuid));
     }
 }

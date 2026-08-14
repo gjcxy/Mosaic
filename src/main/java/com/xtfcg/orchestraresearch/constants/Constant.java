@@ -37,6 +37,7 @@ public interface Constant {
         String FINAL_REPORT_GENERATOR = "FinalReportGenerator";   // 对应原 promptHtmlDoc
 
         // ==================== Reviewer Agent（审核智能体） ====================
-        String QUALITY_REVIEWER = "QualityReviewerPrompt";        // 新设计的审核 Prompt
+        String QUALITY_REVIEWER = "QualityReviewerPrompt";             // 审核系统 Prompt（5 维度加权协议）
+        String QUALITY_REVIEWER_USER_TASK = "QualityReviewerUserTask"; // 审核用户模板（报告内容/机器分注入）
     }
 }

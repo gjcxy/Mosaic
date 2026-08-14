@@ -123,7 +123,11 @@ class PlannerNodeTest {
         // 第二条应为用户消息（最终任务 + 可选 Agent 列表），占位符必须被替换
         String userText = inputList.get(1).getText();
         assertTrue(userText.contains("调研新能源汽车市场"), "任务应写入用户消息");
-        assertTrue(userText.contains("planningAgent"), "可选 Agent 列表应被填充");
+        // 可选列表只暴露可派发的执行 Agent：研究员/分析师/作家/审核，不含规划器自身与未注册的监督者
+        assertTrue(userText.contains("researcherAgent"), "可选 Agent 列表应包含研究员");
+        assertTrue(userText.contains("reviewerAgent"), "可选 Agent 列表应包含审核员");
+        assertFalse(userText.contains("planningAgent"), "规划器自身不应出现在可选 Agent 列表");
+        assertFalse(userText.contains("supervisorAgent"), "未注册的监督者不应出现在可选 Agent 列表");
         assertFalse(userText.contains("{task}"), "占位符 {task} 必须被替换");
         assertFalse(userText.contains("{agentData}"), "占位符 {agentData} 必须被替换");
     }

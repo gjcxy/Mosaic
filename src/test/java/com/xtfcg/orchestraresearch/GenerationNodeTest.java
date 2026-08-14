@@ -108,4 +108,14 @@ class GenerationNodeTest {
         assertEquals("<html>frag</html>",
                 extract.invoke(null, "<html>frag</html>"));
     }
+
+    @Test
+    void writerResultContainsFileIdAndUrl() throws Exception {
+        Method format = WriterNode.class.getDeclaredMethod("formatReportResult", String.class, String.class);
+        format.setAccessible(true);
+
+        var result = (String) format.invoke(null, "abc123", "http://localhost:8090/content/open/abc123");
+        assertTrue(result.contains("报告文件ID:abc123"), "返回结果应包含文件ID，供 ReviewerNode 读回报告");
+        assertTrue(result.contains("http://localhost:8090/content/open/abc123"), "返回结果应包含预览链接");
+    }
 }

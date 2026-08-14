@@ -53,6 +53,14 @@ public interface FileStorageService {
     DownloadTableContent generateDownloadableContent(String uuid);
 
     /**
+     * 根据文件 UUID 读取文件全部内容。
+     *
+     * @param uuid 文件唯一标识符
+     * @return 文件字节数据，文件不存在时返回 null
+     */
+    byte[] getFileBytes(String uuid);
+
+    /**
      * 可下载内容的数据结构，包含媒体类型和输入流。
      *
      * @param type 媒体类型（如 application/pdf、image/jpeg）

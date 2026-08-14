@@ -46,7 +46,19 @@ public class WriterNode extends GenerationBaseAgent {
         log.info("[{}] 报告已生成并保存，uuid:{}，预览链接:{}", name(), uuid, openUrl);
         // 将预览链接推送给客户端
         this.messageSession.sendMessage(StrUtil.format("报告已生成，点击预览:{}", openUrl));
-        return openUrl;
+        // 返回结构化结果：文件ID供 ReviewerNode 读回报告内容，链接供客户端预览
+        return formatReportResult(uuid, openUrl);
+    }
+
+    /**
+     * 组装作家节点的结构化返回结果。
+     *
+     * @param uuid    报告文件唯一标识
+     * @param openUrl 在线预览链接
+     * @return 结构化结果文本
+     */
+    static String formatReportResult(String uuid, String openUrl) {
+        return StrUtil.format("报告文件ID:{}\n预览链接:{}", uuid, openUrl);
     }
 
     @Override
