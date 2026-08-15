@@ -58,6 +58,8 @@ class ReviewerNodeTest {
     void reviewerPromptsLoaded() {
         assertNotNull(promptManagement.getPrompt(Constant.Prompts.QUALITY_REVIEWER));
         assertNotNull(promptManagement.getPrompt(Constant.Prompts.QUALITY_REVIEWER_USER_TASK));
+        assertNotNull(promptManagement.getPrompt(Constant.Prompts.MACHINE_EVALUATION));
+        assertNotNull(promptManagement.getPrompt(Constant.Prompts.MACHINE_EVALUATION_USER_TASK));
     }
 
     @Test

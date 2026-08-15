@@ -39,5 +39,7 @@ public interface Constant {
         // ==================== Reviewer Agent（审核智能体） ====================
         String QUALITY_REVIEWER = "QualityReviewerPrompt";             // 审核系统 Prompt（5 维度加权协议）
         String QUALITY_REVIEWER_USER_TASK = "QualityReviewerUserTask"; // 审核用户模板（报告内容/机器分注入）
+        String MACHINE_EVALUATION = "MachineEvaluationPrompt";             // 机器评估系统 Prompt（三维度量化打分）
+        String MACHINE_EVALUATION_USER_TASK = "MachineEvaluationUserTask"; // 机器评估用户模板（任务/报告内容注入）
     }
 }

@@ -1,0 +1,5 @@
+# 研究任务
+{task}
+# 报告内容
+{reportContent}
+请按系统要求输出评分 JSON。

@@ -216,6 +216,12 @@ public abstract class ReActBaseAgent extends BaseAgent{
                     this.retryAfterParseFailure(assistantMessage, tool, inputList);
                     return;
                 }
+                // 参数整体为 null（如模型输出 "null"）时同样走重试反馈，避免 agentOutput 空指针
+                if (reActInput == null) {
+                    log.warn("AgentOutput 参数解析为 null，arguments:{}", tool.arguments());
+                    this.retryAfterParseFailure(assistantMessage, tool, inputList);
+                    return;
+                }
                 this.agentOutput(reActInput, inputList, assistantMessage);
             } else {
                 log.error("未知工具名称:{}", tool.name());
@@ -245,6 +251,12 @@ public abstract class ReActBaseAgent extends BaseAgent{
 
     private void agentOutput(ReActInput reActInput, List<Message> inputList, AssistantMessage assistantMessage) {
         var status = reActInput.getStatus();
+        // current_state 为空时同样反馈给模型重试，避免空指针
+        if (status == null) {
+            log.warn("current_state 为空，可能模型未生成有效状态");
+            inputList.add(new UserMessage("你的输出缺少有效的 current_state 字段，请重新输出包含完整思考状态的 JSON"));
+            return;
+        }
         log.info("🏹 previous goal:{}", status.getEvaluationPreviousGoal());
         log.info("💾 memory:{}", status.getMemory());
         log.info("🧠 thinking:{}", status.getThinking());
@@ -254,6 +266,12 @@ public abstract class ReActBaseAgent extends BaseAgent{
 
         // 获取动作列表
         var srcActionList = reActInput.getAction();
+        // 如果 action 为空或 null，反馈错误并返回
+        if (CollUtil.isEmpty(srcActionList)) {
+            log.warn("action 为空，可能模型未生成有效动作");
+            inputList.add(new UserMessage("你的输出缺少有效的 action 列表，请确保包含至少一个动作"));
+            return;
+        }
         log.info("🛠 action:{}", reActInput.getAction());
 
         var processActionList = new LinkedList<Map<String, Object>>();
@@ -262,8 +280,9 @@ public abstract class ReActBaseAgent extends BaseAgent{
         // 1.run all action
         for (var action : srcActionList) {
             processActionList.add(action);
-            var actName = action.keySet().stream().findFirst().orElseThrow();
             try {
+                // 动作名提取一并放入容错：action 元素为 null/空对象/未注册动作名时均反馈重试，不中断整个任务
+                var actName = action.keySet().stream().findFirst().orElseThrow();
                 var actionResult = actionRegistry.get(actName).apply(BeanUtil.beanToMap(action.get(actName)));
                 resultBuilder.append(action).append("->").append(actionResult).append("\n");
             } catch (Exception e) {

@@ -15,6 +15,7 @@ public class ReActConfig {
     boolean useVision = false;
     // 单次 LLM 调用的最大输出 token 数。
     // AgentOutput 的 JSON 参数包含详细的 thinking/memory 字段，默认上限过小会导致输出被截断、
-    // JSON 解析失败（finish_reason=length），故显式放宽
-    int maxTokens = 8000;
+    // JSON 解析失败（finish_reason=length），故显式放宽。
+    // 当前上限 4095 对应智谱 GLM-4-Flash 的单次最大输出；恢复火山 deepseek 模型后可调回 8000
+    int maxTokens = 4095;
 }

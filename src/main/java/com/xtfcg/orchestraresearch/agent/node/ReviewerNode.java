@@ -3,34 +3,27 @@ package com.xtfcg.orchestraresearch.agent.node;
 import cn.hutool.core.util.ReUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.HtmlUtil;
-import com.alibaba.cloud.ai.evaluation.AnswerCorrectnessEvaluator;
-import com.alibaba.cloud.ai.evaluation.AnswerFaithfulnessEvaluator;
-import com.alibaba.cloud.ai.evaluation.AnswerRelevancyEvaluator;
+import cn.hutool.json.JSONObject;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import com.xtfcg.orchestraresearch.service.FileStorageService;
+import com.xtfcg.orchestraresearch.util.OutputParser;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.document.Document;
-import org.springframework.ai.evaluation.EvaluationRequest;
-import org.springframework.ai.evaluation.EvaluationResponse;
-import org.springframework.ai.evaluation.Evaluator;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Map;
 
 /**
  * 审核节点
  * <p>
  * 职责：对作家生成的 HTML 研究报告进行质量审核，分两步：
- * 1. 机器评估：使用 spring-ai-alibaba 内置的 LLM-as-a-Judge 评估器
- *    （{@link AnswerRelevancyEvaluator} / {@link AnswerCorrectnessEvaluator} / {@link AnswerFaithfulnessEvaluator}，
- *    judge 使用 pro 模型）给出相关性/正确性/忠实度分数；
+ * 1. 机器评估：自研 LLM-as-a-Judge（judge 使用 pro 模型）一次调用给出相关性/正确性/忠实度分数，
+ *    经 {@link OutputParser} 容错解析（免费模型经常用 Markdown 包裹 JSON，库内置评估器零容错会抛异常）；
  * 2. LLM 结构化审核：基于 QualityReviewerPrompt 协议输出维度分、是否通过与修改建议，机器分作为参考注入。
  * <p>
  * 审核结果由规划器消费：不通过时规划器可派发作家返修子任务，形成审核-返修闭环。
@@ -78,37 +71,45 @@ public class ReviewerNode extends GenerationBaseAgent {
     }
 
     /**
-     * 使用 spring-ai-alibaba 内置评估器对报告做机器打分。
-     * 每个评估器独立容错：单个评估失败不影响整体审核。
+     * 机器评估（LLM-as-a-Judge，judge 使用 pro 模型）：一次调用输出相关性/正确性/忠实度三维分数。
+     * <p>
+     * 不使用 spring-ai-alibaba 内置评估器：其 evaluate() 对 judge 输出零容错（直接 readTree），
+     * 免费模型（如 GLM-4.7-Flash）经常用 Markdown 包裹 JSON，会抛 JsonParseException。
+     * 自研实现配合 {@link OutputParser} 容错解析；整体失败时降级，不中断审核流程。
      */
     private String evaluateByBuiltInEvaluators(String task, String reportText) {
-        // judge 使用 pro 模型（评估比生成更需要强模型）
-        var clientBuilder = ChatClient.builder(this.planModel);
-        // 数据依据：任务中携带的采集数据与分析结果（faithfulness 的 FACTS 来源）
-        var request = new EvaluationRequest(task, List.of(new Document(task)), reportText);
-
-        var sb = new StringBuilder();
-        sb.append(formatMachineScore("relevancy", safeEvaluate(new AnswerRelevancyEvaluator(clientBuilder), request)));
-        sb.append(formatMachineScore("correctness", safeEvaluate(new AnswerCorrectnessEvaluator(clientBuilder), request)));
-        sb.append(formatMachineScore("faithfulness", safeEvaluate(new AnswerFaithfulnessEvaluator(clientBuilder), request)));
-        return sb.toString();
-    }
-
-    /**
-     * 评估器容错执行：LLM 调用失败时返回"未通过"的降级结果，不中断审核流程
-     */
-    private EvaluationResponse safeEvaluate(Evaluator evaluator, EvaluationRequest request) {
         try {
-            return evaluator.evaluate(request);
+            // judge 使用 pro 模型（评估比生成更需要强模型）
+            var judgeClient = ChatClient.builder(this.planModel).build();
+            var system = this.promptManagement.getPrompt(Constant.Prompts.MACHINE_EVALUATION);
+            var user = StrUtil.format(this.promptManagement.getPrompt(Constant.Prompts.MACHINE_EVALUATION_USER_TASK),
+                    Map.of(Constant.TASK, task, "reportContent", reportText));
+            var raw = judgeClient.prompt()
+                    .system(system)
+                    .user(user)
+                    .call()
+                    .content();
+
+            var json = OutputParser.extractJsonObject(raw);
+            if (json == null) {
+                throw new RuntimeException("judge 输出无法解析为 JSON，原始内容：" + StrUtil.truncateUtf8(raw, 200));
+            }
+
+            var sb = new StringBuilder();
+            sb.append(formatMachineScore("relevancy", json));
+            sb.append(formatMachineScore("correctness", json));
+            sb.append(formatMachineScore("faithfulness", json));
+            return sb.toString();
         } catch (Exception e) {
-            log.error("[{}] 评估器 {} 执行失败", name(), evaluator.getClass().getSimpleName(), e);
-            return new EvaluationResponse(false, 0f, StrUtil.format("评估执行失败：{}", e.getMessage()), Map.of());
+            log.error("[{}] 机器评估失败", name(), e);
+            return StrUtil.format("机器评估失败：{}（已降级，仅以结构化审核为准）\n", e.getMessage());
         }
     }
 
-    private static String formatMachineScore(String dimension, EvaluationResponse response) {
+    private static String formatMachineScore(String dimension, JSONObject json) {
+        var score = json.getDouble(dimension, 0d);
         return StrUtil.format("{}: score={}, pass={}, feedback={}\n",
-                dimension, response.getScore(), response.isPass(), StrUtil.nullToEmpty(response.getFeedback()));
+                dimension, score, score >= 0.5, StrUtil.nullToEmpty(json.getStr("feedback")));
     }
 
     /**
