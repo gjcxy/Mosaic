@@ -24,11 +24,12 @@ public abstract class GenerationBaseAgent extends BaseAgent {
     @Override
     protected String solve(String task) {
         log.info("[{}] 开始执行单轮生成任务", name());
-        return chatClient.prompt()
+        // 限流 429 自动退避重试（免费模型并发受限，见 LLMCallRetry）
+        return LLMCallRetry.executeWithRetry(name(), ctx -> chatClient.prompt()
                 .system(this.systemPrompt(task))
                 .user(this.userPrompt(task))
                 .call()
-                .content();
+                .content());
     }
 
     /**

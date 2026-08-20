@@ -1,12 +1,13 @@
-package com.xtfcg.orchestraresearch.rag;
+package com.xtfcg.orchestraresearch.rag.retrieval;
 
 import java.util.List;
 
 /**
  * 知识库检索服务接口
  * <p>
- * 供 RagTool 调用，屏蔽底层存储实现（当前为 Elasticsearch 全文检索，
- * 后续可扩展 pgvector 向量检索形成混合检索，见 {@link HybridRetriever}）。
+ * 供 RagTool 调用，屏蔽底层存储实现。当前主实现为 {@link HybridRagSearchService}（@Primary）：
+ * pgvector 向量检索 + Elasticsearch 全文检索的 RRF 混合融合（见 {@link HybridRetriever}）；
+ * {@link EsRagSearchService} 保留为纯全文通道与兼容实现。
  */
 public interface RagSearchService {
 

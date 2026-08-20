@@ -2,7 +2,6 @@ package com.xtfcg.orchestraresearch.config;
 
 import com.xtfcg.orchestraresearch.memory.RedisChatMemoryRepository;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
@@ -65,12 +64,4 @@ public class AiConfig {
                 .build();
     }
 
-    /**
-     * 基于Redis的会话记忆，聊天记忆整合到message列表中实现多轮对话
-     */
-    @Bean
-    public Advisor messageChatMemoryAdvisor(ChatMemory chatMemory){
-        // 创建基于 chatMemory 的 Advisor 对象
-        return MessageChatMemoryAdvisor.builder(chatMemory).build();
-    }
 }

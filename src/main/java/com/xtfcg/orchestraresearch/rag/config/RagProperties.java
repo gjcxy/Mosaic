@@ -1,0 +1,59 @@
+package com.xtfcg.orchestraresearch.rag.config;
+
+import lombok.Data;
+
+/**
+ * 知识库（RAG）配置
+ * <p>
+ * 分块参数、语义去重阈值、嵌入批大小与导入线程池参数，
+ * 统一挂载在 {@code xtfcg.rag} 前缀下，见 application.yaml。
+ * <p>
+ * {@code @Bean + @ConfigurationProperties} 完成，本类不再重复声明前缀（避免 Duplicated prefix）。
+ */
+@Data
+public class RagProperties {
+
+    /** 单块最大字符数 */
+    private int chunkSize = 800;
+
+    /** 相邻块重叠字符数 */
+    private int chunkOverlap = 100;
+
+    /** 语义去重余弦相似度阈值：块与库中已有内容相似度 >= 该值即跳过，防止数据污染 */
+    private double dedupThreshold = 0.92;
+
+    /** 每批嵌入请求的文本条数 */
+    private int embeddingBatchSize = 8;
+
+    /** 单文档分块数上限，超限判定为异常文档（防超大文件拖垮导入流程） */
+    private int maxChunks = 500;
+
+    /** 用户上传文档落盘目录（重导数据源；文件名 = {hash}.{ext}） */
+    private String uploadDir = "data/knowledge-upload/";
+
+    /** 知识导入线程池参数 */
+    private Pool pool = new Pool();
+
+    /** 混合检索（pgvector 向量 + ES 全文）融合参数 */
+    private Hybrid hybrid = new Hybrid();
+
+    @Data
+    public static class Pool {
+        /** 核心线程数 */
+        private int core = 2;
+        /** 最大线程数 */
+        private int max = 4;
+        /** 有界队列容量 */
+        private int queue = 20;
+    }
+
+    @Data
+    public static class Hybrid {
+        /** RRF 融合常数 k：控制两通道名次的相对权重，越大越平均 */
+        private int rrfK = 60;
+        /** 每通道预取倍数：各通道取 topK × 该值再融合，去重后仍有足够候选截断回 topK */
+        private int perChannelMultiplier = 2;
+        /** 向量通道最低余弦相似度（SQL 侧过滤，默认 0.0 仅滤掉负分噪声） */
+        private double vectorMinScore = 0.0;
+    }
+}

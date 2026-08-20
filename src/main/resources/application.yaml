@@ -22,14 +22,25 @@ spring:
       - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeAsyncToolCallingManagerAutoConfiguration
 
   elasticsearch:
+    # HTTP 端口：9201（elasticsearch-8.13.4，http.port=9201）；9301 是 transport 端口，不能用于 HTTP 客户端
     uris: http://127.0.0.1:9201
     socket-timeout: 10s
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/knowledge_db
+    # 5433 = docker 容器 orchestra（pgvector/pgvector:pg17）；5432 被本机原生 PostgreSQL 17 占用
+    url: jdbc:postgresql://localhost:5433/knowledge_db
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:password}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      # DB 宕机时快速失败降级（知识导入走 available=false 分支），不干等默认 30s
+      connection-timeout: 5000
+      # 连接池惰性初始化：DB 不可用时应用照常启动，连接按需创建（知识导入降级为不可用）
+      initialization-fail-timeout: -1
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
   data:
     redis:
       host: 127.0.0.1
@@ -85,10 +96,37 @@ mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
 
+# ========== 嵌入模型配置 ==========
+# 智谱 embedding-3（OpenAI 兼容 /embeddings 端点），供知识库文档向量化使用
+embedding-model:
+  base-url: https://open.bigmodel.cn/api/paas/v4/
+  api-key: ${ZHIPU_API_KEY}
+  model-name: embedding-3
+  dimensions: 1024
+  timeout-ms: 30000
+  max-retries: 2
+
 xtfcg:
   ai:
     memory:
       max: 100
+  rag:
+    # 知识库分块与去重参数
+    chunk-size: 800          # 单块最大字符数
+    chunk-overlap: 100       # 相邻块重叠字符数
+    dedup-threshold: 0.92    # 语义去重余弦相似度阈值，>= 该值视为重复内容跳过
+    embedding-batch-size: 8  # 每批嵌入请求的文本条数
+    max-chunks: 500          # 单文档分块数上限，超限判定为异常文档
+    upload-dir: D:\tmp\my-manus\knowledge\  # 用户上传文档落盘目录（重启后 FAILED 任务按此路径自动重导）
+    index-name: knowledge    # ES 全文索引名（查询 EsRagSearchService 与写入 EsDocumentStore 共用，勿单独改动）
+    hybrid:
+      rrf-k: 60                # RRF 融合常数 k（两通道名次的相对权重）
+      per-channel-multiplier: 2 # 每通道预取倍数（融合后截断回 topK）
+      vector-min-score: 0.0    # 向量通道最低余弦相似度（SQL 侧过滤）
+    pool:
+      core: 2                # 知识导入线程池核心线程数
+      max: 4                 # 知识导入线程池最大线程数
+      queue: 20              # 知识导入线程池队列容量
 
 logging:
   level:

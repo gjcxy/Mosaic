@@ -1,0 +1,42 @@
+# OrchestraResearch 基础设施
+# pgvector:5433（向量存储） + Elasticsearch:9201（全文检索，混合检索全文通道）
+#
+# 如已手动运行 Elasticsearch 8.13.4（监听 9201），可只起 pgvector：
+#   docker compose up -d pgvector
+services:
+  pgvector:
+    image: pgvector/pgvector:pg17
+    container_name: orchestra-pgvector
+    # 宿主 5433 而非 5432：本机原生 PostgreSQL 17 占用 5432，容器避让映射
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: knowledge_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    volumes:
+      - pgvector-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d knowledge_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  elasticsearch:
+    image: elasticsearch:8.13.4
+    container_name: orchestra-es
+    # 单节点本地开发：关闭安全认证简化接入（生产环境务必开启）
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9201:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    restart: unless-stopped
+
+volumes:
+  pgvector-data:
+  es-data:

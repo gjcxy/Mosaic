@@ -64,6 +64,9 @@ public class PlannerNode extends ReActBaseAgent {
 
     public PlannerNode(MessageSession messageSession) {
         super(messageSession);
+        // 入口 Agent 是用户对话轮次边界：启用 Redis 短期记忆（历史注入 + 本轮保存）。
+        // 子 Agent 不启用——它们与入口共用会话对象，写入会把子任务污染进对话历史
+        this.setDialogueMemoryEnabled(true);
         // 注册可派发的执行 Agent 列表（规划器只能从该列表中选择执行者）。
         // 排除 PLANNING_AGENT（规划器自身）与 SUPERVISOR_AGENT（未注册，点名会抛异常）
         for (AgentTypeEnum agentType : AgentTypeEnum.values()) {

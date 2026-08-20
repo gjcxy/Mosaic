@@ -12,6 +12,7 @@ import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.config.ReActConfig;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;
+import org.springframework.ai.chat.memory.ChatMemory;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -56,6 +57,15 @@ public abstract class ReActBaseAgent extends BaseAgent{
     // 注入 AiConfig 中定义的 chatClient（绑定 mainAgentModel）
     @Resource(name = "chatClient")
     private ChatClient chatClient;
+    // 对话记忆（AiConfig 中基于 Redis 的 MessageWindowChatMemory），用户轮次粒度读写
+    @Resource
+    protected ChatMemory chatMemory;
+    /** 记忆开关：仅入口 Agent（Planner）启用；子 Agent 与入口共用会话对象，开启会把子任务污染进对话历史 */
+    private boolean dialogueMemoryEnabled;
+
+    public void setDialogueMemoryEnabled(boolean dialogueMemoryEnabled) {
+        this.dialogueMemoryEnabled = dialogueMemoryEnabled;
+    }
 
     @Getter
     protected int currentStep = 1;
@@ -98,6 +108,8 @@ public abstract class ReActBaseAgent extends BaseAgent{
         List<Message> inputList = new LinkedList<>();
         // 将当前任务加入到列表中
         this.addInitInput(inputList, task);
+        // 注入历史对话（addInitInput 契约：列表末尾为当前任务，历史插到任务之前）
+        this.injectDialogueHistory(inputList);
 
         // 定义token计数器
         var tokenCount = new AtomicLong(0L);
@@ -120,7 +132,69 @@ public abstract class ReActBaseAgent extends BaseAgent{
             inputList.add(new UserMessage(text));
             this.callingLLM(inputList, tokenCount);
         }
+        // 保存本轮对话（用户输入 + 最终结果），供同一会话后续轮次引用
+        this.saveDialogue(task, finalResult);
         return finalResult;
+    }
+
+    /**
+     * 注入历史对话到消息列表（用户轮次粒度，conversationId 为空时跳过）。
+     * <p>
+     * 仅注入用户轮次与最终结果（不注入 ReAct 循环内部的过程消息），
+     * 使模型能看到同一会话之前的用户输入与助手产出。
+     */
+    void injectDialogueHistory(List<Message> inputList) {
+        if (!dialogueMemoryEnabled || chatMemory == null || inputList.isEmpty()) {
+            return;
+        }
+        var conversationId = memoryConversationId();
+        if (StrUtil.isBlank(conversationId)) {
+            return;
+        }
+        try {
+            var history = chatMemory.get(conversationId);
+            if (CollUtil.isEmpty(history)) {
+                return;
+            }
+            // addInitInput 契约：列表末尾为当前任务 UserMessage，历史插到它之前（system 之后）
+            inputList.addAll(inputList.size() - 1, history);
+            log.info("已注入 {} 条历史对话（conversationId={}）", history.size(), conversationId);
+        } catch (Exception e) {
+            // 记忆故障不阻断对话，仅失去历史上下文
+            log.warn("对话历史注入失败（本次对话继续，无历史）: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 保存本轮对话到记忆（用户输入 + 最终结果，结果为空时仅存用户输入）。
+     * ReAct 循环内部的过程消息（思考/工具调用）不落库，避免记忆被内部细节污染。
+     */
+    void saveDialogue(String task, String finalResult) {
+        if (!dialogueMemoryEnabled || chatMemory == null) {
+            return;
+        }
+        var conversationId = memoryConversationId();
+        if (StrUtil.isBlank(conversationId)) {
+            return;
+        }
+        try {
+            var messages = new ArrayList<Message>();
+            messages.add(new UserMessage(task));
+            if (StrUtil.isNotBlank(finalResult)) {
+                messages.add(new AssistantMessage(finalResult));
+            }
+            chatMemory.add(conversationId, messages);
+            log.info("已保存本轮对话到记忆（conversationId={}）", conversationId);
+        } catch (Exception e) {
+            log.warn("对话记忆保存失败（不影响本轮结果）: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 记忆的 conversationId：会话对象无上下文（如单元测试替身）时为 null，记忆读写整体跳过。
+     */
+    private String memoryConversationId() {
+        return messageSession == null ? null : messageSession.getId();
     }
 
     protected void refreshToolDefinition() {
@@ -132,45 +206,45 @@ public abstract class ReActBaseAgent extends BaseAgent{
     }
 
     /**
-     * 调用 LLM
+     * 调用 LLM（限流 429 自动退避重试，见 {@link LLMCallRetry}）
      */
     private void callingLLM(List<Message> inputList, AtomicLong tokenCount) {
-        ChatResponse chatResponse;
-        try {
-            DeepSeekChatOptions chatOptions = DeepSeekChatOptions.builder()
-                    .internalToolExecutionEnabled(false)
-                    // 强制模型输出 AgentOutput 工具调用。
-                    // OpenAI 协议下 tool_choice 必须是标准对象结构（字符串仅支持 none/auto/required），
-                    // 传 JSON 字符串会被 ARK 等网关拒绝
-                    .toolChoice(DeepSeekApi.ChatCompletionRequest.ToolChoiceBuilder.FUNCTION(AGENT_OUTPUT_METHOD))
-                    // 放宽单次输出上限，避免 AgentOutput 的长 JSON 参数被截断（finish_reason=length）
-                    .maxTokens(this.reActConfig.getMaxTokens())
-                    .build();
+        ChatResponse chatResponse = LLMCallRetry.executeWithRetry(getClass().getSimpleName(), ctx -> {
+            try {
+                DeepSeekChatOptions chatOptions = DeepSeekChatOptions.builder()
+                        .internalToolExecutionEnabled(false)
+                        // 强制模型输出 AgentOutput 工具调用。
+                        // OpenAI 协议下 tool_choice 必须是标准对象结构（字符串仅支持 none/auto/required），
+                        // 传 JSON 字符串会被 ARK 等网关拒绝
+                        .toolChoice(DeepSeekApi.ChatCompletionRequest.ToolChoiceBuilder.FUNCTION(AGENT_OUTPUT_METHOD))
+                        // 放宽单次输出上限，避免 AgentOutput 的长 JSON 参数被截断（finish_reason=length）
+                        .maxTokens(this.reActConfig.getMaxTokens())
+                        .build();
 
-            if (modelConfig.isStream()){
-                // 流式调用：收集所有 chunk 后聚合成一个完整响应
-                var chunks = this.chatClient().prompt()
-                        .messages(inputList)
-                        .toolCallbacks(this.getToolCallbacks())
-                        .options(chatOptions)
-                        .stream()
-                        .chatResponse()
-                        .collectList()
-                        .block();
-                chatResponse = this.mergeStreamingChunks(chunks);
-            } else {
+                if (modelConfig.isStream()) {
+                    // 流式调用：收集所有 chunk 后聚合成一个完整响应
+                    var chunks = this.chatClient().prompt()
+                            .messages(inputList)
+                            .toolCallbacks(this.getToolCallbacks())
+                            .options(chatOptions)
+                            .stream()
+                            .chatResponse()
+                            .collectList()
+                            .block();
+                    return this.mergeStreamingChunks(chunks);
+                }
                 // 非流式调用
-                chatResponse = this.chatClient().prompt()
+                return this.chatClient().prompt()
                         .messages(inputList)
                         .toolCallbacks(this.getToolCallbacks())
                         .options(chatOptions)
                         .call()
                         .chatResponse();
+            } catch (Exception e) {
+                log.error("调用AI大模型时出错！", e);
+                throw e instanceof RuntimeException re ? re : new RuntimeException(e);
             }
-        } catch (Exception e) {
-            log.error("调用AI大模型时出错！", e);
-            throw new RuntimeException(e);
-        }
+        });
 
         // 统计 token 使用量
         Optional.of(chatResponse)
