@@ -25,6 +25,11 @@ public class WSSession implements MessageSession{
     private final String destination;
 
     @Override
+    public String getId() {
+        return this.sessionIdProvicer.get();
+    }
+
+    @Override
     public void receiveMessages(DialogMessageDTO messageDTO) {
         try {
             buffer.put(messageDTO);

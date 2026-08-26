@@ -1,0 +1,131 @@
+# OrchestraResearch — 智能研究助手
+
+多智能体协同的研究报告生成系统：接收用户研究任务，通过「规划 → 采集 → 分析 → 撰写 → 审核」五段式智能体链路自动产出报告，审核不通过自动返修，直到满足评审标准。内置 RAG 知识库（向量 + 全文双通道混合检索），支持私有知识文档导入与智能体检索引用。
+
+## 架构
+
+```mermaid
+flowchart LR
+    Client[Web / STOMP 客户端] -->|STOMP /bs-dialog-websocket<br/>/app/enhanced-dialog| WS[WebSocketController]
+    WS --> Planner[PlannerNode<br/>ReAct 循环规划调度]
+    Planner -->|子任务 1| R[ResearcherNode<br/>网络搜索 + 知识检索采集]
+    Planner -->|子任务 2| A[AnalystNode<br/>结构化分析]
+    Planner -->|子任务 3| W[WriterNode<br/>研究报告撰写]
+    Planner -->|审核| V[ReviewerNode<br/>双模型评审 judge]
+    V -->|不通过, 返修| Planner
+    V -->|通过| Client
+
+    R -->|RagTool| RAG[RAG 混合检索<br/>RRF 倒数排名融合]
+    RAG --> PG[(pgvector :5433<br/>向量通道)]
+    RAG --> ES[(Elasticsearch :9201<br/>全文通道)]
+    R -->|SearchTool| NET[网络搜索 Tavily]
+```
+
+- **ReAct 循环**：PlannerNode 通过 `generateNext` 工具在规划循环中交错执行子 Agent（Researcher → Analyst → Writer → Reviewer），子任务产出作为中间结果注入后续上下文。
+- **审核返修闭环**：ReviewerNode 对成稿评审（双模型 judge），不通过时携带意见回到 Planner 进入返修轮次，直至通过或达到轮次上限。
+- **双模型**：`agent-model`（执行/采集/写作）+ `plan-model`（规划/评审），角色分离，可分别切换供应商。
+
+## 技术栈
+
+| 组件 | 选型 | 说明 |
+|---|---|---|
+| 运行时 | Java 17 · Spring Boot 3.5.14 | spring-ai-alibaba BOM 1.1.2 |
+| AI 框架 | spring-ai-alibaba（agent/graph）+ spring-ai-deepseek | OpenAI 兼容 ChatModel |
+| 大模型 | 开发期 GLM-4.7-Flash（智谱，免费）；生产配置火山 ARK deepseek（注释待切换） | 见 application.yaml |
+| 向量存储 | pgvector（Docker :5433） | 语义检索 + 语义去重（HNSW 索引） |
+| 全文检索 | Elasticsearch 8.13.4（:9201） | 混合检索全文通道 |
+| 会话记忆 | Redis（:6379, db=2） | 多轮对话上下文 |
+| 嵌入模型 | 智谱 embedding-3（1024 维） | 知识文档向量化 |
+| 其他 | MyBatis-Plus · Hutool · STOMP WebSocket | — |
+
+## 快速启动
+
+### 1. 启动基础设施
+
+```bash
+# 一键启动 pgvector（:5433）+ Elasticsearch（:9201）
+docker compose up -d
+```
+
+> 如已手动运行 Elasticsearch 8.13.4（监听 9201），可只起 pgvector：
+> `docker compose up -d pgvector`
+>
+> 宿主端口 5433 而非 5432 的原因：本机原生 PostgreSQL 17 已占用 5432，容器避让映射。
+
+### 2. 配置环境变量
+
+| 变量 | 必填 | 默认值 | 说明 |
+|---|---|---|---|
+| `ZHIPU_API_KEY` | ✅ | — | 智谱开放平台 Key（开发期模型 + embedding 共用） |
+| `AGENT_API_KEY` | 生产 | — | 火山 ARK Key（切换生产模型配置时使用） |
+| `TAVILY_API_KEY` | 可选 | 空 | 网络搜索；未配置时 SearchTool 自动跳过 |
+| `DB_USERNAME` / `DB_PASSWORD` | 可选 | `postgres` / `password` | pgvector 连接凭据（与 compose 一致） |
+
+### 3. 运行
+
+```bash
+mvn spring-boot:run
+# 或 mvnw spring-boot:run（Windows）
+```
+
+应用监听 `http://localhost:8090`。
+
+### 4. 验证
+
+```bash
+# 知识库混合检索（双通道 RRF 融合）
+curl "http://localhost:8090/knowledge/search?q=rag&topK=3"
+
+# 上传知识文档（docx/txt/md，≤20MB），触发导入流水线
+curl -X POST http://localhost:8090/knowledge/upload -F "file=@你的文档.docx"
+
+# 测试
+mvn test   # 74 个用例（含 @SpringBootTest 上下文装配回归）
+```
+
+## 核心模块
+
+```
+src/main/java/com/xtfcg/orchestraresearch/
+├── agent/          # 智能体
+│   ├── node/       # PlannerNode(ReAct) · ResearcherNode(采集) · AnalystNode(分析)
+│   │               # WriterNode(撰写) · ReviewerNode(审核)
+│   ├── flow/       # 工作流编排
+│   └── prompt/     # 提示词模板
+├── rag/            # 知识库（按职责分包）
+│   ├── config/     # RagProperties、VectorStoreConfig（线程池/嵌入配置）
+│   ├── document/   # 文档解析（docx/txt/md）与分块（800/100 字符）
+│   ├── embedding/  # 智谱 embedding-3 调用（批量、重试）
+│   ├── ingest/     # 导入编排：指纹去重 → 解析 → 分块 → 嵌入 → 语义去重 → 双写入库
+│   ├── retrieval/  # 混合检索：向量 + 全文 RRF 融合、通道级降级
+│   └── store/      # PgVectorRepository（向量）、EsDocumentStore（全文写入）
+├── tool/           # 智能体工具：SearchTool(网络) · RagTool(知识检索) · ReportTool
+├── memory/         # Redis 会话记忆
+├── message/        # 消息模型
+└── controller/     # WebSocketController(对话) · KnowledgeController(知识库) · ContentController(文件)
+```
+
+## RAG 知识库
+
+**导入流水线**（内置 `knowledge-base/` 与用户上传共用）：SHA-256 指纹去重 → POI 解析 → 800/100 字符分块 → embedding-3 批量嵌入 → 语义去重（余弦 ≥ 0.92 跳过）→ pgvector 入库 + ES 异步双写。
+
+**混合检索**：query 嵌入 → pgvector 向量通道（SQL 侧 min-score 过滤）→ ES 全文通道（multiMatch title+content）→ **RRF 融合**（k=60，score=Σ 1/(k+rank)）→ 内容归一化跨通道去重 → 截断 topK。
+
+**降级策略**：任一通道不可用（ES 宕机 / pgvector 未起 / 嵌入失败）只降级不阻断——单通道退化为该通道直接排序，研究员采集流程不受影响。ES 写入失败不影响导入成功（数据仍可被向量通道检索）。
+
+**检索层评测**（`benchmark/benchmark_questions.json` 18 题 × 5 类题型，`benchmark/run_benchmark.py` 一键复跑，`benchmark/benchmark_result.md` 结果）：
+
+| 策略 | Recall@3 | Recall@5 |
+|---|---|---|
+| hybrid（RRF 融合） | 100% | 100% |
+| vector（纯向量） | 94% | 100% |
+| es（纯全文） | 100% | 100% |
+
+融合通道补位单通道缺陷的实证：向量通道唯一掉队题 C2（"混合检索的融合方式"）仅 top-5 命中，ES 关键词通道将其拉回 top-3，混合检索 18/18 全命中；3 道交叉题（跨 2 文档）三策略均双文档命中。
+
+## 已知约束
+
+- **ES 索引名 `knowledge`**（`xtfcg.rag.index-name`）：查询与写入共用，勿单独修改一侧；索引不存在时写入侧自动创建。
+- **导入任务注册表为内存态**：任务状态接口在进程重启后仅能查到 pgvector 持久记录（PENDING/FAILED 残留会在下次启动自动重导）。
+- **Redis 依赖**：多轮对话记忆（`CHAT:{sessionId}`，用户轮次粒度，存用户输入+最终结果）需要 Redis 在线；未启动时对话退化为无记忆。记忆仅在入口 Agent（Planner）读写，子 Agent 不落记忆，避免子任务污染对话历史。
+- **端口占用**：5432 为本机原生 PG17，pgvector 容器固定映射 5433。

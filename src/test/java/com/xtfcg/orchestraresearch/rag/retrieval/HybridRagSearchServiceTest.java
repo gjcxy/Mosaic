@@ -1,0 +1,49 @@
+package com.xtfcg.orchestraresearch.rag.retrieval;
+import com.xtfcg.orchestraresearch.rag.config.VectorStoreConfig;
+import com.xtfcg.orchestraresearch.rag.config.RagProperties;
+import com.xtfcg.orchestraresearch.rag.SourceType;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * HybridRagSearchService 单元测试（mock HybridRetriever）：
+ * 输出格式（"[文档] " + 标题 + 换行 + 内容）与空结果透传。
+ */
+class HybridRagSearchServiceTest {
+
+    private HybridRetriever hybridRetriever;
+    private HybridRagSearchService service;
+
+    @BeforeEach
+    void setUp() {
+        hybridRetriever = mock(HybridRetriever.class);
+        service = new HybridRagSearchService(hybridRetriever);
+    }
+
+    @Test
+    void searchFormatsHitsAsDocumentText() {
+        when(hybridRetriever.retrieve(eq("查询"), eq(3))).thenReturn(
+                List.of(new HybridRetriever.RetrievalHit("来源.docx", "hash-1", "内容块", 0.5)));
+
+        var results = service.search("查询", 3);
+
+        assertThat(results).containsExactly("[文档] 来源.docx\n内容块");
+        verify(hybridRetriever).retrieve(eq("查询"), eq(3));
+    }
+
+    @Test
+    void searchPassesEmptyThrough() {
+        when(hybridRetriever.retrieve(eq("查询"), eq(3))).thenReturn(List.of());
+
+        assertThat(service.search("查询", 3)).isEmpty();
+    }
+}

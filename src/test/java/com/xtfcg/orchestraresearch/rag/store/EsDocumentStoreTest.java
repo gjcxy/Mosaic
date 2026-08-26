@@ -1,0 +1,146 @@
+package com.xtfcg.orchestraresearch.rag.store;
+
+import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.core.BulkRequest;
+import co.elastic.clients.elasticsearch.core.BulkResponse;
+import co.elastic.clients.elasticsearch.indices.CreateIndexRequest;
+import co.elastic.clients.elasticsearch.indices.ElasticsearchIndicesClient;
+import co.elastic.clients.elasticsearch.indices.ExistsRequest;
+import co.elastic.clients.transport.endpoints.BooleanResponse;
+import com.xtfcg.orchestraresearch.rag.SourceType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * EsDocumentStore 单元测试（mock ElasticsearchClient，不依赖真实 ES）：
+ * 懒建索引幂等、bulk 写入文档结构与 _id、部分失败仅告警、异常向上抛由调用方降级。
+ */
+class EsDocumentStoreTest {
+
+    private ElasticsearchClient client;
+    private ElasticsearchIndicesClient indices;
+    private EsDocumentStore store;
+
+    @BeforeEach
+    void setUp() {
+        client = mock(ElasticsearchClient.class);
+        indices = mock(ElasticsearchIndicesClient.class);
+        when(client.indices()).thenReturn(indices);
+        store = new EsDocumentStore(client, "knowledge");
+    }
+
+    private void stubIndexMissing() throws IOException {
+        when(indices.exists(any(ExistsRequest.class))).thenReturn(new BooleanResponse(false));
+    }
+
+    private void stubIndexExists() throws IOException {
+        when(indices.exists(any(ExistsRequest.class))).thenReturn(new BooleanResponse(true));
+    }
+
+    private static BulkResponse okResponse() {
+        var response = mock(BulkResponse.class);
+        when(response.errors()).thenReturn(false);
+        return response;
+    }
+
+    private static PgVectorRepository.ChunkWithVector chunk(int index, String text) {
+        return new PgVectorRepository.ChunkWithVector(index, text, new float[]{0.1f, 0.2f});
+    }
+
+    @Test
+    void ensureIndexCreatesWhenMissing() throws IOException {
+        stubIndexMissing();
+
+        store.ensureIndex();
+
+        ArgumentCaptor<CreateIndexRequest> captor = ArgumentCaptor.forClass(CreateIndexRequest.class);
+        verify(indices).create(captor.capture());
+        assertThat(captor.getValue().index()).isEqualTo("knowledge");
+        var props = captor.getValue().mappings().properties();
+        assertThat(props).containsKeys("title", "content", "source_type", "file_hash", "chunk_index");
+        // 查询字段全文（text），元信息精确匹配（keyword）
+        assertThat(props.get("title").text()).isNotNull();
+        assertThat(props.get("source_type").keyword()).isNotNull();
+        assertThat(props.get("chunk_index").integer()).isNotNull();
+    }
+
+    @Test
+    void ensureIndexIsIdempotentWhenExists() throws IOException {
+        stubIndexExists();
+
+        store.ensureIndex();
+        store.ensureIndex();
+
+        verify(indices, never()).create(any(CreateIndexRequest.class));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void saveChunksBulkWritesWithHashChunkId() throws IOException {
+        stubIndexMissing();
+        BulkResponse response = okResponse();
+        when(client.bulk(any(BulkRequest.class))).thenReturn(response);
+
+        store.saveChunks("知识库.docx", SourceType.BUILTIN, "abc123",
+                List.of(chunk(0, "块0"), chunk(1, "块1")));
+
+        ArgumentCaptor<BulkRequest> captor = ArgumentCaptor.forClass(BulkRequest.class);
+        verify(client).bulk(captor.capture());
+        var operations = captor.getValue().operations();
+        assertThat(operations).hasSize(2);
+        // _id = fileHash_chunkIndex（幂等覆盖键）
+        assertThat(operations.get(0).index().id()).isEqualTo("abc123_0");
+        assertThat(operations.get(1).index().id()).isEqualTo("abc123_1");
+        // 文档结构与查询字段对齐
+        var doc = (Map<String, Object>) operations.get(0).index().document();
+        assertThat(doc.get("title")).isEqualTo("知识库.docx");
+        assertThat(doc.get("content")).isEqualTo("块0");
+        assertThat(doc.get("source_type")).isEqualTo("BUILTIN");
+        assertThat(doc.get("file_hash")).isEqualTo("abc123");
+        assertThat(doc.get("chunk_index")).isEqualTo(0);
+        // 写入前懒建索引
+        verify(indices).create(any(CreateIndexRequest.class));
+    }
+
+    @Test
+    void saveChunksSkipsBulkWhenEmpty() throws IOException {
+        store.saveChunks("空.docx", SourceType.UPLOAD, "empty-hash", List.of());
+
+        verify(client, never()).bulk(any(BulkRequest.class));
+    }
+
+    @Test
+    void bulkErrorsOnlyLogsWarning() throws IOException {
+        stubIndexExists();
+        var response = mock(BulkResponse.class);
+        when(response.errors()).thenReturn(true);
+        when(response.items()).thenReturn(List.of(mock(co.elastic.clients.elasticsearch.core.bulk.BulkResponseItem.class)));
+        when(client.bulk(any(BulkRequest.class))).thenReturn(response);
+
+        // 部分失败不抛异常，由日志汇总（写入结果以 pgvector 为准）
+        store.saveChunks("a.docx", SourceType.UPLOAD, "h", List.of(chunk(0, "块0")));
+    }
+
+    @Test
+    void esDownPropagatesIOExceptionForCallerDegrade() throws IOException {
+        stubIndexExists();
+        when(client.bulk(any(BulkRequest.class))).thenThrow(new IOException("es down"));
+
+        assertThatThrownBy(() -> store.saveChunks("a.docx", SourceType.UPLOAD, "h", List.of(chunk(0, "块0"))))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("es down");
+    }
+}

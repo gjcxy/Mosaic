@@ -6,6 +6,7 @@ import com.xtfcg.orchestraresearch.agent.ReActBaseAgent;
 import com.xtfcg.orchestraresearch.agent.prompt.PromptManagement;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.message.MessageSession;
+import com.xtfcg.orchestraresearch.rag.retrieval.RagSearchService;
 import com.xtfcg.orchestraresearch.tool.RagTool;
 import com.xtfcg.orchestraresearch.tool.SearchTool;
 import jakarta.annotation.Resource;
@@ -35,6 +36,9 @@ public class ResearcherNode extends ReActBaseAgent {
     private SearchTool searchTool;
     @Resource
     private RagTool ragTool;
+    // @Primary 实现（HybridRagSearchService）：向量 + 全文 RRF 融合
+    @Resource
+    private RagSearchService ragSearchService;
 
     public ResearcherNode(MessageSession messageSession) {
         // 研究员使用独立 schema：动作仅为 done + 采集工具（由 toolCallbackProvider 动态并入）
@@ -55,11 +59,11 @@ public class ResearcherNode extends ReActBaseAgent {
                 .text(this.promptManagement.getPrompt(Constant.Prompts.BROWSER_COLLECTOR_SYSTEM))
                 .build());
 
-        // 用户消息：研究主题 + 已知上下文（占位符替换）
+        // 用户消息：研究主题 + 知识库预检索上下文（占位符替换）
         inputList.add(UserMessage.builder()
                 .text(this.getPrompt(Constant.Prompts.BROWSER_COLLECTOR_USER_TASK, Map.of(
                         Constant.TASK, task,
-                        "context", "")))
+                        "context", this.prebuildKnowledgeContext(task))))
                 .build());
 
         // 历史记忆起点标记
@@ -74,6 +78,29 @@ public class ResearcherNode extends ReActBaseAgent {
         return List.of(
                 () -> ToolCallbacks.from(searchTool),
                 () -> ToolCallbacks.from(ragTool));
+    }
+
+    /**
+     * 知识库预检索兜底：Researcher 启动时先把研究主题送去知识库检索，命中内容注入
+     * "已知上下文"占位符。不依赖模型在 ReAct 循环中自觉调用 searchKnowledgeBase
+     * （免费模型常只选用网络搜索），保证内部沉淀内容一定进入采集视野；
+     * 检索失败仅降级为空上下文，不阻断采集流程。
+     */
+    private String prebuildKnowledgeContext(String task) {
+        try {
+            var hits = ragSearchService.search(task, 3);
+            if (hits.isEmpty()) {
+                return "";
+            }
+            log.info("📚 知识库预检索命中 {} 条，注入已知上下文", hits.size());
+            return hits.stream()
+                    .map(h -> StrUtil.truncateUtf8(h, 800))
+                    .reduce((a, b) -> a + "\n" + b)
+                    .orElse("");
+        } catch (Exception e) {
+            log.warn("知识库预检索失败（降级为空上下文）: {}", e.getMessage());
+            return "";
+        }
     }
 
     private String getPrompt(String name, Map<String, Object> params) {
