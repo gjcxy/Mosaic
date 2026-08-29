@@ -37,4 +37,21 @@ public interface MessageSession {
      * @param messageDTO
      */
     void sendMessage(DialogMessageDTO messageDTO);
+
+    /**
+     * 尝试占用本会话执行新任务（CAS 并发守卫）。
+     * 默认放行（测试替身等无并发场景的实现无需关心）；
+     * 真实会话（{@link WSSession}）在上一任务未结束时返回 false，调用方应拒绝本次请求。
+     *
+     * @return true=占用成功；false=会话正在执行任务
+     */
+    default boolean tryStartTask() {
+        return true;
+    }
+
+    /**
+     * 任务结束释放占用（与 {@link #tryStartTask()} 成对使用，置于 finally）。
+     */
+    default void endTask() {
+    }
 }

@@ -4,6 +4,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.retry.RetryCallback;
 import org.springframework.retry.support.RetryTemplate;
 
+import java.util.concurrent.atomic.AtomicLong;
+
 /**
  * 大模型调用限流重试工具
  * <p>
@@ -21,6 +23,11 @@ public final class LLMCallRetry {
     private static final int MAX_ATTEMPTS = 4;
     private static final long INITIAL_BACKOFF_MS = 1000;
     private static final long MAX_BACKOFF_MS = 8000;
+
+    /**
+     * LLM 调用总次数计数（每次尝试 +1，含重试），供任务计时日志统计调用量
+     */
+    private static final AtomicLong CALL_COUNT = new AtomicLong(0);
 
     /**
      * 限流判定：异常链任一节点带 429 / code 1305 / 并发类提示即视为可重试限流，
@@ -51,6 +58,7 @@ public final class LLMCallRetry {
                 .build();
         return template.execute(ctx -> {
             try {
+                CALL_COUNT.incrementAndGet();
                 return action.doWithRetry(ctx);
             } catch (RuntimeException e) {
                 if (isRateLimit(e)) {
@@ -60,6 +68,14 @@ public final class LLMCallRetry {
                 throw e;
             }
         });
+    }
+
+    /**
+     * 自上次调用以来新增的 LLM 调用次数（含重试），并清零计数。
+     * 供任务完成日志统计单次任务的实际调用量（增量读，跨任务可用快照差值）。
+     */
+    public static long drainCallCount() {
+        return CALL_COUNT.getAndSet(0);
     }
 
     private LLMCallRetry() {

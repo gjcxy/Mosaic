@@ -9,6 +9,8 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 @Slf4j
@@ -23,6 +25,24 @@ public class WSSession implements MessageSession{
     private final Supplier<String> sessionIdProvicer;
     // 发送消息的目标
     private final String destination;
+    // 会话内消息序号：跨线程推送（并行 Agent）的总排序依据，客户端可忽略（仅防御性）
+    private final AtomicLong seqCounter = new AtomicLong(0);
+    // 任务执行中标记：同一会话同时只允许一个任务在执行，
+    // 防两线程共享本会话队列乱序消费、双重 clean()、双 Planner 并发污染 Redis 记忆
+    private final AtomicBoolean running = new AtomicBoolean(false);
+
+    /**
+     * 尝试占用本会话执行新任务（CAS）。
+     * @return true=占用成功（上一任务已结束）；false=会话正在执行任务，调用方应拒绝本次请求
+     */
+    public boolean tryStartTask() {
+        return this.running.compareAndSet(false, true);
+    }
+
+    /** 任务结束释放占用（与 tryStartTask 成对使用，置于 finally） */
+    public void endTask() {
+        this.running.set(false);
+    }
 
     @Override
     public String getId() {
@@ -59,7 +79,10 @@ public class WSSession implements MessageSession{
 
     @Override
     public void sendMessage(DialogMessageDTO messageDTO) {
-        messageDTO.setType(DialogMessageDTO.TYPE_SERVER);
+        // 调用方自定义 type 原样透传（thinking/stream/result/end 等），仅空 type 回退 server 兼容旧调用方
+        if (messageDTO.getType() == null) {
+            messageDTO.setType(DialogMessageDTO.TYPE_SERVER);
+        }
         this.sendToClient(messageDTO);
     }
 
@@ -74,6 +97,8 @@ public class WSSession implements MessageSession{
      */
     private void sendToClient(DialogMessageDTO messageDTO) {
         try {
+            // 分配会话内单调递增序号
+            messageDTO.setSeq(this.seqCounter.incrementAndGet());
             // 获取当前会话的ID
             String sessionId = this.sessionIdProvicer.get();
 

@@ -1,16 +1,31 @@
 package com.xtfcg.orchestraresearch.agent;
 
+import cn.hutool.core.util.StrUtil;
 import com.xtfcg.orchestraresearch.agent.prompt.PromptManagement;
+import com.xtfcg.orchestraresearch.config.ModelConfig;
+import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
+import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.deepseek.DeepSeekChatOptions;
+import org.springframework.beans.factory.annotation.Value;
+import reactor.core.publisher.Flux;
+
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 单轮生成型智能体基类
  * <p>
  * 适用于无工具调用的纯生成任务（分析、撰写、审核）：一次 LLM 调用
  * （系统提示词 + 用户任务）直接输出结果，不需要 ReAct 循环。
- * 子类覆盖 {@link #systemPrompt(String)} / {@link #userPrompt(String)} 定制提示词。
+ * 子类覆盖 {@link #systemPrompt(String)} / {@link #userPrompt(String)} 定制提示词，
+ * {@link #maxTokens()} 定制单次输出上限。
+ * <p>
+ * 支持两种输出模式（由 agent-model.stream 控制）：流式时逐 chunk 推送增量文本
+ * （type=stream，客户端按 streamId 拼接），非流式保持一次性返回。
  */
 @Slf4j
 public abstract class GenerationBaseAgent extends BaseAgent {
@@ -20,16 +35,132 @@ public abstract class GenerationBaseAgent extends BaseAgent {
     protected ChatClient chatClient;
     @Resource
     protected PromptManagement promptManagement;
+    // 注入模型配置（stream 开关与 maxTokens 语义）
+    @Resource(name = ModelConfig.MAIN_AGENT_MODEL_CONFIG)
+    protected ModelConfig.BaseModelConfig modelConfig;
+    // 会话通道（流式推送增量文本；子类构造器传入）
+    protected final MessageSession messageSession;
+    // 当前流式批次标识：同一次生成的 stream 消息共享；对应 result 消息复用作为流终止标记
+    protected String streamId;
+    // 流式文本按该字符数批量推送（默认 200 字一条，兼顾打字机观感与消息量）
+    @Value("${xtfcg.ai.stream.flush-chars:200}")
+    private int streamFlushChars;
+
+    protected GenerationBaseAgent(MessageSession messageSession) {
+        this.messageSession = messageSession;
+    }
 
     @Override
     protected String solve(String task) {
         log.info("[{}] 开始执行单轮生成任务", name());
-        // 限流 429 自动退避重试（免费模型并发受限，见 LLMCallRetry）
+        if (this.modelConfig.isStream()) {
+            return this.solveStreaming(task);
+        }
+        // 非流式：限流 429 自动退避重试（免费模型并发受限，见 LLMCallRetry）
         return LLMCallRetry.executeWithRetry(name(), ctx -> chatClient.prompt()
                 .system(this.systemPrompt(task))
                 .user(this.userPrompt(task))
+                // 显式设置输出上限：不设置时落到服务端默认值（GLM 默认 4096），
+                // 长输出（如整篇 HTML 报告）会被隐性截断且无重试兜底
+                .options(DeepSeekChatOptions.builder()
+                        .maxTokens(this.maxTokens())
+                        .build())
                 .call()
                 .content());
+    }
+
+    /**
+     * 流式生成：逐 chunk 推送增量文本（type=stream，按 {@code streamFlushChars} 节流），
+     * 生成结束返回累加全文（下游契约与非流式一致：Writer 落盘 / Analyst 返回文本 / Reviewer 返回 JSON）。
+     * <p>
+     * 429 重试语义：每次尝试重置累加器，重试前推送"生成中断"状态标记，
+     * 客户端收到该标记即清空对应 streamId 的已收缓冲（v1 不做服务端去重）；
+     * 重试耗尽后的最终错误推送 type=error 后原样抛出（由 BaseAgent.solveTask 兜底）。
+     */
+    private String solveStreaming(String task) {
+        this.streamId = this.name() + "-" + UUID.randomUUID().toString().replace("-", "");
+        var attempt = new AtomicInteger(0);
+        try {
+            return LLMCallRetry.executeWithRetry(name(), ctx -> {
+                if (attempt.getAndIncrement() > 0) {
+                    this.pushStatus(StrUtil.format("({} 生成中断，正在重试…)", this.name()));
+                }
+                var full = new StringBuilder();
+                var pending = new StringBuilder();
+                Flux<ChatResponse> flux = this.chatClient.prompt()
+                        .system(this.systemPrompt(task))
+                        .user(this.userPrompt(task))
+                        .options(DeepSeekChatOptions.builder()
+                                .maxTokens(this.maxTokens())
+                                .build())
+                        .stream()
+                        .chatResponse();
+                flux.doOnNext(resp -> {
+                    var output = resp.getResult() == null ? null : resp.getResult().getOutput();
+                    if (output == null) {
+                        return;
+                    }
+                    var delta = output.getText();
+                    if (StrUtil.isBlank(delta)) {
+                        return;
+                    }
+                    full.append(delta);
+                    pending.append(delta);
+                    if (pending.length() >= this.streamFlushChars) {
+                        this.pushStream(pending.toString());
+                        pending.setLength(0);
+                    }
+                }).blockLast();
+                if (pending.length() > 0) {
+                    this.pushStream(pending.toString());
+                }
+                return full.toString();
+            });
+        } catch (RuntimeException e) {
+            this.pushError(e.getMessage());
+            throw e;
+        }
+    }
+
+    /**
+     * 推送流式增量文本（type=stream）
+     */
+    protected void pushStream(String delta) {
+        this.messageSession.sendMessage(DialogMessageDTO.builder()
+                .type(DialogMessageDTO.TYPE_STREAM)
+                .agent(this.name())
+                .streamId(this.streamId)
+                .text(delta)
+                .build());
+    }
+
+    /**
+     * 推送流程状态（type=status：进度、重试提示等）
+     */
+    protected void pushStatus(String text) {
+        this.messageSession.sendMessage(DialogMessageDTO.builder()
+                .type(DialogMessageDTO.TYPE_STATUS)
+                .agent(this.name())
+                .text(text)
+                .build());
+    }
+
+    /**
+     * 推送错误信息（type=error）
+     */
+    protected void pushError(String message) {
+        this.messageSession.sendMessage(DialogMessageDTO.builder()
+                .type(DialogMessageDTO.TYPE_ERROR)
+                .agent(this.name())
+                .text(message)
+                .build());
+    }
+
+    /**
+     * 单次 LLM 调用的最大输出 token 数，子类可覆盖
+     */
+    protected int maxTokens() {
+        return 8192;
     }
 
     /**

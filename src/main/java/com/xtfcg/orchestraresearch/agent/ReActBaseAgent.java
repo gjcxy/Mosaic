@@ -9,6 +9,7 @@ import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.xtfcg.orchestraresearch.agent.bean.ReActInput;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
+import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.config.ReActConfig;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;
@@ -335,8 +336,13 @@ public abstract class ReActBaseAgent extends BaseAgent{
         log.info("💾 memory:{}", status.getMemory());
         log.info("🧠 thinking:{}", status.getThinking());
 
-        // 向客户端发送消息
-        this.messageSession.sendMessage(String.format("[%s]%s", this.name(), status.getThinking()));
+        // 向客户端推送结构化思考过程（type=thinking，agent/step 区分来源；文本不再带 [Agent名] 前缀，前缀移入 agent 字段）
+        this.messageSession.sendMessage(DialogMessageDTO.builder()
+                .type(DialogMessageDTO.TYPE_THINKING)
+                .agent(this.name())
+                .step(this.currentStep)
+                .text(status.getThinking())
+                .build());
 
         // 获取动作列表
         var srcActionList = reActInput.getAction();

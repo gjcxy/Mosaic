@@ -19,7 +19,8 @@ import java.util.Map;
 public class AnalystNode extends GenerationBaseAgent {
 
     public AnalystNode(MessageSession messageSession) {
-        // 工厂按原型约定传入会话；单轮生成节点暂不消费会话
+        // 会话传给基类：流式模式下推送生成增量文本
+        super(messageSession);
     }
 
     @Override

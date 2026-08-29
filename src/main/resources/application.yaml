@@ -71,7 +71,10 @@ agent-model:
   api-key: ${ZHIPU_API_KEY}
   model-name: glm-4.7-flash
   completions-path: /chat/completions
-  stream: false
+  # 流式输出开关：true 时 GenerationBaseAgent（Writer/Analyst）逐 chunk 推送增量文本；
+  # ReAct 路径（Researcher）同步激活流式分支（mergeStreamingChunks 聚合，语义等价）。
+  # 切换回 false 即整体回退非流式
+  stream: true
 plan-model:
   base-url: https://open.bigmodel.cn/api/paas/v4/
   api-key: ${ZHIPU_API_KEY}
@@ -110,6 +113,19 @@ xtfcg:
   ai:
     memory:
       max: 100
+    stream:
+      # 流式文本按该字符数批量推送一条消息（打字机观感与消息量折中）
+      flush-chars: 200
+    parallel:
+      # 并行采集总开关：false 一键回退纯串行（批逻辑保留但从不触发，模型同轮多动作仍逐个执行）
+      enabled: true
+      # 单批并行子任务上限（同轮同 groupId 的节点并入一批，最多取前 N 个）
+      max-batch: 3
+    executor:
+      # 并行采集线程池（Planner 实例私有，随任务创建/关闭；不占用 WebSocket 全局线程池）
+      core: 2
+      max: 4
+      queue: 8
   rag:
     # 知识库分块与去重参数
     chunk-size: 800          # 单块最大字符数

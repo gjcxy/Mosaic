@@ -5,7 +5,9 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.HtmlUtil;
 import cn.hutool.json.JSONObject;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
+import com.xtfcg.orchestraresearch.agent.LLMCallRetry;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
+import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import com.xtfcg.orchestraresearch.service.FileStorageService;
@@ -39,10 +41,9 @@ public class ReviewerNode extends GenerationBaseAgent {
     // 注入计划模型（pro）：评估器 judge 使用强模型
     @Resource(name = ModelConfig.PLAN_AGENT)
     private ChatModel planModel;
-    private final MessageSession messageSession;
 
     public ReviewerNode(MessageSession messageSession) {
-        this.messageSession = messageSession;
+        super(messageSession);
     }
 
     @Override
@@ -64,7 +65,11 @@ public class ReviewerNode extends GenerationBaseAgent {
         // 3. 机器评估（LLM-as-a-Judge，judge 使用 pro 模型）
         var machineScores = this.evaluateByBuiltInEvaluators(task, reportText);
         log.info("[{}] 机器评估完成：\n{}", name(), machineScores);
-        this.messageSession.sendMessage(StrUtil.format("机器评估完成：{}", machineScores));
+        this.messageSession.sendMessage(DialogMessageDTO.builder()
+                .type(DialogMessageDTO.TYPE_STATUS)
+                .agent(this.name())
+                .text(StrUtil.format("机器评估完成：{}", machineScores))
+                .build());
 
         // 4. LLM 结构化审核（机器分作为参考注入）
         return this.reviewByLLM(task, reportText, machineScores);
@@ -84,11 +89,11 @@ public class ReviewerNode extends GenerationBaseAgent {
             var system = this.promptManagement.getPrompt(Constant.Prompts.MACHINE_EVALUATION);
             var user = StrUtil.format(this.promptManagement.getPrompt(Constant.Prompts.MACHINE_EVALUATION_USER_TASK),
                     Map.of(Constant.TASK, task, "reportContent", reportText));
-            var raw = judgeClient.prompt()
+            var raw = LLMCallRetry.executeWithRetry(name() + "-judge", ctx -> judgeClient.prompt()
                     .system(system)
                     .user(user)
                     .call()
-                    .content();
+                    .content());
 
             var json = OutputParser.extractJsonObject(raw);
             if (json == null) {
@@ -122,11 +127,11 @@ public class ReviewerNode extends GenerationBaseAgent {
                         Constant.TASK, task,
                         "reportContent", reportText,
                         "machineScores", machineScores));
-        return this.chatClient.prompt()
+        return LLMCallRetry.executeWithRetry(name() + "-review", ctx -> this.chatClient.prompt()
                 .system(system)
                 .user(user)
                 .call()
-                .content();
+                .content());
     }
 
     /**

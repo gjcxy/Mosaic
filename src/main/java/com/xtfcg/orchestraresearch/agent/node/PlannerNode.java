@@ -11,6 +11,7 @@ import com.xtfcg.orchestraresearch.agent.ReActBaseAgent;
 import com.xtfcg.orchestraresearch.agent.prompt.PromptManagement;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.constants.Constant;
+import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.enums.AgentTypeEnum;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;
@@ -27,20 +28,29 @@ import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 /**
  * 任务规划节点
  * <p>
  * 职责：将用户的研究任务拆解为可执行的子任务链。
- * 通过 ReAct 循环每轮生成一个子任务（generateNext 动作），
+ * 通过 ReAct 循环每轮规划一个或多个子任务（generateNext 动作，同轮同 groupId 并行采集），
  * 子任务链作为状态注入上下文，直到规划完成输出 done 动作。
  */
 @Slf4j
@@ -51,16 +61,34 @@ public class PlannerNode extends ReActBaseAgent {
     // 注入绑定计划模型（plan-model）的 ChatClient：规划推理使用专用模型，与子 Agent 的执行模型（agent-model）分离
     @Resource(name = ModelConfig.PLAN_AGENT_CLIENT)
     private ChatClient chatClient;
+    // 注入上下文的硬上限（字符），超限截断并打 WARN 日志
+    private static final int MAX_CONTEXT_CHARS = 20000;
     // 存放agent，key：agentName，value：功能描述
     private final Map<String, String> agentInfo = new HashMap<>();
-    // 最近一次子任务的执行结果（当前阶段执行器未接入，记录规划反馈）
-    private String latestResult;
     // 目标任务
     private String targetTask;
     // 子任务中间结果
     private final Map<String, String> subTaskMidResult = new ConcurrentHashMap<>();
     // 线程安全的动态数组，用来存储子任务链
     private final CopyOnWriteArrayList<SubTaskNode> subTaskChain = new CopyOnWriteArrayList<>();
+    // 已执行子任务游标：subTaskChain 中 [0, executedIndex) 已执行。
+    // 作用 1：解析失败重试轮不会重复执行已完成的子任务（原实现每次对链尾无条件执行）；
+    // 作用 2：批执行前先推进游标防重入。
+    private int executedIndex = 0;
+
+    // ===== 并行采集配置（字段注入：AgentFactory 手动 new，构造器参数不可用）=====
+    @Value("${xtfcg.ai.parallel.enabled:true}")
+    private boolean parallelEnabled;
+    @Value("${xtfcg.ai.parallel.max-batch:3}")
+    private int maxBatch;
+    @Value("${xtfcg.ai.executor.core:2}")
+    private int executorCore;
+    @Value("${xtfcg.ai.executor.max:4}")
+    private int executorMax;
+    @Value("${xtfcg.ai.executor.queue:8}")
+    private int executorQueue;
+    // 并行采集线程池（懒创建，任务结束随实例关闭）
+    private volatile ExecutorService parallelExecutor;
 
     public PlannerNode(MessageSession messageSession) {
         super(messageSession);
@@ -81,60 +109,35 @@ public class PlannerNode extends ReActBaseAgent {
     public String reActSolve(String task) {
         this.subTaskChain.clear();
         this.subTaskMidResult.clear();
+        this.executedIndex = 0;
         this.targetTask = task;
-        return super.reActSolve(task);
+        try {
+            return super.reActSolve(task);
+        } finally {
+            // 任务结束关闭并行池（prototype 实例随任务丢弃，线程需随任务释放）
+            this.shutdownParallelExecutor();
+        }
     }
 
     @Override
     protected boolean isStatusSignificantChanged() {
-        return true;
+        // 拆掉"单轮单 action"执行侧闸门：generateNext/done 之间无上下文互斥，
+        // 允许模型在同一轮规划多个子任务（并行化采集的前置条件）。
+        // 多余的后续动作不再被忽略，action 列表按序全量执行
+        return false;
     }
 
     @Override
     protected String getCurrentStatus() {
-        // 获取任务链中的最后一个任务，查找对应的Agent进行执行
-        this.subTaskChain.stream()
-                .reduce((x,y) -> y)
-                .ifPresent(last -> {
-                    // 获取当前任务
-                    String originalTask = last.getSubTask();
-
-                    //  查找对应的智能体，修改最大步数为当前任务的最大步数
-                    Function<MessageSession, Agent> agentFunction = AgentFactory.getAgent(AgentTypeEnum.agentNameOf(last.getAgent()));
-                    if (ObjectUtil.isEmpty(agentFunction)) {
-                        return;
-                    }
-                    var agent = agentFunction.apply(super.messageSession);
-                    if (agent instanceof ReActBaseAgent base) {
-                        // 修改任务的最大步数为最后一个任务的最大步数
-                        base.resetReActConfig(c -> c.setMaxStep(last.maxStep));
-                    }
-
-                    // 将原任务与目标任务合并（生成类 Agent 使用无 done 指令的合并模板）
-                    String subTaskWithCtx = agent instanceof GenerationBaseAgent
-                            ? this.taskMergingGeneration(targetTask, originalTask, subTaskMidResult)
-                            : this.taskMerging(targetTask, originalTask, subTaskMidResult);
-
-                    // 调用智能体，获取结果
-                    String result = agent.solveTask(subTaskWithCtx);
-                    if (agent instanceof ReActBaseAgent base) {
-                        // 设置结果的步数，就是当前的任务步数
-                        last.setResultStep(base.getCurrentStep());
-                    }
-                    // 将结果保存到中间结果中
-                    subTaskMidResult.put(originalTask, result);
-                    last.setResult(result);
-                });
+        // 执行本轮待处理的子任务（游标推进，同组并行），返回本轮执行的批
+        var batch = this.executePendingSubTasks();
+        // 本轮执行结果的汇总（并行批拼接批内各节点结果，串行取单节点结果）
+        var latestStr = this.latestBatchSummary(batch);
 
         // 将子任务链中的结果以字符串拼接，拼接格式为：子任务1->子任务2->子任务3
         var chainStr = subTaskChain.stream()
                 .map(SubTaskNode::strInStatus)
                 .reduce((x,y) -> x + "->" + y)
-                .orElse("[Empty]");
-
-        var latestStr = subTaskChain.stream()
-                .reduce((x,y) -> y)
-                .map(SubTaskNode::getResult)
                 .orElse("[Empty]");
 
         var params = Map.of(
@@ -146,28 +149,239 @@ public class PlannerNode extends ReActBaseAgent {
 
     }
 
-    private String taskMerging(String targetTask, String subTask, Object context) {
+    /**
+     * 执行本轮待处理的子任务（{@link #executedIndex} 游标之后尚未执行的节点）。
+     * <p>
+     * 分组语义：从链首待执行节点起，取连续且 (round, groupId) 相同的节点为一组——
+     * 同组节点数 &gt; 1 时经并行线程池同时执行（单批上限 {@link #maxBatch}）；
+     * 组大小 = 1 或无 groupId 的节点走串行（每次仅执行链首一个）。
+     * 只有首个分组在本轮执行，其后的节点（模型违规同轮规划的依赖节点）留待下一轮——
+     * "先采集后分析"的链路顺序永不被破坏。
+     * <p>
+     * 执行前先推进游标（防重入）：并行提交与执行期间即使发生异常，节点也不会被二次执行
+     * （顺带修复：解析失败重试轮重复执行链尾子任务的旧缺陷）。
+     *
+     * @return 本轮执行的子任务批（无待执行节点时返回 null）
+     */
+    protected List<SubTaskNode> executePendingSubTasks() {
+        int chainSize = this.subTaskChain.size();
+        if (this.executedIndex >= chainSize) {
+            return null;
+        }
+        // 计算批大小：链首节点起，连续同 (round, groupId) 的节点并入批（受 maxBatch 上限约束）
+        var first = this.subTaskChain.get(this.executedIndex);
+        int batchSize = 1;
+        if (this.parallelEnabled && StrUtil.isNotBlank(first.getGroupId())) {
+            while (batchSize < this.maxBatch
+                    && this.executedIndex + batchSize < chainSize
+                    && Objects.equals(first.getRound(), this.subTaskChain.get(this.executedIndex + batchSize).getRound())
+                    && Objects.equals(first.getGroupId(), this.subTaskChain.get(this.executedIndex + batchSize).getGroupId())) {
+                batchSize++;
+            }
+        }
+        var batch = this.subTaskChain.subList(this.executedIndex, this.executedIndex + batchSize);
+        // 先推进游标再执行：即使批执行异常，节点也不会被再次执行
+        this.executedIndex += batchSize;
+
+        if (batchSize > 1) {
+            this.pushStatus(StrUtil.format("开始并行采集 {} 个子任务", batchSize));
+            var futures = batch.stream()
+                    .map(node -> CompletableFuture.runAsync(() -> this.executeNode(node), this.parallelExecutor()))
+                    .toList();
+            CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+            this.pushStatus(StrUtil.format("{} 项子任务采集完成", batchSize));
+        } else {
+            this.executeNode(batch.get(0));
+        }
+        return batch;
+    }
+
+    /**
+     * 执行单个子任务：查找执行 Agent → 重置最大步数 → 合并上下文 → 调用智能体 → 写回结果。
+     * 串行与并行路径共用；单节点异常不影响同批其他节点（try-catch 写入失败结果）。
+     */
+    protected void executeNode(SubTaskNode node) {
+        try {
+            var agentType = AgentTypeEnum.agentNameOf(node.getAgent());
+            if (agentType == null) {
+                node.setResult("未知Agent: " + node.getAgent());
+                return;
+            }
+            // 查找对应的智能体，修改最大步数为当前任务的最大步数
+            Function<MessageSession, Agent> agentFunction = AgentFactory.getAgent(agentType);
+            if (ObjectUtil.isEmpty(agentFunction)) {
+                node.setResult("Agent未注册: " + node.getAgent());
+                return;
+            }
+            var agent = agentFunction.apply(super.messageSession);
+            if (agent instanceof ReActBaseAgent base) {
+                base.resetReActConfig(c -> c.setMaxStep(node.getMaxStep()));
+            }
+            // 按目标 Agent 类型切片中间结果，控制注入上下文的体积
+            var ctx = this.buildContext(agentType);
+            // 将原任务与目标任务合并（生成类 Agent 使用无 done 指令的合并模板）
+            String subTaskWithCtx = agent instanceof GenerationBaseAgent
+                    ? this.taskMergingGeneration(targetTask, node.getSubTask(), ctx)
+                    : this.taskMerging(targetTask, node.getSubTask(), ctx);
+            // 调用智能体，获取结果
+            String result = agent.solveTask(subTaskWithCtx);
+            if (agent instanceof ReActBaseAgent base) {
+                // 记录实际消耗步数，供规划器估算后续子任务 maxStep
+                node.setResultStep(base.getCurrentStep());
+            }
+            // 将结果保存到中间结果中
+            subTaskMidResult.put(node.getSubTask(), result);
+            node.setResult(result);
+        } catch (Exception e) {
+            log.error("子任务执行失败:{}", node.getSubTask(), e);
+            node.setResult("子任务执行失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 汇总本轮执行结果注入规划上下文：
+     * 并行批拼接批内各节点结果（每项截断 400 字符）并标注批规模；
+     * 串行/单节点取该节点结果；本轮无执行节点时回退展示链尾节点结果。
+     */
+    private String latestBatchSummary(List<SubTaskNode> batch) {
+        List<SubTaskNode> nodes = batch;
+        if (nodes == null || nodes.isEmpty()) {
+            nodes = subTaskChain.stream().reduce((x, y) -> y).map(List::of).orElse(null);
+            if (nodes == null) {
+                return "[Empty]";
+            }
+        }
+        if (nodes.size() == 1) {
+            return StrUtil.truncateUtf8(nodes.get(0).getResult(), 400);
+        }
+        var sb = new StringBuilder();
+        for (SubTaskNode node : nodes) {
+            sb.append('[').append(node.getSubTask()).append("]:\n")
+                    .append(StrUtil.truncateUtf8(node.getResult(), 400)).append('\n');
+        }
+        sb.append(StrUtil.format("(共 {} 项并行子任务)", nodes.size()));
+        return sb.toString();
+    }
+
+    /** 向客户端推送进度消息（并行批开始/完成） */
+    private void pushStatus(String text) {
+        this.messageSession.sendMessage(DialogMessageDTO.builder()
+                .type(DialogMessageDTO.TYPE_STATUS)
+                .agent(this.name())
+                .text(text)
+                .build());
+    }
+
+    /**
+     * 并行采集线程池（懒创建）：仅并行批执行时初始化，任务结束随 reActSolve 关闭。
+     * 独立于 WebSocketServiceImpl 的无界缓存池，避免任务并发占满共享线程；
+     * CallerRunsPolicy 兜底：队列打满时在调用线程内执行，绝不丢任务。
+     */
+    private ExecutorService parallelExecutor() {
+        if (this.parallelExecutor == null) {
+            synchronized (this) {
+                if (this.parallelExecutor == null) {
+                    ThreadFactory threadFactory = new ThreadFactory() {
+                        private final AtomicInteger seq = new AtomicInteger(1);
+
+                        @Override
+                        public Thread newThread(Runnable r) {
+                            Thread t = new Thread(r, "planner-parallel-" + seq.getAndIncrement());
+                            t.setDaemon(true);
+                            return t;
+                        }
+                    };
+                    this.parallelExecutor = new ThreadPoolExecutor(executorCore, executorMax, 60L, TimeUnit.SECONDS,
+                            new LinkedBlockingQueue<>(executorQueue), threadFactory, new ThreadPoolExecutor.CallerRunsPolicy());
+                }
+            }
+        }
+        return this.parallelExecutor;
+    }
+
+    private void shutdownParallelExecutor() {
+        ExecutorService executor = this.parallelExecutor;
+        if (executor != null) {
+            executor.shutdown();
+        }
+    }
+
+    private String taskMerging(String targetTask, String subTask, String context) {
         String prompt = this.promptManagement.getPrompt(Constant.Prompts.SUB_TASK_EXECUTOR);
         var params = Map.of(
                 "targetTask", targetTask,
                 "subTask", subTask,
-                "context", Convert.toStr(context)
+                "context", context
         );
         return StrUtil.format(prompt, params);
     }
 
     /**
      * 面向生成类 Agent（分析师/作家）的子任务合并模板：
-     * 与 {@link #taskMerging(String, String, Object)} 相同，但不带"使用 done 操作结束"的 ReAct 协议指令
+     * 与 {@link #taskMerging(String, String, String)} 相同，但不带"使用 done 操作结束"的 ReAct 协议指令
      */
-    private String taskMergingGeneration(String targetTask, String subTask, Object context) {
+    private String taskMergingGeneration(String targetTask, String subTask, String context) {
         String prompt = this.promptManagement.getPrompt(Constant.Prompts.SUB_TASK_EXECUTOR_GENERATION);
         var params = Map.of(
                 "targetTask", targetTask,
                 "subTask", subTask,
-                "context", Convert.toStr(context)
+                "context", context
         );
         return StrUtil.format(prompt, params);
+    }
+
+    /**
+     * 按目标 Agent 类型切片子任务中间结果，控制注入上下文的体积。
+     * <p>
+     * 原实现（{@code Convert.toStr(subTaskMidResult)}）把整个中间结果 Map 全量序列化注入每个子任务：
+     * 4 个 Researcher 的完整采集数据（每份数千字）会全部塞给 Analyst、Writer、甚至下一个 Researcher，
+     * 上下文随任务链逐轮膨胀，Planner 单次生成时间随之变长。
+     * <p>
+     * 切片策略（见 {@link #contextLimit(AgentTypeEnum, AgentTypeEnum)}）：
+     * 关键链路 researcher→analyst 全量注入；writer 拿 analyst 全量 + researcher 摘要；
+     * researcher 只看前序 researcher 摘要（防并行后重复采集）；reviewer 按报告文件 UUID 读全文，仅需 writer 结果。
+     * 最终受 {@link #MAX_CONTEXT_CHARS} 硬上限约束，超限截断并打 WARN 日志。
+     */
+    private String buildContext(AgentTypeEnum targetType) {
+        var sb = new StringBuilder();
+        for (SubTaskNode node : subTaskChain) {
+            if (StrUtil.isBlank(node.getResult())) {
+                continue; // 未执行节点（未来规划）跳过
+            }
+            var nodeType = AgentTypeEnum.agentNameOf(node.getAgent());
+            if (nodeType == null) {
+                continue;
+            }
+            var limit = contextLimit(targetType, nodeType);
+            if (limit < 0) {
+                continue; // 该类型节点不注入目标上下文
+            }
+            var content = limit == 0 ? node.getResult() : StrUtil.truncateUtf8(node.getResult(), limit);
+            sb.append('[').append(node.getAgent()).append(']').append(node.getSubTask()).append(":\n")
+                    .append(content).append('\n');
+            if (sb.length() > MAX_CONTEXT_CHARS) {
+                log.warn("注入上下文超硬上限({}字符)，已截断: target={}", MAX_CONTEXT_CHARS, targetType);
+                sb.setLength(MAX_CONTEXT_CHARS);
+                sb.append("\n…[上下文已截断]");
+                break;
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 目标 Agent 类型注入某节点类型的上下文策略：
+     * -1 = 不注入；0 = 全量；&gt;0 = 每份截断字符数
+     */
+    private static int contextLimit(AgentTypeEnum target, AgentTypeEnum node) {
+        return switch (target) {
+            case RESEARCHER_AGENT -> node == AgentTypeEnum.RESEARCHER_AGENT ? 1200 : -1;
+            case ANALYST_AGENT -> node == AgentTypeEnum.RESEARCHER_AGENT ? 0 : -1;
+            case WRITER_AGENT -> node == AgentTypeEnum.ANALYST_AGENT ? 0
+                    : (node == AgentTypeEnum.RESEARCHER_AGENT ? 600 : -1);
+            case REVIEWER_AGENT -> node == AgentTypeEnum.WRITER_AGENT ? 0 : -1;
+            default -> -1;
+        };
     }
 
     @Override
@@ -195,11 +409,16 @@ public class PlannerNode extends ReActBaseAgent {
 
     /**
      *  生成下一个子任务并加入子任务链
+     *  <p>
+     *  并行化契约（该工具的 schema 由 @Tool 注解生成，运行时覆盖 schemaBaseReAct.json 中的同名定义）：
+     *  同一轮规划出的、groupId 相同的子任务会作为一个并行批同时执行（上限见 maxBatch 配置）；
+     *  不传 groupId 的子任务串行执行。依赖其他子任务结果的节点必须留到下一轮规划。
      */
     @Tool(description = "规划下一个子任务节点")
     public String generateNext(@ToolParam(description = "agent名称") String agent,
                                @ToolParam(description = "子任务内容") String subTask,
-                               @ToolParam(description = "完成任务的最大步数") int maxStep) {
+                               @ToolParam(description = "完成任务的最大步数") int maxStep,
+                               @ToolParam(description = "并行分组标识（可选）：同一轮规划出的、groupId 相同的子任务并行执行；不填则串行执行", required = false) String groupId) {
         var res = subTaskChain.stream()
                 .reduce((x,y) -> y) // 获取最后一个元素
                 .map(p -> { // 对最后一个任务进行描述，生成了新的子任务
@@ -209,11 +428,13 @@ public class PlannerNode extends ReActBaseAgent {
                 // 没有子任务，就生成新的任务
                 .orElseGet(() -> StrUtil.format("成功规划下一个子任务节点:{}", subTask));
 
-        // 生成新的子任务节点
+        // 生成新的子任务节点（round=当前规划轮次，与 groupId 共同构成并行批分组键；空串归一为 null 表示串行）
         SubTaskNode subTaskNode = SubTaskNode.builder()
                 .agent(agent)
                 .subTask(subTask)
                 .maxStep(maxStep)
+                .groupId(StrUtil.blankToDefault(groupId, null))
+                .round(this.currentStep)
                 .build();
         // 将子任务加入到任务链
         this.subTaskChain.add(subTaskNode);
@@ -235,6 +456,14 @@ public class PlannerNode extends ReActBaseAgent {
     private String done(Map<String, Object> params) {
         var success = Convert.toBool(params.get("success"), false);
         var text = Convert.toStr(params.get("text"), "");
+        // 防呆：本轮若规划了未执行的子任务（如 generateNext 与 done 同轮输出），拒绝结束，
+        // 反馈给模型令其等待执行结果后再 done——否则新规划的子任务永远不会执行。
+        // （maxStep 耗尽时的强制收尾调用 currentStep 已超出上限，此时直接结束不拦截）
+        if (this.executedIndex < this.subTaskChain.size() && this.currentStep <= this.reActConfig.getMaxStep()) {
+            log.warn("done 被拒绝：还有 {} 个子任务未执行（链长 {},已执行 {}）",
+                    this.subTaskChain.size() - this.executedIndex, this.subTaskChain.size(), this.executedIndex);
+            return "规划未完成：本轮规划的子任务尚未执行，请等待其执行结果后再使用 done";
+        }
         this.finish(text);
         log.info("🏁 规划完成，success:{}", success);
         return "规划已结束";
@@ -250,6 +479,10 @@ public class PlannerNode extends ReActBaseAgent {
         private int maxStep;
         private String result;
         private int resultStep = -1;
+        // 并行分组标识：同轮规划出的同 groupId 节点作为一个并行批执行；null 表示串行
+        private String groupId;
+        // 规划轮次：generateNext 执行时的规划器步数，与 groupId 共同构成并行批分组键
+        private Integer round;
 
         public String strInStatus() {
             return StrUtil.format("[{},Task:{},Result:{},resultStep:{}]",

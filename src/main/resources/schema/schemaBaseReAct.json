@@ -42,7 +42,7 @@
                 },
                 "maxStep": {
                   "type": "integer",
-                  "description": "最大行动步数限制，最大不能超过16"
+                  "description": "最大行动步数限制，建议 4~6，复杂任务最高不超过 8"
                 }
               },
               "required": [

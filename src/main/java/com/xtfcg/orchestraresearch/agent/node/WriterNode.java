@@ -3,6 +3,7 @@ package com.xtfcg.orchestraresearch.agent.node;
 import cn.hutool.core.util.StrUtil;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
 import com.xtfcg.orchestraresearch.constants.Constant;
+import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import com.xtfcg.orchestraresearch.service.FileStorageService;
 import jakarta.annotation.Resource;
@@ -24,10 +25,17 @@ public class WriterNode extends GenerationBaseAgent {
 
     @Resource
     private FileStorageService fileStorageService;
-    private final MessageSession messageSession;
 
     public WriterNode(MessageSession messageSession) {
-        this.messageSession = messageSession;
+        super(messageSession);
+    }
+
+    /**
+     * 整篇 HTML 报告是单次调用中最长的输出（数万字符），放宽输出上限避免隐性截断
+     */
+    @Override
+    protected int maxTokens() {
+        return 16384;
     }
 
     @Override
@@ -44,8 +52,15 @@ public class WriterNode extends GenerationBaseAgent {
         var uuid = this.fileStorageService.saveFile(html.getBytes(StandardCharsets.UTF_8));
         var openUrl = this.fileStorageService.generateOpenUrl(uuid);
         log.info("[{}] 报告已生成并保存，uuid:{}，预览链接:{}", name(), uuid, openUrl);
-        // 将预览链接推送给客户端
-        this.messageSession.sendMessage(StrUtil.format("报告已生成，点击预览:{}", openUrl));
+        // 将预览链接推送给客户端（type=result；流式模式下 streamId 与生成流一致，作为该流的终止标记，
+        // 客户端收到与 streamId 匹配的 result 即清缓冲、改用 openUrl 正式预览）
+        this.messageSession.sendMessage(DialogMessageDTO.builder()
+                .type(DialogMessageDTO.TYPE_RESULT)
+                .agent(this.name())
+                .streamId(this.streamId)
+                .text(StrUtil.format("报告已生成，点击预览:{}", openUrl))
+                .openUrl(openUrl)
+                .build());
         // 返回结构化结果：文件ID供 ReviewerNode 读回报告内容，链接供客户端预览
         return formatReportResult(uuid, openUrl);
     }
