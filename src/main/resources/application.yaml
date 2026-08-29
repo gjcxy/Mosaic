@@ -126,6 +126,10 @@ xtfcg:
       core: 2
       max: 4
       queue: 8
+    llm:
+      # LLM 调用全局并发闸门许可数：进程内同时最多发出的请求数（事前节流，防并行采集撞免费模型限流）。
+      # 并行批的多个 Researcher 在此排队错峰；配合 LLMCallRetry 的抖动退避重试，429 基本消失
+      max-concurrency: 2
   rag:
     # 知识库分块与去重参数
     chunk-size: 800          # 单块最大字符数
