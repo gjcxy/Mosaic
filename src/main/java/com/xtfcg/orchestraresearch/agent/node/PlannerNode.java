@@ -87,6 +87,9 @@ public class PlannerNode extends ReActBaseAgent {
     private int executorMax;
     @Value("${xtfcg.ai.executor.queue:8}")
     private int executorQueue;
+    // 审核-返修闭环最大返修轮数：链上 writerAgent 节点数达 1+maxRevisionRounds 后拒绝再次派发返修（提示词约束的代码兜底）
+    @Value("${xtfcg.ai.revision.max-rounds:2}")
+    private int maxRevisionRounds;
     // 并行采集线程池（懒创建，任务结束随实例关闭）
     private volatile ExecutorService parallelExecutor;
 
@@ -419,6 +422,16 @@ public class PlannerNode extends ReActBaseAgent {
                                @ToolParam(description = "子任务内容") String subTask,
                                @ToolParam(description = "完成任务的最大步数") int maxStep,
                                @ToolParam(description = "并行分组标识（可选）：同一轮规划出的、groupId 相同的子任务并行执行；不填则串行执行", required = false) String groupId) {
+        // 返修次数守卫：writerAgent 节点数（初始撰写 1 次 + 返修 N 次）达上限后拒绝再次派发返修，
+        // 返回提示引导模型直接 done 收尾——防"审核-返修"无限循环（提示词约束的代码兜底，防止模型不遵守规则）
+        if (AgentTypeEnum.WRITER_AGENT.getAgentName().equals(agent)
+                && this.subTaskChain.stream()
+                        .filter(n -> AgentTypeEnum.WRITER_AGENT.getAgentName().equals(n.getAgent()))
+                        .count() >= 1L + this.maxRevisionRounds) {
+            log.warn("[{}] 返修次数已达上限（{} 次），拒绝再次派发 writerAgent 返修任务", name(), this.maxRevisionRounds);
+            return StrUtil.format("返修次数已达上限（{} 次）：审核仍不通过也请直接使用 done 结束任务，将最近一次审核结果作为最终交付说明",
+                    this.maxRevisionRounds);
+        }
         var res = subTaskChain.stream()
                 .reduce((x,y) -> y) // 获取最后一个元素
                 .map(p -> { // 对最后一个任务进行描述，生成了新的子任务

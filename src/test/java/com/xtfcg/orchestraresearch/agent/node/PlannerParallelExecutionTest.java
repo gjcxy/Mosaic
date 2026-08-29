@@ -96,6 +96,7 @@ class PlannerParallelExecutionTest {
         ReflectionTestUtils.setField(planner, "executorCore", 2);
         ReflectionTestUtils.setField(planner, "executorMax", 2);
         ReflectionTestUtils.setField(planner, "executorQueue", 8);
+        ReflectionTestUtils.setField(planner, "maxRevisionRounds", 2);
         return planner;
     }
 
@@ -243,6 +244,37 @@ class PlannerParallelExecutionTest {
         var batch = planner.executePendingSubTasks();
         assertThat(batch).hasSize(1);
         assertThat(batch.get(0).getSubTask()).isEqualTo("无分组");
+    }
+
+    @Test
+    void revisionGuardBlocksThirdRevisionRound() throws Exception {
+        var planner = newPlanner(new CapturingSession());
+        // 初始撰写 1 次 + 返修 2 次 = 链上 3 个 writerAgent 节点（maxRevisionRounds=2）
+        planner.generateNext("writerAgent", "撰写报告", 4, null);
+        planner.generateNext("writerAgent", "返修1", 4, null);
+        planner.generateNext("writerAgent", "返修2", 4, null);
+
+        // 第 3 次返修被拦截：返回提示、不新增节点
+        var blocked = planner.generateNext("writerAgent", "返修3", 4, null);
+        assertThat(blocked).contains("返修次数已达上限");
+        assertThat(chainList(planner)).hasSize(3);
+
+        // 其他 Agent（再审/采集）不受影响
+        var ok = planner.generateNext("reviewerAgent", "再审", 4, null);
+        assertThat(ok).doesNotContain("返修次数已达上限");
+        assertThat(chainList(planner)).hasSize(4);
+    }
+
+    @Test
+    void revisionGuardAllowsUpToConfiguredRounds() throws Exception {
+        var planner = newPlanner(new CapturingSession());
+        planner.generateNext("writerAgent", "撰写报告", 4, null);
+        planner.generateNext("writerAgent", "返修1", 4, null);
+
+        // 第 2 次返修（上限内）放行，正常加入链
+        var result = planner.generateNext("writerAgent", "返修2", 4, null);
+        assertThat(result).doesNotContain("返修次数已达上限");
+        assertThat(chainList(planner)).hasSize(3);
     }
 
     @Test

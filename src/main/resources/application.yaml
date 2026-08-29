@@ -130,6 +130,9 @@ xtfcg:
       # LLM 调用全局并发闸门许可数：进程内同时最多发出的请求数（事前节流，防并行采集撞免费模型限流）。
       # 并行批的多个 Researcher 在此排队错峰；配合 LLMCallRetry 的抖动退避重试，429 基本消失
       max-concurrency: 2
+    revision:
+      # 审核-返修闭环最大返修轮数：链上 writerAgent 节点数达 1+max-rounds 后 Planner 拒绝再次派发返修，强制收尾（提示词的代码兜底）
+      max-rounds: 2
   rag:
     # 知识库分块与去重参数
     chunk-size: 800          # 单块最大字符数
