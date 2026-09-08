@@ -15,8 +15,14 @@ import reactor.core.publisher.Flux;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -57,6 +63,20 @@ class GenerationBaseAgentStreamTest {
         @Override
         public String readMessage() {
             return null;
+        }
+    }
+
+    /** 可取消捕获型会话：isCancelled 跟随手动 cancel 翻转（其余与 CapturingSession 一致） */
+    static class CancellableSession extends CapturingSession {
+        private volatile boolean cancelled;
+
+        void cancel() {
+            this.cancelled = true;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return this.cancelled;
         }
     }
 
@@ -128,5 +148,50 @@ class GenerationBaseAgentStreamTest {
         verify(chatModel).call(any(Prompt.class));
         verify(chatModel, never()).stream(any(Prompt.class));
         assertThat(session.sent).isEmpty();
+    }
+
+    @Test
+    void cancelledBeforeStartThrowsWithoutIssuingStreamRequest() {
+        var chatModel = mock(ChatModel.class);
+        when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.just(chunk("本不该发出")));
+        var session = new CancellableSession();
+        buildAgent(chatModel, true, session);
+        session.cancel();
+
+        // 早退检查：订阅前已取消 → 不再发起底层请求，抛 TaskCancelledException（BaseAgent 放行不吞）
+        assertThatThrownBy(() -> session.agent.solveTask("测试任务"))
+                .isInstanceOf(TaskCancelledException.class);
+        verify(chatModel, never()).stream(any(Prompt.class));
+        assertThat(session.sent).isEmpty();
+    }
+
+    @Test
+    void cancelMidStreamInterruptsGenerationAndPropagatesTaskCancelled() throws Exception {
+        var chatModel = mock(ChatModel.class);
+        // 永不完结的流：模拟长生成（订阅后持续可达，等待取消）
+        when(chatModel.stream(any(Prompt.class)))
+                .thenReturn(Flux.concat(Flux.just(chunk("第一段"), chunk("第二段")), Flux.never()));
+        var session = new CancellableSession();
+        buildAgent(chatModel, true, session);
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<String> future = executor.submit(() -> session.agent.solveTask("长任务"));
+            // 等首段推送到达（确认订阅已建立、流在跑），再发起取消
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (session.sent.stream().noneMatch(dto -> DialogMessageDTO.TYPE_STREAM.equals(dto.getType()))
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(20);
+            }
+            assertThat(session.sent).anyMatch(dto -> DialogMessageDTO.TYPE_STREAM.equals(dto.getType()));
+
+            session.cancel();
+            // 取消信号穿透：solveTask 不吞 TaskCancelledException，顶层可见
+            assertThatThrownBy(() -> future.get(5, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseInstanceOf(TaskCancelledException.class);
+        } finally {
+            executor.shutdownNow();
+        }
     }
 }

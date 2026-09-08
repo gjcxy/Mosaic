@@ -27,4 +27,15 @@ public class WebSocketController {
         log.info("enhanced-dialog: {}", message);
         this.webSocketService.enhancedDialog(message, headerAccessor);
     }
+
+    /**
+     * 处理发送到 "/enhanced-cancel" 路径的消息：请求停止当前会话正在执行的任务。
+     * 客户端在任务运行中发送空 body 即可（对应前端"停止"按钮）。
+     *
+     * @param headerAccessor 提供对消息头的访问，用于获取会话相关信息
+     */
+    @MessageMapping("/enhanced-cancel")
+    public void cancelDialog(SimpMessageHeaderAccessor headerAccessor){
+        this.webSocketService.cancelDialog(headerAccessor);
+    }
 }

@@ -80,7 +80,7 @@ curl "http://localhost:8090/knowledge/search?q=rag&topK=3"
 curl -X POST http://localhost:8090/knowledge/upload -F "file=@你的文档.docx"
 
 # 测试
-mvn test   # 74 个用例（含 @SpringBootTest 上下文装配回归）
+mvn test   # 108 个用例（含 @SpringBootTest 上下文装配回归与取消/并行/重试等非功能场景）
 ```
 
 ## 核心模块
@@ -122,6 +122,17 @@ src/main/java/com/xtfcg/orchestraresearch/
 | es（纯全文） | 100% | 100% |
 
 融合通道补位单通道缺陷的实证：向量通道唯一掉队题 C2（"混合检索的融合方式"）仅 top-5 命中，ES 关键词通道将其拉回 top-3，混合检索 18/18 全命中；3 道交叉题（跨 2 文档）三策略均双文档命中。
+
+## 主动停止（任务取消）
+
+任务运行中客户端可发送停止请求（对应前端"停止"按钮）：向 `/app/enhanced-cancel` 发送任意 body（复用同一 WebSocket 连接与 sessionId）即可。回执与收尾均走既有 `status`/`end` 通道：受理后先推「已收到停止请求，正在停止当前任务…」，任务实际停止时推「任务已取消」+ end（`任务流程结束` 哨兵不变）。
+
+实现为**协作式取消**（不中断工作线程）：ReAct 循环每轮边界 + 流式订阅每 100ms 轮询取消标记，置位即 `dispose()` 断开 HTTP 流并抛 `TaskCancelledException`（`BaseAgent.solveTask` 放行不吞，顶层按取消收尾）。
+
+- 取消边界：流式路径（默认全链路 `stream: true`）毫秒级中断；个别非流式调用（如 Reviewer 审核）不可中断，取消在其返回后生效（有界延迟）。
+- 取消语义：不落 Redis 记忆（半途结果不污染对话历史）、不保存半成品报告（Writer 取消发生在落盘前）、并行采集批不再派发新任务。
+- 竞态收尾：取消恰在任务自然结束时抵达 → 仍按取消收尾，不推送 result。
+- 冒烟：`python ws_cancel_smoke.py "研究任务" [等待秒数]`（配套 `ws_memory_smoke.py` 同款手写 STOMP 帧客户端）。
 
 ## 已知约束
 

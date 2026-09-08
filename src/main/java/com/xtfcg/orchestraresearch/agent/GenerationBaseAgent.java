@@ -57,7 +57,7 @@ public abstract class GenerationBaseAgent extends BaseAgent {
             return this.solveStreaming(task);
         }
         // 非流式：限流 429 自动退避重试（免费模型并发受限，见 LLMCallRetry）
-        return LLMCallRetry.executeWithRetry(name(), ctx -> chatClient.prompt()
+        var content = LLMCallRetry.executeWithRetry(name(), ctx -> chatClient.prompt()
                 .system(this.systemPrompt(task))
                 .user(this.userPrompt(task))
                 // 显式设置输出上限：不设置时落到服务端默认值（GLM 默认 4096），
@@ -67,6 +67,11 @@ public abstract class GenerationBaseAgent extends BaseAgent {
                         .build())
                 .call()
                 .content());
+        // 取消恰在非流式调用期间抵达：结果不再交付（软停止边界——调用不可中断，但结果不落盘/不下发）
+        if (this.sessionCancelled()) {
+            throw new TaskCancelledException();
+        }
+        return content;
     }
 
     /**
@@ -95,7 +100,9 @@ public abstract class GenerationBaseAgent extends BaseAgent {
                                 .build())
                         .stream()
                         .chatResponse();
-                flux.doOnNext(resp -> {
+                // 可取消订阅：chunk 到达即累加/节流推送；取消请求到达时中断订阅并抛 TaskCancelledException，
+                // 由 solveTask → 顶层按"任务已取消"收尾（不推 error、不落盘）
+                CancellableStreamCollector.consume(flux, resp -> {
                     var output = resp.getResult() == null ? null : resp.getResult().getOutput();
                     if (output == null) {
                         return;
@@ -110,16 +117,26 @@ public abstract class GenerationBaseAgent extends BaseAgent {
                         this.pushStream(pending.toString());
                         pending.setLength(0);
                     }
-                }).blockLast();
+                }, this::sessionCancelled);
                 if (pending.length() > 0) {
                     this.pushStream(pending.toString());
                 }
                 return full.toString();
             });
+        } catch (TaskCancelledException e) {
+            // 取消信号：客户端已通过 status 得知取消，不推 error，原样上抛
+            throw e;
         } catch (RuntimeException e) {
             this.pushError(e.getMessage());
             throw e;
         }
+    }
+
+    /**
+     * 会话是否收到取消请求（协作式取消轮询点）。会话为 null（如单元测试替身）时视为未取消。
+     */
+    private boolean sessionCancelled() {
+        return this.messageSession != null && this.messageSession.isCancelled();
     }
 
     /**

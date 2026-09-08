@@ -54,4 +54,17 @@ public interface MessageSession {
      */
     default void endTask() {
     }
+
+    /**
+     * 会话是否收到取消请求（协作式取消标记）。
+     * <p>
+     * Agent 循环/流式订阅在各边界轮询该标记，置位后尽快停止并抛出
+     * {@link com.xtfcg.orchestraresearch.agent.TaskCancelledException} 收尾。
+     * 默认返回 false：无并发取消场景的实现（测试替身等）无需关心。
+     *
+     * @return true=已收到取消请求，应停止当前任务
+     */
+    default boolean isCancelled() {
+        return false;
+    }
 }

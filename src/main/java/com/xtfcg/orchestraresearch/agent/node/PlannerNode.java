@@ -8,6 +8,7 @@ import com.xtfcg.orchestraresearch.agent.Agent;
 import com.xtfcg.orchestraresearch.agent.AgentFactory;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
 import com.xtfcg.orchestraresearch.agent.ReActBaseAgent;
+import com.xtfcg.orchestraresearch.agent.TaskCancelledException;
 import com.xtfcg.orchestraresearch.agent.prompt.PromptManagement;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.constants.Constant;
@@ -171,6 +172,11 @@ public class PlannerNode extends ReActBaseAgent {
         if (this.executedIndex >= chainSize) {
             return null;
         }
+        // 取消守卫：已收到取消请求不再派发新批（循环将在下一轮边界退出收尾）
+        if (this.messageSession.isCancelled()) {
+            log.info("[{}] 收到取消请求，不再派发待执行子任务", name());
+            return null;
+        }
         // 计算批大小：链首节点起，连续同 (round, groupId) 的节点并入批（受 maxBatch 上限约束）
         var first = this.subTaskChain.get(this.executedIndex);
         int batchSize = 1;
@@ -235,6 +241,10 @@ public class PlannerNode extends ReActBaseAgent {
             // 将结果保存到中间结果中
             subTaskMidResult.put(node.getSubTask(), result);
             node.setResult(result);
+        } catch (TaskCancelledException e) {
+            // 取消信号：子任务被取消不算执行失败（不记 error 日志），标记结果后由规划循环下一轮收尾
+            log.info("子任务已取消:{}", node.getSubTask());
+            node.setResult("已取消");
         } catch (Exception e) {
             log.error("子任务执行失败:{}", node.getSubTask(), e);
             node.setResult("子任务执行失败: " + e.getMessage());

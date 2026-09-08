@@ -22,6 +22,10 @@ public abstract class BaseAgent implements Agent {
         try {
             this.solving = true;
             return this.solve(task);
+        } catch (TaskCancelledException e) {
+            // 取消信号放行重抛：不吞成错误字符串，由顶层按"任务已取消"收尾
+            // （跳过 result 推送、不落记忆、不保存半成品）
+            throw e;
         } catch (Exception e) {
             log.error("error in agent solve", e);
             return StrUtil.format("[{}]:{}", name(), e.getMessage());

@@ -60,6 +60,20 @@ class PlannerParallelExecutionTest {
         }
     }
 
+    /** 可取消捕获型会话：isCancelled 跟随手动 cancel 翻转 */
+    static class CancellableSession extends CapturingSession {
+        private volatile boolean cancelled;
+
+        void cancel() {
+            this.cancelled = true;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return this.cancelled;
+        }
+    }
+
     /** 测试替身：executeNode 记录执行顺序；entered 非 null 时等待批内同伴进入以证明并发 */
     static class TestPlanner extends PlannerNode {
         final List<String> order = Collections.synchronizedList(new ArrayList<>());
@@ -282,5 +296,21 @@ class PlannerParallelExecutionTest {
         var planner = newPlanner(new CapturingSession());
         // 拆掉"单轮单 action"执行侧闸门：一轮内多个 generateNext 全量执行（并行化前置条件）
         assertThat(planner.isStatusSignificantChanged()).isFalse();
+    }
+
+    @Test
+    void cancelledPlannerDoesNotDispatchPendingBatch() throws Exception {
+        var session = new CancellableSession();
+        var planner = newPlanner(session);
+        planner.generateNext("researcherAgent", "采集A", 4, "g1");
+
+        // 已收到取消请求：不再派发待执行子任务（协作式取消守卫），游标与链保持不动
+        session.cancel();
+        var batch = planner.executePendingSubTasks();
+
+        assertThat(batch).isNull();
+        assertThat(executedIndex(planner)).isZero();
+        assertThat(planner.order).isEmpty();
+        assertThat(chainList(planner).get(0).getResult()).isNull();
     }
 }

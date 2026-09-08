@@ -30,6 +30,9 @@ public class WSSession implements MessageSession{
     // 任务执行中标记：同一会话同时只允许一个任务在执行，
     // 防两线程共享本会话队列乱序消费、双重 clean()、双 Planner 并发污染 Redis 记忆
     private final AtomicBoolean running = new AtomicBoolean(false);
+    // 取消请求标记：cancel() 置位（仅任务在跑时受理），endTask() 随 running 一并复位。
+    // 协作式取消——Agent 循环/流式订阅轮询 isCancelled() 后主动停止，不中断工作线程
+    private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
     /**
      * 尝试占用本会话执行新任务（CAS）。
@@ -39,9 +42,30 @@ public class WSSession implements MessageSession{
         return this.running.compareAndSet(false, true);
     }
 
-    /** 任务结束释放占用（与 tryStartTask 成对使用，置于 finally） */
+    /**
+     * 请求取消当前任务（协作式取消：置位取消标记，由任务方在边界轮询停止）。
+     * 仅当任务在跑时受理——空闲会话与上一任务刚结束（endTask 已复位）的竞态窗口
+     * 均返回 false，避免误取消新任务。
+     *
+     * @return true=受理（任务在跑中，将尽快停止）；false=当前无任务可取消
+     */
+    public boolean cancel() {
+        if (this.running.get()) {
+            this.cancelled.set(true);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean isCancelled() {
+        return this.cancelled.get();
+    }
+
+    /** 任务结束释放占用（与 tryStartTask 成对使用，置于 finally）；取消标记随任务一并复位 */
     public void endTask() {
         this.running.set(false);
+        this.cancelled.set(false);
     }
 
     @Override

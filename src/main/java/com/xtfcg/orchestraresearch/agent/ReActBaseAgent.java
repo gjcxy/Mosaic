@@ -115,8 +115,8 @@ public abstract class ReActBaseAgent extends BaseAgent{
         // 定义token计数器
         var tokenCount = new AtomicLong(0L);
 
-        // 如果没有标记为停止，并且当前的步骤小于等于最大步骤
-        while (!this.agentStop && this.currentStep <= this.reActConfig.getMaxStep()) {
+        // 如果没有标记为停止，并且当前的步骤小于等于最大步骤，且未收到取消请求
+        while (!this.agentStop && this.currentStep <= this.reActConfig.getMaxStep() && !this.sessionCancelled()) {
             this.buildCurrentParse(inputList);
             this.callingLLM(inputList, tokenCount);
             log.info("step:{},tokenCount:{}", this.currentStep, tokenCount.get());
@@ -124,8 +124,15 @@ public abstract class ReActBaseAgent extends BaseAgent{
             this.currentStep++;
         }
 
-        // 最后一步检查
-        if (this.currentStep >= this.reActConfig.getMaxStep() && !this.agentStop){
+        // 取消请求：循环在下一个轮次边界退出，抛取消信号由顶层收尾
+        // （置于 saveDialogue 之前——半途结果不落记忆）
+        if (this.sessionCancelled()) {
+            log.info("[{}] 收到取消请求，任务终止", getClass().getSimpleName());
+            throw new TaskCancelledException();
+        }
+
+        // 最后一步检查（取消时不强制收尾——任务已被终止，不再发起新的 LLM 调用）
+        if (this.currentStep >= this.reActConfig.getMaxStep() && !this.agentStop && !this.sessionCancelled()){
             String text = """
                     注意，你的执行已达到最大步数限制，请立即使用done操作返回截至到目前的工作成果，
                     需要包含具体的内容，不允许任何省略，最后总结尚未完成的任务并对遇到的问题加以说明
@@ -198,6 +205,14 @@ public abstract class ReActBaseAgent extends BaseAgent{
         return messageSession == null ? null : messageSession.getId();
     }
 
+    /**
+     * 会话是否收到取消请求（协作式取消轮询点）。
+     * 会话对象为 null（如单元测试替身）时视为未取消，与记忆等会话能力同一容错策略。
+     */
+    private boolean sessionCancelled() {
+        return messageSession != null && messageSession.isCancelled();
+    }
+
     protected void refreshToolDefinition() {
         JSONObject jsonObject = JSONUtil.parseObj(this.toolSchema);
         this.toolDefinition = new DefaultToolDefinition(
@@ -223,15 +238,16 @@ public abstract class ReActBaseAgent extends BaseAgent{
                         .build();
 
                 if (modelConfig.isStream()) {
-                    // 流式调用：收集所有 chunk 后聚合成一个完整响应
-                    var chunks = this.chatClient().prompt()
-                            .messages(inputList)
-                            .toolCallbacks(this.getToolCallbacks())
-                            .options(chatOptions)
-                            .stream()
-                            .chatResponse()
-                            .collectList()
-                            .block();
+                    // 流式调用：收集所有 chunk 后聚合成一个完整响应（可取消订阅——
+                    // 取消请求到达时中断 HTTP 流并抛 TaskCancelledException，由 reActSolve 收尾）
+                    var chunks = CancellableStreamCollector.collect(
+                            this.chatClient().prompt()
+                                    .messages(inputList)
+                                    .toolCallbacks(this.getToolCallbacks())
+                                    .options(chatOptions)
+                                    .stream()
+                                    .chatResponse(),
+                            this::sessionCancelled);
                     return this.mergeStreamingChunks(chunks);
                 }
                 // 非流式调用
