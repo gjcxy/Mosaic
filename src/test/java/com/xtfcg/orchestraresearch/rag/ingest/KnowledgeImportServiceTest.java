@@ -32,6 +32,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -202,6 +203,39 @@ class KnowledgeImportServiceTest {
         assertThat(result.status()).isEqualTo(ImportTaskStatus.SUCCESS);
         // 双写 ES：同一批语义去重后的分块（内容与入库一致）
         verify(esDocumentStore).saveChunks(eq("new.docx"), eq(SourceType.UPLOAD), eq(HASH), anyList());
+    }
+
+    @Test
+    void reimportClearsStaleEsChunksBeforeWriting() throws Exception {
+        when(documentLoader.load(any(), anyString())).thenReturn(new DocumentLoader.DocumentContent("内容"));
+        when(textChunker.chunk(anyString())).thenReturn(List.of(new TextChunker.TextChunk(0, "块0")));
+        when(embeddingService.embed(anyList())).thenReturn(List.of(new float[]{0.1f}));
+        when(repository.maxSimilarity(any(), eq(HASH))).thenReturn(0.1);
+
+        var result = service.submit("new.docx", BYTES, SourceType.UPLOAD);
+
+        assertThat(result.status()).isEqualTo(ImportTaskStatus.SUCCESS);
+        // _id 幂等覆盖只覆盖"本次写入的块"，必须先按指纹清旧、再写新（顺序颠倒会把新块清掉）
+        var inOrder = inOrder(esDocumentStore);
+        inOrder.verify(esDocumentStore).deleteByFileHash(HASH);
+        inOrder.verify(esDocumentStore).saveChunks(eq("new.docx"), eq(SourceType.UPLOAD), eq(HASH), anyList());
+    }
+
+    @Test
+    void reimportClearsStaleEsChunksEvenWhenAllChunksDeduped() throws Exception {
+        // 全部判重 → 本次无可写入的块。这正是旧实现最坏的情形：
+        // pgvector 被 deleteByHash 清空，而 ES 一个字节没动，全文通道继续返回已不存在的内容
+        when(documentLoader.load(any(), anyString())).thenReturn(new DocumentLoader.DocumentContent("内容"));
+        when(textChunker.chunk(anyString())).thenReturn(List.of(
+                new TextChunker.TextChunk(0, "块0"), new TextChunker.TextChunk(1, "块1")));
+        when(embeddingService.embed(anyList())).thenReturn(List.of(new float[]{0.1f}, new float[]{0.2f}));
+        when(repository.maxSimilarity(any(), eq(HASH))).thenReturn(0.95);
+
+        var result = service.submit("copy.docx", BYTES, SourceType.UPLOAD);
+
+        assertThat(result.status()).isEqualTo(ImportTaskStatus.SUCCESS);
+        assertThat(result.importedChunks()).isZero();
+        verify(esDocumentStore).deleteByFileHash(HASH);
     }
 
     @Test

@@ -15,7 +15,6 @@ import com.xtfcg.orchestraresearch.util.OutputParser;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.model.ChatModel;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -23,8 +22,8 @@ import java.util.Map;
 /**
  * 审核节点
  * <p>
- * 职责：对作家生成的 HTML 研究报告进行质量审核，分两步：
- * 1. 机器评估：自研 LLM-as-a-Judge（judge 使用 pro 模型）一次调用给出相关性/正确性/忠实度分数，
+ * 职责：对作家生成的 HTML 研究报告进行质量审核，分两步（两步均走计划模型 plan-model，强模型）：
+ * 1. 机器评估：自研 LLM-as-a-Judge 一次调用给出相关性/正确性/忠实度分数，
  *    经 {@link OutputParser} 容错解析（免费模型经常用 Markdown 包裹 JSON，库内置评估器零容错会抛异常）；
  * 2. LLM 结构化审核：基于 QualityReviewerPrompt 协议输出维度分、是否通过与修改建议，机器分作为参考注入。
  * <p>
@@ -38,9 +37,11 @@ public class ReviewerNode extends GenerationBaseAgent {
 
     @Resource
     private FileStorageService fileStorageService;
-    // 注入计划模型（pro）：评估器 judge 使用强模型
-    @Resource(name = ModelConfig.PLAN_AGENT)
-    private ChatModel planModel;
+    // 计划模型客户端（plan-model，强模型）：机器评估与结构化判定两步审核都走它。
+    // 判定产出的 passed 直接决定是否返修（一轮返修 = 一整轮 Writer + Reviewer 的 token 成本），
+    // 与评估一样属于"判断"而非"生成"，用弱模型做判定不划算
+    @Resource(name = ModelConfig.PLAN_AGENT_CLIENT)
+    private ChatClient planChatClient;
 
     public ReviewerNode(MessageSession messageSession) {
         super(messageSession);
@@ -84,12 +85,10 @@ public class ReviewerNode extends GenerationBaseAgent {
      */
     private String evaluateByBuiltInEvaluators(String task, String reportText) {
         try {
-            // judge 使用 pro 模型（评估比生成更需要强模型）
-            var judgeClient = ChatClient.builder(this.planModel).build();
             var system = this.promptManagement.getPrompt(Constant.Prompts.MACHINE_EVALUATION);
             var user = StrUtil.format(this.promptManagement.getPrompt(Constant.Prompts.MACHINE_EVALUATION_USER_TASK),
                     Map.of(Constant.TASK, task, "reportContent", reportText));
-            var raw = LLMCallRetry.executeWithRetry(name() + "-judge", ctx -> judgeClient.prompt()
+            var raw = LLMCallRetry.executeWithRetry(name() + "-judge", ctx -> this.planChatClient.prompt()
                     .system(system)
                     .user(user)
                     .call()
@@ -118,7 +117,8 @@ public class ReviewerNode extends GenerationBaseAgent {
     }
 
     /**
-     * LLM 结构化审核：QualityReviewerPrompt 协议 + 报告内容 + 机器分参考
+     * LLM 结构化审核：QualityReviewerPrompt 协议 + 报告内容 + 机器分参考。
+     * 走计划模型（强模型）——判定的 passed 决定是否返修，是审核链路上代价最高的一次判断。
      */
     private String reviewByLLM(String task, String reportText, String machineScores) {
         var system = this.promptManagement.getPrompt(Constant.Prompts.QUALITY_REVIEWER);
@@ -127,7 +127,7 @@ public class ReviewerNode extends GenerationBaseAgent {
                         Constant.TASK, task,
                         "reportContent", reportText,
                         "machineScores", machineScores));
-        return LLMCallRetry.executeWithRetry(name() + "-review", ctx -> this.chatClient.prompt()
+        return LLMCallRetry.executeWithRetry(name() + "-review", ctx -> this.planChatClient.prompt()
                 .system(system)
                 .user(user)
                 .call()

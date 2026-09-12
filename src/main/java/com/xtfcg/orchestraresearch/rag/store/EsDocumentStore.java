@@ -3,6 +3,8 @@ package com.xtfcg.orchestraresearch.rag.store;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch.core.BulkRequest;
 import co.elastic.clients.elasticsearch.core.BulkResponse;
+import co.elastic.clients.elasticsearch.core.DeleteByQueryRequest;
+import co.elastic.clients.elasticsearch.core.DeleteByQueryResponse;
 import co.elastic.clients.elasticsearch.core.bulk.BulkOperation;
 import co.elastic.clients.elasticsearch.core.bulk.IndexOperation;
 import co.elastic.clients.elasticsearch.indices.CreateIndexRequest;
@@ -90,6 +92,33 @@ public class EsDocumentStore {
         } else {
             log.info("ES 批量写入成功 index={} chunks={}", indexName, chunks.size());
         }
+    }
+
+    /**
+     * 按文件指纹删除该文档的全部分块（重导前清理，与
+     * {@code PgVectorRepository.deleteByHash} 成对调用）。
+     * <p>
+     * 必须成对的原因：pgvector 侧是全清后重插，而本类的 {@code _id} 幂等覆盖只覆盖
+     * "本次写入的块"——重导若接受的块变少（分块变化，或更多块被判为语义重复），
+     * 未被重写的旧块会永久残留，全文通道继续返回 pgvector 里已不存在的内容并参与
+     * RRF 融合。删除后立即 refresh，保证清理结果对下一次检索可见。
+     *
+     * @param fileHash 文件指纹（SHA-256，与写入侧同源）
+     * @return 实际删除的文档数（ES 未返回计数时按 0 处理）
+     */
+    public long deleteByFileHash(String fileHash) throws IOException {
+        ensureIndex();
+        // 显式构造请求对象再调用（与 saveChunks 的 BulkRequest.of 一致）
+        DeleteByQueryRequest request = DeleteByQueryRequest.of(d -> d
+                .index(indexName)
+                .refresh(true)
+                .query(q -> q.term(t -> t
+                        .field(FIELD_FILE_HASH)
+                        .value(fileHash))));
+        DeleteByQueryResponse response = client.deleteByQuery(request);
+        var deleted = response.deleted() == null ? 0L : response.deleted();
+        log.info("ES 清理旧分块 index={} fileHash={} deleted={}", indexName, fileHash, deleted);
+        return deleted;
     }
 
     /**

@@ -191,8 +191,8 @@ public class KnowledgeImportService {
             repository.upsertImportRecord(task.getFileName(), task.getFileHash(), task.getSourceType(),
                     ImportTaskStatus.SUCCESS.name(), accepted.size(), null, task.getFilePath());
 
-            // 5. 双写 ES 全文索引（异步、独立线程池；失败仅告警，不影响导入成功与检索可用性）
-            esWriteExecutor.execute(() -> writeToEs(task, accepted));
+            // 5. 同步 ES 全文索引（异步、独立线程池：先按指纹清旧块，再写本次分块）
+            esWriteExecutor.execute(() -> syncToEs(task, accepted));
 
             task.setStatus(ImportTaskStatus.SUCCESS);
             log.info("知识导入成功 file={} total={} imported={} deduped={} elapsed={}ms",
@@ -305,15 +305,23 @@ public class KnowledgeImportService {
     }
 
     /**
-     * ES 全文索引双写（在 esWriteExecutor 中执行）。
-     * 写入内容与 pgvector 一致（同一批语义去重后的分块）；任何异常只告警，
-     * 检索侧 EsRagSearchService 自身有降级，ES 不可用不影响整体检索。
+     * ES 全文索引同步（在 esWriteExecutor 单线程中执行）：按指纹清旧块 → 写本次分块。
+     * <p>
+     * 两步必须在同一任务内、按此顺序执行：pgvector 侧 {@code deleteByHash} 是全清后重插，
+     * 而 ES 侧幂等键（_id = hash_块序号）只覆盖"本次写入的块"——重导接受的块变少时
+     * 未被重写的旧块会永久残留，全文通道继续返回 pgvector 里已不存在的内容。
+     * 最坏情形是本次全部判重、一个块都不写：pgvector 已清空而 ES 完整保留。
+     * <p>
+     * 写入内容与 pgvector 一致（同一批语义去重后的分块）；任何异常只告警——检索侧
+     * EsRagSearchService 自身有降级，ES 不可用不影响导入结果。若清理失败则跳过写入：
+     * 宁可本次不写（旧数据完整、日志可见），也不制造"新旧并存"的静默不一致。
      */
-    private void writeToEs(ImportTask task, List<PgVectorRepository.ChunkWithVector> accepted) {
+    private void syncToEs(ImportTask task, List<PgVectorRepository.ChunkWithVector> accepted) {
         try {
+            esDocumentStore.deleteByFileHash(task.getFileHash());
             esDocumentStore.saveChunks(task.getFileName(), task.getSourceType(), task.getFileHash(), accepted);
         } catch (Exception e) {
-            log.warn("ES 全文索引双写失败（不影响导入结果）file={} hash={}: {}",
+            log.warn("ES 全文索引同步失败（不影响导入结果）file={} hash={}: {}",
                     task.getFileName(), task.getFileHash(), e.getMessage());
         }
     }

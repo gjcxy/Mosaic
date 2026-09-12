@@ -3,6 +3,8 @@ package com.xtfcg.orchestraresearch.rag.store;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch.core.BulkRequest;
 import co.elastic.clients.elasticsearch.core.BulkResponse;
+import co.elastic.clients.elasticsearch.core.DeleteByQueryRequest;
+import co.elastic.clients.elasticsearch.core.DeleteByQueryResponse;
 import co.elastic.clients.elasticsearch.indices.CreateIndexRequest;
 import co.elastic.clients.elasticsearch.indices.ElasticsearchIndicesClient;
 import co.elastic.clients.elasticsearch.indices.ExistsRequest;
@@ -140,6 +142,48 @@ class EsDocumentStoreTest {
         when(client.bulk(any(BulkRequest.class))).thenThrow(new IOException("es down"));
 
         assertThatThrownBy(() -> store.saveChunks("a.docx", SourceType.UPLOAD, "h", List.of(chunk(0, "块0"))))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("es down");
+    }
+
+    @Test
+    void deleteByFileHashRemovesAllChunksOfThatFile() throws IOException {
+        stubIndexExists();
+        var response = mock(DeleteByQueryResponse.class);
+        when(response.deleted()).thenReturn(4L);
+        when(client.deleteByQuery(any(DeleteByQueryRequest.class))).thenReturn(response);
+
+        var deleted = store.deleteByFileHash("abc123");
+
+        assertThat(deleted).isEqualTo(4L);
+        ArgumentCaptor<DeleteByQueryRequest> captor = ArgumentCaptor.forClass(DeleteByQueryRequest.class);
+        verify(client).deleteByQuery(captor.capture());
+        var request = captor.getValue();
+        assertThat(request.index()).containsExactly("knowledge");
+        // 按 file_hash 精确匹配（keyword 字段）：整份文件的块一次性清空
+        assertThat(request.query().isTerm()).isTrue();
+        assertThat(request.query().term().field()).isEqualTo("file_hash");
+        assertThat(request.query().term().value().stringValue()).isEqualTo("abc123");
+        // 立即刷新：删除后不得再被全文通道检索到
+        assertThat(request.refresh()).isTrue();
+    }
+
+    @Test
+    void deleteByFileHashTreatsMissingCountAsZero() throws IOException {
+        stubIndexExists();
+        var response = mock(DeleteByQueryResponse.class);
+        when(response.deleted()).thenReturn(null);
+        when(client.deleteByQuery(any(DeleteByQueryRequest.class))).thenReturn(response);
+
+        assertThat(store.deleteByFileHash("abc123")).isZero();
+    }
+
+    @Test
+    void deleteByFileHashPropagatesIOExceptionForCallerDegrade() throws IOException {
+        stubIndexExists();
+        when(client.deleteByQuery(any(DeleteByQueryRequest.class))).thenThrow(new IOException("es down"));
+
+        assertThatThrownBy(() -> store.deleteByFileHash("abc123"))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("es down");
     }

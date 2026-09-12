@@ -80,7 +80,7 @@ curl "http://localhost:8090/knowledge/search?q=rag&topK=3"
 curl -X POST http://localhost:8090/knowledge/upload -F "file=@你的文档.docx"
 
 # 测试
-mvn test   # 108 个用例（含 @SpringBootTest 上下文装配回归与取消/并行/重试等非功能场景）
+mvn test   # 117 个用例（含 @SpringBootTest 上下文装配回归与取消/并行/重试等非功能场景）
 ```
 
 ## 核心模块
@@ -107,7 +107,7 @@ src/main/java/com/xtfcg/orchestraresearch/
 
 ## RAG 知识库
 
-**导入流水线**（内置 `knowledge-base/` 与用户上传共用）：SHA-256 指纹去重 → POI 解析 → 800/100 字符分块 → embedding-3 批量嵌入 → 语义去重（余弦 ≥ 0.92 跳过）→ pgvector 入库 + ES 异步双写。
+**导入流水线**（内置 `knowledge-base/` 与用户上传共用）：SHA-256 指纹去重 → POI 解析 → 800/100 字符分块 → embedding-3 批量嵌入 → 语义去重（余弦 ≥ 0.92 跳过）→ pgvector 入库 + ES 异步同步（**先按指纹清旧块再写本次分块**，与 pgvector 的 deleteByHash 对齐，避免重导后残留幽灵文档）。
 
 **混合检索**：query 嵌入 → pgvector 向量通道（SQL 侧 min-score 过滤）→ ES 全文通道（multiMatch title+content）→ **RRF 融合**（k=60，score=Σ 1/(k+rank)）→ 内容归一化跨通道去重 → 截断 topK。
 
