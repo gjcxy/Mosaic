@@ -110,7 +110,8 @@ class EsDocumentStoreTest {
         var doc = (Map<String, Object>) operations.get(0).index().document();
         assertThat(doc.get("title")).isEqualTo("知识库.docx");
         assertThat(doc.get("content")).isEqualTo("块0");
-        assertThat(doc.get("source_type")).isEqualTo("BUILTIN");
+        // 小写：与 pgvector 写入同源（两通道按该字段过滤时必须能同时命中）
+        assertThat(doc.get("source_type")).isEqualTo("builtin");
         assertThat(doc.get("file_hash")).isEqualTo("abc123");
         assertThat(doc.get("chunk_index")).isEqualTo(0);
         // 写入前懒建索引

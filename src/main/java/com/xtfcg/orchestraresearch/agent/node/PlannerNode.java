@@ -37,7 +37,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -68,8 +67,6 @@ public class PlannerNode extends ReActBaseAgent {
     private final Map<String, String> agentInfo = new HashMap<>();
     // 目标任务
     private String targetTask;
-    // 子任务中间结果
-    private final Map<String, String> subTaskMidResult = new ConcurrentHashMap<>();
     // 线程安全的动态数组，用来存储子任务链
     private final CopyOnWriteArrayList<SubTaskNode> subTaskChain = new CopyOnWriteArrayList<>();
     // 已执行子任务游标：subTaskChain 中 [0, executedIndex) 已执行。
@@ -112,7 +109,6 @@ public class PlannerNode extends ReActBaseAgent {
     @Override
     public String reActSolve(String task) {
         this.subTaskChain.clear();
-        this.subTaskMidResult.clear();
         this.executedIndex = 0;
         this.targetTask = task;
         try {
@@ -238,8 +234,6 @@ public class PlannerNode extends ReActBaseAgent {
                 // 记录实际消耗步数，供规划器估算后续子任务 maxStep
                 node.setResultStep(base.getCurrentStep());
             }
-            // 将结果保存到中间结果中
-            subTaskMidResult.put(node.getSubTask(), result);
             node.setResult(result);
         } catch (TaskCancelledException e) {
             // 取消信号：子任务被取消不算执行失败（不记 error 日志），标记结果后由规划循环下一轮收尾
@@ -346,7 +340,7 @@ public class PlannerNode extends ReActBaseAgent {
     /**
      * 按目标 Agent 类型切片子任务中间结果，控制注入上下文的体积。
      * <p>
-     * 原实现（{@code Convert.toStr(subTaskMidResult)}）把整个中间结果 Map 全量序列化注入每个子任务：
+     * 原实现把全部子任务的中间结果全量序列化注入每个子任务：
      * 4 个 Researcher 的完整采集数据（每份数千字）会全部塞给 Analyst、Writer、甚至下一个 Researcher，
      * 上下文随任务链逐轮膨胀，Planner 单次生成时间随之变长。
      * <p>

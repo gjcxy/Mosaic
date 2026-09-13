@@ -8,7 +8,7 @@ import sys
 import time
 import websocket
 
-WS_URL = "ws://localhost:8091/bs-dialog-websocket"
+WS_URL = "ws://localhost:8090/bs-dialog-websocket"
 
 
 def stomp_send(ws, cmd, headers, body=""):

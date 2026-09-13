@@ -17,6 +17,7 @@ import org.springframework.stereotype.Repository;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -74,7 +75,9 @@ public class EsDocumentStore {
             var doc = Map.<String, Object>of(
                     FIELD_TITLE, sourceName,
                     FIELD_CONTENT, chunk.text(),
-                    FIELD_SOURCE_TYPE, sourceType.name(),
+                    // 小写：与 pgvector 写入同源（那边存 builtin/upload），
+                    // 否则按 source_type 过滤时只会命中一个通道，静默漏数据
+                    FIELD_SOURCE_TYPE, sourceType.name().toLowerCase(Locale.ROOT),
                     FIELD_FILE_HASH, fileHash,
                     FIELD_CHUNK_INDEX, chunk.index());
             operations.add(BulkOperation.of(o -> o.index(

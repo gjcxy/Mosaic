@@ -69,8 +69,6 @@ public class DocumentLoader {
                 }
             }
             return sb.toString();
-        } catch (ImportException e) {
-            throw e;
         } catch (Exception e) {
             throw new ImportException("docx 解析失败：" + e.getMessage(), e);
         }
