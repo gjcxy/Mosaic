@@ -1,12 +1,16 @@
 package com.xtfcg.orchestraresearch.message;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class WSSessionManagement {
@@ -51,5 +55,18 @@ public class WSSessionManagement {
     public boolean cancelTask(String sessionId) {
         var session = this.sessionMap.get(sessionId);
         return session instanceof WSSession ws && ws.cancel();
+    }
+
+    /**
+     * 连接断开：若该会话仍有任务在跑，请求取消。
+     * 客户端已经不在了，任务跑完也没人接收结果，继续跑只是烧 token；
+     * 会话对象不在这里清理——任务收尾的 finally 会清理（见 WebSocketServiceImpl）。
+     */
+    @EventListener
+    public void onDisconnect(SessionDisconnectEvent event) {
+        var sessionId = event.getSessionId();
+        if (this.cancelTask(sessionId)) {
+            log.info("连接断开，已请求取消会话 {} 上运行中的任务", sessionId);
+        }
     }
 }

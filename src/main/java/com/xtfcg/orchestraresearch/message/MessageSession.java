@@ -5,13 +5,23 @@ import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 public interface MessageSession {
 
     /**
-     * 会话 ID（WebSocket sessionId，用作对话记忆的 conversationId）。
+     * 记忆会话标识（用作 Redis 记忆键）。
+     * 客户端传入 conversationId 时用它（跨 WebSocket 连接复用），未传入或非法时回退到连接 ID；
      * 无会话上下文的实现（如单元测试替身）默认返回 null，调用方按无记忆处理。
      *
      * @return 会话 ID，无则返回 null
      */
     default String getId() {
         return null;
+    }
+
+    /**
+     * 设置客户端传入的记忆会话标识（由入口在任务开始前调用）。
+     * 默认空实现：无记忆能力的实现（如单元测试替身）无需关心。
+     *
+     * @param conversationId 客户端生成的会话标识，不传/非法时由实现方回退到连接 ID
+     */
+    default void setConversationId(String conversationId) {
     }
 
     /**

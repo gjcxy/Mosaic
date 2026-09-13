@@ -43,5 +43,7 @@ public class DialogMessageDTO {
     private Long seq;
     // 流式批次标识（同一次生成的 stream 消息共享；对应 streamId 的 result 消息为流终止标记）
     private String streamId;
+    // 记忆会话标识（客户端生成、跨连接复用；用作 Redis 记忆键，不传时服务端回退到连接 ID）
+    private String conversationId;
 
 }

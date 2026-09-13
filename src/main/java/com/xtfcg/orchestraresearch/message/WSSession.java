@@ -12,10 +12,14 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 @Slf4j
 @RequiredArgsConstructor
 public class WSSession implements MessageSession{
+
+    /** 合法的记忆会话标识：字母/数字/下划线/连字符，长度 1~128（客户端生成，会拼进 Redis 键名） */
+    private static final Pattern VALID_CONVERSATION_ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
 
     // 消息发送模板
     private final SimpMessagingTemplate messagingTemplate;
@@ -33,6 +37,8 @@ public class WSSession implements MessageSession{
     // 取消请求标记：cancel() 置位（仅任务在跑时受理），endTask() 随 running 一并复位。
     // 协作式取消——Agent 循环/流式订阅轮询 isCancelled() 后主动停止，不中断工作线程
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
+    // 记忆会话标识（客户端传入、跨连接复用）：非空时 getId() 用它，否则回退连接 ID
+    private volatile String conversationId;
 
     /**
      * 尝试占用本会话执行新任务（CAS）。
@@ -69,8 +75,26 @@ public class WSSession implements MessageSession{
     }
 
     @Override
+    public void setConversationId(String conversationId) {
+        var candidate = conversationId == null ? null : conversationId.trim();
+        if (candidate == null || candidate.isEmpty()) {
+            this.conversationId = null;
+            return;
+        }
+        if (!VALID_CONVERSATION_ID.matcher(candidate).matches()) {
+            // 非法标识（超长/含特殊字符）退回连接 ID：不让客户端输入直接决定 Redis 键名
+            log.warn("会话 {} 收到非法的 conversationId（长度 {}），回退使用连接 ID",
+                    this.sessionIdProvicer.get(), candidate.length());
+            this.conversationId = null;
+            return;
+        }
+        this.conversationId = candidate;
+    }
+
+    @Override
     public String getId() {
-        return this.sessionIdProvicer.get();
+        // 客户端传入的标识优先（跨连接复用记忆）；未传或非法时回退连接 ID（原行为）
+        return this.conversationId != null ? this.conversationId : this.sessionIdProvicer.get();
     }
 
     @Override
