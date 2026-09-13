@@ -50,13 +50,13 @@ public class MessageUtil {
                 return UserMessage.builder()
                         .text(myMessage.getTextContent())
                         .media(myMessage.getMedia())
-                        .metadata(myMessage.getMetaData())
+                        .metadata(myMessage.getMetadata())
                         .build();
             }
             case ASSISTANT -> {
                 return AssistantMessage.builder()
                         .content(myMessage.getTextContent())
-                        .properties(myMessage.getMetaData())
+                        .properties(myMessage.getMetadata())
                         .toolCalls(myMessage.getToolCalls())
                         .media(myMessage.getMedia())
                         .build();
@@ -64,7 +64,7 @@ public class MessageUtil {
             case TOOL -> {
                 return ToolResponseMessage.builder()
                         .responses(myMessage.getToolResponses())
-                        .metadata(myMessage.getMetaData())
+                        .metadata(myMessage.getMetadata())
                         .build();
             }
         }

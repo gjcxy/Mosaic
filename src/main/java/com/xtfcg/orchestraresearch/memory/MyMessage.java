@@ -12,7 +12,11 @@ import java.util.Map;
 public class MyMessage {
 
     private String messageType;
-    private Map<String, Object> metaData = Map.of();
+    /**
+     * 字段名必须叫 metadata：Hutool 是<b>按属性名</b>从 Spring AI 的 Message.getMetadata() 拷贝的，
+     * 写成 metaData 会因大小写对不上而静默拷不过来（metadata 恒为空）。
+     */
+    private Map<String, Object> metadata = Map.of();
     private List<Media> media = List.of();
     private List<AssistantMessage.ToolCall> toolCalls = List.of();
     private String textContent;
