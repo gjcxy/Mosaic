@@ -106,6 +106,9 @@ public class ReviewerNode extends GenerationBaseAgent {
             sb.append(formatMachineScore("relevancy", json));
             sb.append(formatMachineScore("correctness", json));
             sb.append(formatMachineScore("faithfulness", json));
+            // feedback 是三个维度共用的一条（提示词只要求模型给一句话），单独打一次，
+            // 否则同一句话会挂在三个维度下面各印一遍，看起来像维度串了
+            sb.append(StrUtil.format("feedback: {}\n", StrUtil.nullToEmpty(json.getStr("feedback"))));
             return sb.toString();
         } catch (Exception e) {
             log.error("[{}] 机器评估失败", name(), e);
@@ -115,8 +118,7 @@ public class ReviewerNode extends GenerationBaseAgent {
 
     private static String formatMachineScore(String dimension, JSONObject json) {
         var score = json.getDouble(dimension, 0d);
-        return StrUtil.format("{}: score={}, pass={}, feedback={}\n",
-                dimension, score, score >= 0.5, StrUtil.nullToEmpty(json.getStr("feedback")));
+        return StrUtil.format("{}: score={}, pass={}\n", dimension, score, score >= 0.5);
     }
 
     /**

@@ -16,7 +16,8 @@ public class ReActConfig {
     // 单次 LLM 调用的最大输出 token 数。
     // AgentOutput 的 JSON 参数包含详细的 thinking/memory 字段，上限过小会导致输出被截断、
     // JSON 解析失败（finish_reason=length），而截断后的整轮重试会白烧一次完整生成，故显式放宽。
-    // GLM-4.7-Flash 的 max_tokens 范围 1~131072（默认 4096），8192 是安全的翻倍；
-    // 恢复火山 deepseek 模型后可调回 8000
-    int maxTokens = 8192;
+    // 实测（ResearcherNode）："输出采集到的完整数据"的指令会让模型一次吐出上万字符的 done.text，
+    // 8192 把 JSON 参数砍在 10588 字符处 → 解析失败。16384 约可容纳两万一千字符，覆盖正常采集量。
+    // 注意 max_tokens 是上限、不是预扣，抬高不增加费用；GLM-4.7-Flash 支持 1~131072（默认 4096）。
+    int maxTokens = 16384;
 }

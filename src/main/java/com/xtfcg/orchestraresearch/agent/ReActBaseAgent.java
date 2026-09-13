@@ -323,7 +323,10 @@ public abstract class ReActBaseAgent extends BaseAgent{
 
     /**
      * 参数解析失败自愈：保留助手消息与工具调用，追加工具失败响应与重试指令，
-     * 让模型在下一轮 ReAct 循环中重新生成完整的 AgentOutput 参数。
+     * 让模型在下一轮 ReAct 循环中精简内容后重新生成 AgentOutput 参数。
+     * <p>
+     * 重试指令必须点名"内容过长被截断、要精简"：原实现只说"重新输出完整 JSON"，
+     * 模型会原样重写、以同样的方式再次截断，一步一失败地循环到步数耗尽（表现为任务卡死）。
      */
     private void retryAfterParseFailure(AssistantMessage assistantMessage, AssistantMessage.ToolCall tool, List<Message> inputList) {
         // 删除最新的聊天消息（UserMessage）
@@ -333,11 +336,14 @@ public abstract class ReActBaseAgent extends BaseAgent{
         // 添加工具失败响应
         var toolResponseMessage = ToolResponseMessage.builder()
                 .responses(List.of(new ToolResponseMessage.ToolResponse(tool.id(), tool.name(),
-                        "FAILURE: arguments is not valid JSON, it may be truncated. Please regenerate a complete JSON output.")))
+                        "FAILURE: arguments is not valid JSON — the output was truncated because it was too long. "
+                                + "Please shorten the content and regenerate a complete JSON output.")))
                 .build();
         inputList.add(toolResponseMessage);
-        // 添加重试指令
-        inputList.add(new UserMessage("你上一次的输出不是合法的 JSON（可能被截断），请重新输出完整且合法的 JSON，确保所有字段和括号闭合。"));
+        // 添加重试指令：明确要求精简（只说"重新输出完整 JSON"会让模型原样重试、再次被截断）
+        inputList.add(new UserMessage("你上一次的输出因内容过长被截断（JSON 不完整、无法解析）。"
+                + "请精简后重新输出：done 的 text 只保留结论要点与关键数据，次要细节一律省略，"
+                + "不要把大段原文粘进参数，确保 JSON 完整闭合。"));
     }
 
     private void agentOutput(ReActInput reActInput, List<Message> inputList, AssistantMessage assistantMessage) {
