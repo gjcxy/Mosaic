@@ -34,11 +34,15 @@ public class TextChunker {
      * 分块核心逻辑。
      *
      * @param text      原始文本
-     * @param chunkSize 单块最大字符数
+     * @param chunkSize 单块最大字符数（必须大于 0）
      * @param overlap   相邻块重叠字符数
      * @return 文本块列表（index 从 0 开始），空文本返回空列表
      */
     List<TextChunk> chunk(String text, int chunkSize, int overlap) {
+        // chunkSize 必须为正：为 0 时下面硬切循环的步长恒为 0，会死循环并撑爆内存
+        if (chunkSize <= 0) {
+            throw new IllegalArgumentException("chunkSize 必须大于 0，当前值：" + chunkSize);
+        }
         if (StrUtil.isBlank(text)) {
             return List.of();
         }

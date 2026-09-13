@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * TextChunker 单元测试：句切分、chunkSize 边界、overlap 回退、空输入、超长文本硬切
@@ -71,6 +72,16 @@ class TextChunkerTest {
         var chunks = chunker.chunk(text, 100, 10);
         assertThat(chunks).hasSize(1);
         assertThat(chunks.get(0).text()).hasSize(100);
+    }
+
+    @Test
+    void nonPositiveChunkSizeRejected() {
+        // chunkSize=0 会让硬切循环步长恒为 0 而死循环，必须在入口拦住
+        assertThatThrownBy(() -> chunker.chunk("一些文本", 0, 0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("chunkSize");
+        assertThatThrownBy(() -> chunker.chunk("一些文本", -1, 0))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private List<TextChunker.TextChunk> chunk(String text, int chunkSize, int overlap) {

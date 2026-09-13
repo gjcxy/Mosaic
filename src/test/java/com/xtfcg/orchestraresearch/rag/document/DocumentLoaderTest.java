@@ -5,6 +5,7 @@ import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,6 +40,14 @@ class DocumentLoaderTest {
     void markdownIsReadAsUtf8() {
         var result = loader.load("# 标题\n正文".getBytes(StandardCharsets.UTF_8), "guide.md");
         assertThat(result.content()).contains("# 标题").contains("正文");
+    }
+
+    @Test
+    void gbkTextFallsBackToGbk() {
+        // 中文 Windows 上的常见编码：GBK 的字节序列不是合法 UTF-8，应回退按 GBK 解出正确内容
+        var gbk = Charset.forName("GBK");
+        var result = loader.load("中文文本内容。\n第二行。".getBytes(gbk), "notes.txt");
+        assertThat(result.content()).contains("中文文本内容").contains("第二行");
     }
 
     @Test

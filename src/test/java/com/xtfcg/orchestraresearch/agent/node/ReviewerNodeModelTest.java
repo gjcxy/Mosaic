@@ -6,12 +6,14 @@ import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import com.xtfcg.orchestraresearch.service.FileStorageService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.deepseek.DeepSeekChatOptions;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.charset.StandardCharsets;
@@ -100,8 +102,14 @@ class ReviewerNodeModelTest {
 
         var result = reviewer.solveTask("审核报告\n报告文件ID:" + UUID);
 
-        // 两步审核都落在强模型上：judge + 判定各一次
-        verify(planModel, times(2)).call(any(Prompt.class));
+        // 两步审核都落在强模型上：judge + 判定各一次，且每次都必须显式设输出上限
+        // （不设会落到服务端默认 4096，判定 JSON 被截断后 Planner 读不到 quality_check.passed）
+        var promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+        verify(planModel, times(2)).call(promptCaptor.capture());
+        for (Prompt prompt : promptCaptor.getAllValues()) {
+            assertThat(prompt.getOptions()).isInstanceOf(DeepSeekChatOptions.class);
+            assertThat(((DeepSeekChatOptions) prompt.getOptions()).getMaxTokens()).isNotNull();
+        }
         // 执行模型完全不参与审核
         verify(agentModel, never()).call(any(Prompt.class));
         // 返回的是判定结果本身（不是 judge 的机器分）
