@@ -80,7 +80,7 @@ curl "http://localhost:8090/knowledge/search?q=rag&topK=3"
 curl -X POST http://localhost:8090/knowledge/upload -F "file=@你的文档.docx"
 
 # 测试
-mvn test   # 117 个用例（含 @SpringBootTest 上下文装配回归与取消/并行/重试等非功能场景）
+mvn test   # 126 个用例（含 @SpringBootTest 上下文装配回归与取消/并行/重试等非功能场景）
 ```
 
 ## 核心模块
@@ -107,7 +107,7 @@ src/main/java/com/xtfcg/orchestraresearch/
 
 ## RAG 知识库
 
-**导入流水线**（内置 `knowledge-base/` 与用户上传共用）：SHA-256 指纹去重 → POI 解析 → 800/100 字符分块 → embedding-3 批量嵌入 → 语义去重（余弦 ≥ 0.92 跳过）→ pgvector 入库 + ES 异步同步（**先按指纹清旧块再写本次分块**，与 pgvector 的 deleteByHash 对齐，避免重导后残留幽灵文档）。
+**导入流水线**（内置 `knowledge-base/` 与用户上传共用）：SHA-256 指纹去重 → 文档解析（docx 走 POI；txt/md 严格按 UTF-8 解，非 UTF-8 回退 GBK，避免中文 Windows 的 GBK 文档静默乱码入库）→ 800/100 字符分块 → embedding-3 批量嵌入 → 语义去重（余弦 ≥ 0.92 跳过）→ pgvector 入库 + ES 异步同步（**先按指纹清旧块再写本次分块**，与 pgvector 的 deleteByHash 对齐，避免重导后残留幽灵文档）。
 
 **混合检索**：query 嵌入 → pgvector 向量通道（SQL 侧 min-score 过滤）→ ES 全文通道（multiMatch title+content）→ **RRF 融合**（k=60，score=Σ 1/(k+rank)）→ 内容归一化跨通道去重 → 截断 topK。
 
@@ -131,6 +131,7 @@ src/main/java/com/xtfcg/orchestraresearch/
 
 - 取消边界：流式路径（默认全链路 `stream: true`）毫秒级中断；个别非流式调用（如 Reviewer 审核）不可中断，取消在其返回后生效（有界延迟）。
 - 取消语义：不落 Redis 记忆（半途结果不污染对话历史）、不保存半成品报告（Writer 取消发生在落盘前）、并行采集批不再派发新任务。
+- 断线即取消：WebSocket 连接断开时（`SessionDisconnectEvent`）自动请求取消该会话在跑的任务——客户端已不在，跑完也无人接收结果，继续跑只是烧 token。
 - 竞态收尾：取消恰在任务自然结束时抵达 → 仍按取消收尾，不推送 result。
 - 冒烟：`python ws_cancel_smoke.py "研究任务" [等待秒数]`（配套 `ws_memory_smoke.py` 同款手写 STOMP 帧客户端）。
 
@@ -138,5 +139,6 @@ src/main/java/com/xtfcg/orchestraresearch/
 
 - **ES 索引名 `knowledge`**（`xtfcg.rag.index-name`）：查询与写入共用，勿单独修改一侧；索引不存在时写入侧自动创建。
 - **导入任务注册表为内存态**：任务状态接口在进程重启后仅能查到 pgvector 持久记录（PENDING/FAILED 残留会在下次启动自动重导）。
-- **Redis 依赖**：多轮对话记忆（`CHAT:{sessionId}`，用户轮次粒度，存用户输入+最终结果）需要 Redis 在线；未启动时对话退化为无记忆。记忆仅在入口 Agent（Planner）读写，子 Agent 不落记忆，避免子任务污染对话历史。
+- **Redis 依赖**：多轮对话记忆（键 `CHAT:{conversationId}`，用户轮次粒度，存用户输入+最终结果）需要 Redis 在线；未启动时对话退化为无记忆。记忆仅在入口 Agent（Planner）读写，子 Agent 不落记忆，避免子任务污染对话历史。
+- **conversationId 由客户端提供**：入站消息体可带 `conversationId`（如 `{"type":"client","text":"研究任务","conversationId":"tab-abc123"}`，允许字母/数字/下划线/连字符、长度 ≤128），它决定记忆键——**同一个 ID 跨多次连接复用同一份记忆**（刷新页面不丢对话），不传或非法时回退到本次 WebSocket 连接 ID（即改动前的行为，老客户端不受影响）。建议一个标签页一个 ID 并存 sessionStorage：两个标签页共用一个 ID 会并发写同一个记忆键、互相覆盖。
 - **端口占用**：5432 为本机原生 PG17，pgvector 容器固定映射 5433。
