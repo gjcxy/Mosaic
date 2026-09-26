@@ -51,6 +51,12 @@ public abstract class ReActBaseAgent extends BaseAgent{
 
     public static final String AGENT_OUTPUT_METHOD = "AgentOutput";
 
+    /**
+     * 记忆栅栏起始标记：addInitInput 的列表末尾必须放它，历史对话追加在其后。
+     * 与状态模板首行的"[任务历史记忆到此结束]"成对圈出记忆区，改字需同步两处模板。
+     */
+    public static final String MEMORY_FENCE_START = "[你的历史记忆从此处开始]";
+
     @Resource
     protected ReActConfig reActConfig;
     @Resource(name = ModelConfig.MAIN_AGENT_MODEL_CONFIG)
@@ -150,6 +156,9 @@ public abstract class ReActBaseAgent extends BaseAgent{
      * <p>
      * 仅注入用户轮次与最终结果（不注入 ReAct 循环内部的过程消息），
      * 使模型能看到同一会话之前的用户输入与助手产出。
+     * <p>
+     * 位置契约：追加到栅栏标记（{@link #MEMORY_FENCE_START}）之后。插到它之前，
+     * 历史会落到记忆区外、紧贴当前任务被模型读成同轮指令。
      */
     void injectDialogueHistory(List<Message> inputList) {
         if (!dialogueMemoryEnabled || chatMemory == null || inputList.isEmpty()) {
@@ -164,8 +173,8 @@ public abstract class ReActBaseAgent extends BaseAgent{
             if (CollUtil.isEmpty(history)) {
                 return;
             }
-            // addInitInput 契约：列表末尾为当前任务 UserMessage，历史插到它之前（system 之后）
-            inputList.addAll(inputList.size() - 1, history);
+            // addInitInput 契约：列表末尾是记忆栅栏标记，历史追加到它之后（栅栏内）
+            inputList.addAll(history);
             log.info("已注入 {} 条历史对话（conversationId={}）", history.size(), conversationId);
         } catch (Exception e) {
             // 记忆故障不阻断对话，仅失去历史上下文

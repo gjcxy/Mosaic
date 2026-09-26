@@ -407,9 +407,9 @@ public class PlannerNode extends ReActBaseAgent {
                 .text(StrUtil.format(this.promptManagement.getPrompt(Constant.Prompts.RESEARCH_PLANNER_USER_TASK), param))
                 .build());
 
-        // 历史记忆起点标记
+        // 记忆栅栏起始标记（列表末尾必须是它，历史追加其后）
         inputList.add(UserMessage.builder()
-                .text("[你的历史记忆从此处开始]")
+                .text(MEMORY_FENCE_START)
                 .build());
     }
 

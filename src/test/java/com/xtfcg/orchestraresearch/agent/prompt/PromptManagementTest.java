@@ -1,5 +1,6 @@
 package com.xtfcg.orchestraresearch.agent.prompt;
 
+import com.xtfcg.orchestraresearch.agent.ReActBaseAgent;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -41,6 +42,21 @@ class PromptManagementTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(Constant.Prompts.RESEARCH_PLANNER_SYSTEM)
                 .hasMessageContaining(Constant.Prompts.QUALITY_REVIEWER);
+    }
+
+    /**
+     * 记忆栅栏收口契约：状态模板首行与 {@link ReActBaseAgent#MEMORY_FENCE_START} 成对，
+     * 任一侧被改动都会让历史落到栅栏外。
+     */
+    @Test
+    void statusTemplatesStartWithMemoryFenceEnd() throws Exception {
+        var promptManagement = newPromptManagement();
+        promptManagement.init();
+
+        assertThat(promptManagement.getPrompt(Constant.Prompts.PLANNING_STATUS_CONTEXT))
+                .startsWith("[任务历史记忆到此结束]");
+        assertThat(promptManagement.getPrompt(Constant.Prompts.BROWSER_STATUS_CONTEXT))
+                .startsWith("[任务历史记忆到此结束]");
     }
 
     @Test

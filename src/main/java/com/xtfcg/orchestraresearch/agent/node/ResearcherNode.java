@@ -66,9 +66,9 @@ public class ResearcherNode extends ReActBaseAgent {
                         "context", this.prebuildKnowledgeContext(task))))
                 .build());
 
-        // 历史记忆起点标记
+        // 记忆栅栏起始标记（研究员不启用记忆，此处恒为空记忆区）
         inputList.add(UserMessage.builder()
-                .text("[你的历史记忆从此处开始]")
+                .text(MEMORY_FENCE_START)
                 .build());
     }
 

@@ -6,10 +6,14 @@ import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -20,6 +24,8 @@ import java.util.Map;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * PlannerNode 测试：
@@ -51,6 +57,33 @@ class PlannerNodeTest {
         public void sendMessage(DialogMessageDTO messageDTO) {
         }
     };
+
+    /** 带记忆会话标识的会话替身：getId() 决定记忆读写用的 conversationId */
+    private MessageSession sessionWithId(String conversationId) {
+        return new MessageSession() {
+            @Override
+            public String getId() {
+                return conversationId;
+            }
+
+            @Override
+            public void receiveMessages(DialogMessageDTO messageDTO) {
+            }
+
+            @Override
+            public String readMessage() {
+                return "";
+            }
+
+            @Override
+            public void sendMessage(String msg) {
+            }
+
+            @Override
+            public void sendMessage(DialogMessageDTO messageDTO) {
+            }
+        };
+    }
 
     private PlannerNode newPlannerNode() {
         PlannerNode node = (PlannerNode) applicationContext.getBean("planningAgent", session);
@@ -130,5 +163,42 @@ class PlannerNodeTest {
         assertFalse(userText.contains("supervisorAgent"), "未注册的监督者不应出现在可选 Agent 列表");
         assertFalse(userText.contains("{task}"), "占位符 {task} 必须被替换");
         assertFalse(userText.contains("{agentData}"), "占位符 {agentData} 必须被替换");
+
+        // 第三条必须是记忆栅栏起始标记（历史由 injectDialogueHistory 追加到它之后）
+        assertEquals(3, inputList.size(), "初始化消息应为 system + 当前任务 + 记忆栅栏标记");
+        assertEquals(ReActBaseAgent.MEMORY_FENCE_START, inputList.get(2).getText(),
+                "列表末尾必须是记忆栅栏标记");
+    }
+
+    /**
+     * 记忆栅栏排布：历史必须落在栅栏标记之后。
+     * 修复前按"末尾是当前任务"的旧契约插在 size()-1，而这里末尾是栅栏标记，
+     * 历史被挤到记忆区外紧贴当前任务（实测：追问"总结刚才的报告"会重跑整条采集链）。
+     */
+    @Test
+    void historyIsInjectedInsideMemoryFence() throws Exception {
+        PlannerNode node = (PlannerNode) applicationContext.getBean("planningAgent", sessionWithId("conv-fence"));
+        ChatMemory chatMemory = mock(ChatMemory.class);
+        when(chatMemory.get("conv-fence")).thenReturn(List.of(
+                new UserMessage("收集2026年医疗发展趋势，制作一份报告"),
+                new AssistantMessage("审核通过，报告文件ID：29d3fbdc52ad4ce0bc83df3b03b33d07")));
+        ReflectionTestUtils.setField(node, "chatMemory", chatMemory);
+
+        List<Message> inputList = new LinkedList<>();
+        Method addInitInput = PlannerNode.class.getDeclaredMethod("addInitInput", List.class, String.class);
+        addInitInput.setAccessible(true);
+        addInitInput.invoke(node, inputList, "用一句话总结刚才的报告内容");
+
+        Method inject = ReActBaseAgent.class.getDeclaredMethod("injectDialogueHistory", List.class);
+        inject.setAccessible(true);
+        inject.invoke(node, inputList);
+
+        // 真实排布：system → 当前任务 → 记忆栅栏起 → 上一轮用户输入 → 上一轮结果
+        assertEquals(5, inputList.size());
+        assertTrue(inputList.get(1).getText().contains("用一句话总结刚才的报告内容"), "当前任务应在第二位");
+        assertEquals(ReActBaseAgent.MEMORY_FENCE_START, inputList.get(2).getText(),
+                "历史必须插在栅栏标记之后（修复前此处是上一轮的用户输入）");
+        assertEquals("收集2026年医疗发展趋势，制作一份报告", inputList.get(3).getText());
+        assertInstanceOf(AssistantMessage.class, inputList.get(4));
     }
 }

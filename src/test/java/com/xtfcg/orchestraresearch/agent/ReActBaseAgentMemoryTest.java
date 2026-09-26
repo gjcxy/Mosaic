@@ -23,7 +23,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * ReActBaseAgent 对话记忆（用户轮次粒度）单元测试：
- * 历史注入位置（system 之后、当前任务之前）/ 保存内容（用户输入 + 最终结果）/
+ * 历史注入位置（记忆栅栏标记之后）/ 保存内容（用户输入 + 最终结果）/
  * 结果为空仅存用户输入 / 无会话 ID 时整体跳过。
  */
 class ReActBaseAgentMemoryTest {
@@ -42,7 +42,7 @@ class ReActBaseAgentMemoryTest {
         agent.setDialogueMemoryEnabled(true);
     }
 
-    /** 测试替身：addInitInput 契约 = system 消息 + 当前任务（最后一条） */
+    /** 测试替身：addInitInput 契约 = system 消息 + 当前任务 + 记忆栅栏标记（与真实 Agent 同构） */
     static class TestReActAgent extends ReActBaseAgent {
         TestReActAgent(MessageSession session) {
             super(session);
@@ -57,23 +57,26 @@ class ReActBaseAgentMemoryTest {
         protected void addInitInput(List<Message> inputList, String task) {
             inputList.add(new SystemMessage("system-prompt"));
             inputList.add(new UserMessage(task));
+            inputList.add(new UserMessage(MEMORY_FENCE_START));
         }
     }
 
     @Test
-    void historyIsInjectedBetweenSystemAndCurrentTask() {
+    void historyIsInjectedAfterMemoryFenceMarker() {
         when(messageSession.getId()).thenReturn("conv-1");
         when(chatMemory.get("conv-1")).thenReturn(List.of(
                 new UserMessage("上一轮用户问题"), new AssistantMessage("上一轮助手结果")));
 
         var inputList = new LinkedList<Message>();
-        inputList.add(new SystemMessage("system-prompt"));
-        inputList.add(new UserMessage("当前任务"));
+        agent.addInitInput(inputList, "当前任务");
 
         agent.injectDialogueHistory(inputList);
 
+        // 历史必须落在栅栏标记之后：插到标记之前会落到记忆区外、紧贴当前任务，
+        // 模型会把上一轮任务读成同轮指令
         assertThat(inputList).extracting(Message::getText).containsExactly(
-                "system-prompt", "上一轮用户问题", "上一轮助手结果", "当前任务");
+                "system-prompt", "当前任务", ReActBaseAgent.MEMORY_FENCE_START,
+                "上一轮用户问题", "上一轮助手结果");
     }
 
     @Test
