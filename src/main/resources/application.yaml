@@ -112,7 +112,17 @@ embedding-model:
 xtfcg:
   ai:
     memory:
-      max: 100
+      # 短期记忆改为预算制（ConsolidatingChatMemory）：按 token 估算控制上限，
+      # 超预算把最旧一段摘要压缩（MemorySummarizer）；被摘要的消息同步沉淀长期研究记忆
+      max-tokens: 6000          # 短期记忆 token 预算（约 6000 汉字）；超过即触发压缩
+      keep-tokens: 2000         # 压缩后保留的近期 token 量（一次多压些，避免每轮都调 LLM 摘要）
+      min-summary-tokens: 500   # 待摘要段低于该值不摘要（省一次 LLM 调用）
+      consolidate-enabled: true # 压缩总开关：false 时退化为"仅保存、不裁剪"（不做窗口淘汰）
+      long-term:
+        enabled: true           # 长期记忆（研究结论沉淀 + 规划前检索注入）总开关
+        top-k: 3                # 规划前注入的历史记忆条数上限
+        min-score: 0.55         # 检索相似度下限，防边角命中污染规划上下文
+        max-summary-chars: 800  # 单条记忆摘要的最大字符数（只存要点与指针，整篇报告不进库）
     stream:
       # 流式文本按该字符数批量推送一条消息（前端打字机逐字渲染，这里只控制消息粒度）
       flush-chars: 40

@@ -11,6 +11,7 @@ import com.xtfcg.orchestraresearch.agent.bean.ReActInput;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.config.ReActConfig;
+import com.xtfcg.orchestraresearch.memory.ResearchMemoryService;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;
 import org.springframework.ai.chat.memory.ChatMemory;
@@ -19,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
@@ -64,9 +66,12 @@ public abstract class ReActBaseAgent extends BaseAgent{
     // 注入 AiConfig 中定义的 chatClient（绑定 mainAgentModel）
     @Resource(name = "chatClient")
     private ChatClient chatClient;
-    // 对话记忆（AiConfig 中基于 Redis 的 MessageWindowChatMemory），用户轮次粒度读写
+    // 对话记忆（AiConfig 中基于 Redis 的 ConsolidatingChatMemory，预算制），用户轮次粒度读写
     @Resource
     protected ChatMemory chatMemory;
+    // 长期研究记忆（跨会话的结论沉淀与检索；任务结束后写入，规划前检索注入）
+    @Resource
+    private ResearchMemoryService researchMemoryService;
     /** 记忆开关：仅入口 Agent（Planner）启用；子 Agent 与入口共用会话对象，开启会把子任务污染进对话历史 */
     private boolean dialogueMemoryEnabled;
 
@@ -115,7 +120,9 @@ public abstract class ReActBaseAgent extends BaseAgent{
         List<Message> inputList = new LinkedList<>();
         // 将当前任务加入到列表中
         this.addInitInput(inputList, task);
-        // 注入历史对话（addInitInput 契约：列表末尾为当前任务，历史插到任务之前）
+        // 注入长期研究记忆（跨会话的历史成果，落在记忆栅栏之后、历史对话之前）
+        this.injectLongTermMemory(inputList, task);
+        // 注入历史对话（addInitInput 契约：列表末尾为记忆栅栏标记，历史追加其后）
         this.injectDialogueHistory(inputList);
 
         // 定义token计数器
@@ -185,6 +192,9 @@ public abstract class ReActBaseAgent extends BaseAgent{
     /**
      * 保存本轮对话到记忆（用户输入 + 最终结果，结果为空时仅存用户输入）。
      * ReAct 循环内部的过程消息（思考/工具调用）不落库，避免记忆被内部细节污染。
+     * <p>
+     * 同时沉淀长期研究记忆（任务 + 最终结果摘要）：跨会话可被后续任务检索到，
+     * 避免同类研究每次从零开始。写入失败只记日志，不影响短期记忆保存。
      */
     void saveDialogue(String task, String finalResult) {
         if (!dialogueMemoryEnabled || chatMemory == null) {
@@ -204,6 +214,60 @@ public abstract class ReActBaseAgent extends BaseAgent{
             log.info("已保存本轮对话到记忆（conversationId={}）", conversationId);
         } catch (Exception e) {
             log.warn("对话记忆保存失败（不影响本轮结果）: {}", e.getMessage());
+        }
+        recordLongTermMemory(task, finalResult, conversationId);
+    }
+
+    /**
+     * 把本轮任务沉淀进长期研究记忆（截断、嵌入、落库都在 {@link ResearchMemoryService} 内完成）。
+     * 守卫：未开启对话记忆 / 服务未注入（单元测试替身）/ 结果为空（取消或失败）时不写。
+     */
+    private void recordLongTermMemory(String task, String finalResult, String conversationId) {
+        if (researchMemoryService == null || StrUtil.isBlank(finalResult)) {
+            return;
+        }
+        try {
+            researchMemoryService.recordMemory(task, finalResult, conversationId);
+        } catch (Exception e) {
+            // 双保险：ResearchMemoryService 自身已吞异常，这里再兜一层，确保记忆写入永不打断主流程
+            log.warn("长期研究记忆写入失败（不影响本轮结果）: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 注入长期研究记忆：按当前任务检索历史研究成果，命中则以一条 SystemMessage
+     * 插入到记忆栅栏（{@link #MEMORY_FENCE_START}）之后——与历史对话同区，
+     * 但用"背景参考、不是当前指令"的前缀明确角色，防模型读成同轮任务。
+     * <p>
+     * 位置契约：先于 {@link #injectDialogueHistory} 调用时，本块紧贴栅栏，
+     * 对话历史排在其后；服务未注入（单元测试替身）/未开启/无命中时静默跳过。
+     */
+    void injectLongTermMemory(List<Message> inputList, String task) {
+        if (!dialogueMemoryEnabled || researchMemoryService == null || inputList == null || inputList.isEmpty()) {
+            return;
+        }
+        var conversationId = memoryConversationId();
+        if (StrUtil.isBlank(conversationId)) {
+            return;
+        }
+        try {
+            var hits = researchMemoryService.retrieve(task, conversationId);
+            if (CollUtil.isEmpty(hits)) {
+                return;
+            }
+            var memoryBlock = new SystemMessage(ResearchMemoryService.formatForInjection(hits));
+            // 栅栏之后插入：找最后一个栅栏标记（找不到时退化为插到列表末尾）
+            int insertIndex = 0;
+            for (int i = 0; i < inputList.size(); i++) {
+                if (StrUtil.equals(inputList.get(i).getText(), MEMORY_FENCE_START)) {
+                    insertIndex = i + 1;
+                }
+            }
+            inputList.add(insertIndex, memoryBlock);
+            log.info("已注入 {} 条长期研究记忆（conversationId={}）", hits.size(), conversationId);
+        } catch (Exception e) {
+            // 长期记忆故障不阻断对话，仅失去历史成果参考
+            log.warn("长期研究记忆注入失败（本次对话继续，无历史记忆）: {}", e.getMessage());
         }
     }
 

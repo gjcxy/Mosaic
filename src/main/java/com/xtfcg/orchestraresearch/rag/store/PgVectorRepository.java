@@ -1,6 +1,7 @@
 package com.xtfcg.orchestraresearch.rag.store;
 import com.xtfcg.orchestraresearch.rag.config.VectorStoreConfig;
 import com.xtfcg.orchestraresearch.rag.SourceType;
+import com.xtfcg.orchestraresearch.memory.VectorLiterals;
 
 import cn.hutool.core.util.StrUtil;
 import jakarta.annotation.PostConstruct;
@@ -31,6 +32,9 @@ public class PgVectorRepository {
 
     private static final String TABLE_CHUNKS = "knowledge_chunks";
     private static final String TABLE_IMPORT_RECORD = "knowledge_import_record";
+    // 长期研究记忆表：存系统自己攒的研究结论（任务+摘要+向量），与知识块同库不同表，
+    // 建在同一个 initSchema 里保证两表的向量维度（embedding-model.dimensions）永远一致
+    private static final String TABLE_RESEARCH_MEMORY = "research_memory";
 
     private final JdbcTemplate jdbcTemplate;
     private final VectorStoreConfig.EmbeddingModelConfig embeddingConfig;
@@ -81,11 +85,25 @@ public class PgVectorRepository {
             jdbcTemplate.execute(StrUtil.format("""
                     ALTER TABLE {} ADD COLUMN IF NOT EXISTS file_path VARCHAR(512)""",
                     TABLE_IMPORT_RECORD));
+            // 长期研究记忆表（记忆模块读写，见 memory/ResearchMemoryStore）
+            jdbcTemplate.execute(StrUtil.format("""
+                    CREATE TABLE IF NOT EXISTS {} (
+                      id BIGSERIAL PRIMARY KEY,
+                      scope VARCHAR(128),
+                      task TEXT NOT NULL,
+                      summary TEXT NOT NULL,
+                      embedding vector({}) NOT NULL,
+                      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                    )""", TABLE_RESEARCH_MEMORY, dims));
             try {
                 jdbcTemplate.execute(StrUtil.format("""
                         CREATE INDEX IF NOT EXISTS idx_chunks_embedding_hnsw
                         ON {} USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64)""",
                         TABLE_CHUNKS));
+                jdbcTemplate.execute(StrUtil.format("""
+                        CREATE INDEX IF NOT EXISTS idx_research_memory_embedding_hnsw
+                        ON {} USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64)""",
+                        TABLE_RESEARCH_MEMORY));
             } catch (DataAccessException e) {
                 log.warn("HNSW 索引创建失败（不影响功能，仅检索变慢）: {}", e.getMessage());
             }
@@ -287,17 +305,11 @@ public class PgVectorRepository {
 
     /**
      * 将 float 向量序列化为 pgvector 字面量 "[a,b,c,...]"。
+     * 格式实现统一在 {@link VectorLiterals}（研究记忆仓储共用同一份），
      * 必须使用 Locale.ROOT 格式化，避免中文区域环境小数点差异。
      */
     static String toVectorLiteral(float[] vector) {
-        var sb = new StringBuilder(vector.length * 10).append('[');
-        for (int i = 0; i < vector.length; i++) {
-            if (i > 0) {
-                sb.append(',');
-            }
-            sb.append(String.format(Locale.ROOT, "%.6f", vector[i]));
-        }
-        return sb.append(']').toString();
+        return VectorLiterals.toVectorLiteral(vector);
     }
 
     private void degradeOnce(String op) {

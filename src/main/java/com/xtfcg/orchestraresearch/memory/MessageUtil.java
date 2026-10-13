@@ -44,7 +44,12 @@ public class MessageUtil {
 
         switch (messageType) {
             case SYSTEM -> {
-                return new SystemMessage(myMessage.getTextContent());
+                // 必须走 builder 带上 metadata：摘要型 SystemMessage 靠 metadata 标记识别，
+                // new SystemMessage(text) 会把标记丢掉（摘要被当普通消息二次摘要）
+                return SystemMessage.builder()
+                        .text(myMessage.getTextContent())
+                        .metadata(myMessage.getMetadata())
+                        .build();
             }
             case USER -> {
                 return UserMessage.builder()

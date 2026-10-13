@@ -1,12 +1,14 @@
 package com.xtfcg.orchestraresearch.config;
 
+import com.xtfcg.orchestraresearch.memory.ConsolidatingChatMemory;
+import com.xtfcg.orchestraresearch.memory.MemorySummarizer;
 import com.xtfcg.orchestraresearch.memory.RedisChatMemoryRepository;
+import com.xtfcg.orchestraresearch.memory.ResearchMemoryService;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.ChatMemoryRepository;
-import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,8 +18,14 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class AiConfig {
 
-    @Value("${xtfcg.ai.memory.max:100}")
-    private Integer maxMessages;
+    @Value("${xtfcg.ai.memory.max-tokens:6000}")
+    private Integer maxTokens;
+    @Value("${xtfcg.ai.memory.keep-tokens:2000}")
+    private Integer keepTokens;
+    @Value("${xtfcg.ai.memory.min-summary-tokens:500}")
+    private Integer minSummaryTokens;
+    @Value("${xtfcg.ai.memory.consolidate-enabled:true}")
+    private boolean consolidateEnabled;
 
     /**
      * 主对话客户端：显式绑定主 Agent 模型（mainAgentModel），
@@ -55,13 +63,21 @@ public class AiConfig {
         return new RedisChatMemoryRepository();
     }
 
+    /**
+     * 会话记忆（短期）：预算制压缩记忆。
+     * 按 token 估算控制预算，超预算把最旧一段摘要压缩（见 ConsolidatingChatMemory），
+     * 被摘要的消息同步沉淀长期研究记忆。对外接口仍是 ChatMemory，调用方（Agent）无感。
+     */
     @Bean
-    public ChatMemory chatMemory(ChatMemoryRepository chatMemoryRepository) {
-        // 基于 chatMemoryRepository 对象构建 chatMemory 对象
-        return MessageWindowChatMemory.builder()
-                .chatMemoryRepository(chatMemoryRepository)
-                .maxMessages(this.maxMessages) // 最多保存 100 条对话, 如果超出的话，会自动删除最旧的对话
-                .build();
+    public ChatMemory chatMemory(ChatMemoryRepository chatMemoryRepository,
+                                 MemorySummarizer memorySummarizer,
+                                 ResearchMemoryService researchMemoryService) {
+        var memory = new ConsolidatingChatMemory(chatMemoryRepository, memorySummarizer, researchMemoryService);
+        memory.setMaxTokens(maxTokens);
+        memory.setKeepTokens(keepTokens);
+        memory.setMinSummaryTokens(minSummaryTokens);
+        memory.setConsolidateEnabled(consolidateEnabled);
+        return memory;
     }
 
 }

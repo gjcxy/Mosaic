@@ -3,6 +3,7 @@ package com.xtfcg.orchestraresearch.memory;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 
 import java.util.Map;
@@ -36,5 +37,21 @@ class MessageUtilTest {
 
         assertThat(restored.getMessageType()).isEqualTo(MessageType.ASSISTANT);
         assertThat(restored.getText()).isEqualTo("回答");
+    }
+
+    @Test
+    void systemMessageMetadataSurvivesRoundTrip() {
+        // 摘要型 SystemMessage 靠 metadata 标记识别（ConsolidatingChatMemory.MEMORY_SUMMARY_KEY）。
+        // 旧实现反序列化 SYSTEM 时 new SystemMessage(text) 丢掉 metadata，标记丢失后摘要会被二次摘要
+        var original = SystemMessage.builder()
+                .text("历史摘要正文")
+                .metadata(Map.<String, Object>of(ConsolidatingChatMemory.MEMORY_SUMMARY_KEY, "true"))
+                .build();
+
+        var restored = MessageUtil.toMessage(MessageUtil.toJson(original));
+
+        assertThat(restored.getMessageType()).isEqualTo(MessageType.SYSTEM);
+        assertThat(restored.getText()).isEqualTo("历史摘要正文");
+        assertThat(restored.getMetadata()).containsEntry(ConsolidatingChatMemory.MEMORY_SUMMARY_KEY, "true");
     }
 }
