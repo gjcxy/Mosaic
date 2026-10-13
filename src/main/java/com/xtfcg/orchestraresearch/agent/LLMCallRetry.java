@@ -29,8 +29,12 @@ import java.util.concurrent.atomic.AtomicLong;
 @Slf4j
 public final class LLMCallRetry {
 
-    /** 重试次数上限：1 次初始 + 5 次重试（免费模型限流窗口长，原 4 次易在持续限流下耗尽） */
+    /** 限流重试次数上限：1 次初始 + 5 次重试（免费模型限流窗口长，原 4 次易在持续限流下耗尽） */
     private static final int MAX_ATTEMPTS = 6;
+    /** 瞬时错误（5xx）重试次数的默认值（1 次初始 + 2 次重试），可由配置覆盖（见 configureTransientMaxAttempts） */
+    private static final int DEFAULT_TRANSIENT_RETRIES = 2;
+    /** 瞬时错误（5xx）尝试次数上限：重试过多会把任务步数预算烧在等待上 */
+    private static volatile int transientMaxAttempts = DEFAULT_TRANSIENT_RETRIES + 1;
     private static final long INITIAL_BACKOFF_MS = 1000;
     /** 退避上限：免费模型 429 限流窗口通常 30s 级别，原 8s 上限等不到配额恢复 */
     private static final long MAX_BACKOFF_MS = 20000;
@@ -52,6 +56,12 @@ public final class LLMCallRetry {
             "retry-after", "rpm", "tpm", "qps"
     };
 
+    /** 瞬时服务端错误特征串：网关 5xx（智谱等 OpenAI 兼容端点偶发 Internal Server Error），重试次数少于限流 */
+    private static final String[] TRANSIENT_MARKERS = {
+            "500", "502", "503", "504", "internal server error", "bad gateway",
+            "service unavailable", "gateway timeout", "server error"
+    };
+
     /**
      * 运行时调整并发闸门许可数（幂等，仅应用启动期调用）。
      * 重建时在途请求持有旧闸门许可，与新旧闸门互不影响，无并发问题。
@@ -64,15 +74,35 @@ public final class LLMCallRetry {
     }
 
     /**
+     * 瞬时错误（5xx）重试次数配置（1 次初始 + 该值次重试；默认 {@value #DEFAULT_TRANSIENT_RETRIES}），
+     * 启动期由 {@link com.xtfcg.orchestraresearch.config.LLMRateLimitConfig} 按配置覆盖。
+     */
+    public static void configureTransientMaxAttempts(int retries) {
+        transientMaxAttempts = Math.max(1, retries) + 1;
+    }
+
+    /**
      * 限流判定：异常链任一节点带限流特征串即视为可重试限流，
      * 其他错误（鉴权失败、参数非法等）不重试直接抛出，避免掩盖真实故障。
      */
     private static boolean isRateLimit(Throwable t) {
+        return matches(t, RATE_LIMIT_MARKERS);
+    }
+
+    /**
+     * 瞬时服务端错误判定（5xx：Internal Server Error / Bad Gateway / Service Unavailable / Gateway Timeout）。
+     * 与限流同一退避路径，但重试上限更小。
+     */
+    private static boolean isTransient(Throwable t) {
+        return matches(t, TRANSIENT_MARKERS);
+    }
+
+    private static boolean matches(Throwable t, String[] markers) {
         for (Throwable cur = t; cur != null; cur = cur.getCause()) {
             var msg = cur.getMessage();
             if (msg != null) {
                 var lower = msg.toLowerCase(Locale.ROOT);
-                for (var marker : RATE_LIMIT_MARKERS) {
+                for (var marker : markers) {
                     if (lower.contains(marker)) {
                         return true;
                     }
@@ -83,9 +113,15 @@ public final class LLMCallRetry {
     }
 
     /**
-     * 带退避的限流重试执行：最多 {@value #MAX_ATTEMPTS} 次尝试，1s→2s→4s 指数退避、
-     * 每次退避在 [0, 指数基值] 内全随机（抖动，打破多线程同睡同醒的惊群）；
-     * 每次尝试前排队获取全局并发闸门许可；限流命中才重试，重试耗尽或非限流异常原样抛出。
+     * 带退避的可重试执行：1s→2s→4s 指数退避、每次退避在 [0, 指数基值] 内全随机（抖动，
+     * 打破多线程同睡同醒的惊群）；每次尝试前排队获取全局并发闸门许可。
+     * <p>
+     * 两类错误可重试，退避路径相同但上限不同：
+     * <ul>
+     *   <li>限流（429/1305/并发/…）：最多 {@value #MAX_ATTEMPTS} 次尝试（免费模型限流窗口长）；</li>
+     *   <li>瞬时服务端错误（5xx）：最多 {@value #TRANSIENT_MAX_ATTEMPTS} 次尝试（多伴随机体性故障，不烧太多步数预算）。</li>
+     * </ul>
+     * 其余错误（鉴权失败、参数非法等）不重试直接抛出，避免掩盖真实故障。
      * <p>
      * 手写循环而非 RetryTemplate：项目内嵌的 spring-retry 版本过老（无 withJitter），
      * 且循环便于逐次打印退避日志；调用方契约（RetryCallback）保持不变。
@@ -95,33 +131,37 @@ public final class LLMCallRetry {
      */
     public static <T> T executeWithRetry(String caller, RetryCallback<T, RuntimeException> action) {
         RuntimeException last = null;
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        for (int attempt = 1; ; attempt++) {
             acquireGate(caller);
             try {
                 CALL_COUNT.incrementAndGet();
                 return action.doWithRetry(new SimpleRetryContext(attempt - 1));
             } catch (RuntimeException e) {
-                if (!isRateLimit(e)) {
-                    throw e; // 非限流异常不重试，避免掩盖真实故障
+                var rateLimit = isRateLimit(e);
+                var maxAttempts = rateLimit ? MAX_ATTEMPTS : transientMaxAttempts;
+                if (!rateLimit && !isTransient(e)) {
+                    throw e; // 非限流、非瞬时错误不重试，避免掩盖真实故障
                 }
                 last = e;
-                log.warn("[{}] 模型限流（429），第 {} 次尝试失败: {}", caller, attempt, e.getMessage());
-                if (attempt < MAX_ATTEMPTS) {
+                log.warn("[{}] {}，第 {} 次尝试失败: {}", caller, rateLimit ? "模型限流（429）" : "模型瞬时错误（5xx）",
+                        attempt, e.getMessage());
+                if (attempt < maxAttempts) {
                     var backoffMs = nextBackoffMs(attempt);
                     log.info("[{}] 第 {} 次尝试失败，{}ms 后重试", caller, attempt, backoffMs);
                     try {
                         Thread.sleep(backoffMs);
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
-                        throw new IllegalStateException(caller + " 限流重试等待被中断", ie);
+                        throw new IllegalStateException(caller + " 重试等待被中断", ie);
                     }
+                } else {
+                    throw e; // 该类错误的重试耗尽，原样抛出
                 }
             } finally {
                 // 每次尝试（含成功）后归还许可，重试间退避不占用并发额度
                 llmGate.release();
             }
         }
-        throw last; // 重试耗尽（last 恒非空：MAX_ATTEMPTS >= 1 且循环必然进入 catch）
     }
 
     /**

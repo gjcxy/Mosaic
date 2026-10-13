@@ -138,6 +138,16 @@ src/main/java/com/xtfcg/orchestraresearch/
 - 竞态收尾：取消恰在任务自然结束时抵达 → 仍按取消收尾，不推送 result。
 - 冒烟：`python ws_cancel_smoke.py "研究任务" [等待秒数]`（配套 `ws_memory_smoke.py` 同款手写 STOMP 帧客户端）。
 
+## 任务断点续跑（"继续执行任务"）
+
+任务被中断（LLM 网关 5xx、断线取消、进程重启）后，客户端发"继续执行任务"一类追问可**接续未完成的子任务**，而不是被当成全新任务从零规划：
+
+- **断点写入**（`memory/TaskCheckpointStore.java`，键 `CHECKPOINT:{conversationId}`，每会话单槽，TTL 24h）：每个子任务执行完成后由 Planner 落断点（原始任务 + 子任务链 + 执行游标）；`done` 正常收尾时改写为 `finished=true` 的终态。
+- **续跑注入**：新任务开始时若存在未完成断点，以一条 SystemMessage 注入到记忆栅栏之后（列已完成/未完成子任务，声明"不是当前任务"）；是否接续由模型按用户消息语义决定，已完成子任务不重跑。
+- **5xx 退避重试**：网关瞬时错误（500/502/503/504/Internal Server Error…）与限流共用退避路径但上限更小——1 次初始 + `xtfcg.ai.llm.retry.transient-max-attempts`（默认 2）次重试；限流仍为 6 次尝试。4xx/参数类错误不重试（避免掩盖真实故障）。
+- 关闭：`xtfcg.ai.checkpoint.enabled: false`（Redis 故障时自动降级，不影响任务本身）。
+- 局限：断点是"最近一次任务的进度"快照，子任务结果在断点里截断保存（2000 字/条）；断点未过期（24h）且任务未正常收尾时才可能被注入。
+
 ## 记忆模块（三层）
 
 ```

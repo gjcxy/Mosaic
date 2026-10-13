@@ -69,4 +69,80 @@ class LLMCallRetryTest {
         assertFalse((boolean) method.invoke(null, new RuntimeException("invalid api key")));
         assertFalse((boolean) method.invoke(null, new RuntimeException("auth failed")));
     }
+
+    @Test
+    void transientServerErrorsAreDetected() throws Exception {
+        Method method = LLMCallRetry.class.getDeclaredMethod("isTransient", Throwable.class);
+        method.setAccessible(true);
+
+        // 网关 5xx（智谱等 OpenAI 兼容端点的结果串形态）：瞬时服务端故障，应可重试
+        assertTrue((boolean) method.invoke(null, new RuntimeException("500 Internal Server Error from POST https://x/chat/completions")));
+        assertTrue((boolean) method.invoke(null, new RuntimeException("503 Service Unavailable")));
+        assertTrue((boolean) method.invoke(null, new RuntimeException("Bad Gateway")));
+        assertTrue((boolean) method.invoke(null, new RuntimeException("gateway timeout")));
+
+        // 4xx / 参数类错误不是瞬时故障：重试无意义且掩盖真实问题
+        assertFalse((boolean) method.invoke(null, new RuntimeException("400 Bad Request: invalid model")));
+        assertFalse((boolean) method.invoke(null, new RuntimeException("401 Unauthorized")));
+        assertFalse((boolean) method.invoke(null, new RuntimeException("invalid api key")));
+    }
+
+    @Test
+    void transientErrorsRetryTwiceThenThrow() {
+        var attempts = new AtomicInteger();
+
+        var thrown = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () ->
+                LLMCallRetry.executeWithRetry("transient-test", ctx -> {
+                    attempts.incrementAndGet();
+                    throw new RuntimeException("500 Internal Server Error");
+                }));
+
+        // 5xx 上限 = 1 次初始 + 2 次重试（限流仍走 6 次：免费模型限流窗口长，值得多等）
+        assertThat(thrown.getMessage()).contains("500 Internal Server Error");
+        assertThat(attempts.get()).isEqualTo(3);
+    }
+
+    @Test
+    void transientMaxAttemptsIsConfigurable() {
+        // 配置项 xtfcg.ai.llm.retry.transient-max-attempts（默认 2）在启动期灌入
+        LLMCallRetry.configureTransientMaxAttempts(1);
+        try {
+            var attempts = new AtomicInteger();
+            org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () ->
+                    LLMCallRetry.executeWithRetry("transient-cfg", ctx -> {
+                        attempts.incrementAndGet();
+                        throw new RuntimeException("503 Service Unavailable");
+                    }));
+
+            assertThat(attempts.get()).isEqualTo(2); // 1 次初始 + 1 次重试
+        } finally {
+            LLMCallRetry.configureTransientMaxAttempts(2); // 恢复默认，避免污染其他测试
+        }
+    }
+
+    @Test
+    void rateLimitErrorsKeepSixAttempts() {
+        var attempts = new AtomicInteger();
+
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () ->
+                LLMCallRetry.executeWithRetry("rate-limit-test", ctx -> {
+                    attempts.incrementAndGet();
+                    throw new RuntimeException("429 Too Many Requests");
+                }));
+
+        assertThat(attempts.get()).isEqualTo(6);
+    }
+
+    @Test
+    void nonRetryableErrorsThrowImmediately() {
+        var attempts = new AtomicInteger();
+
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () ->
+                LLMCallRetry.executeWithRetry("fatal-test", ctx -> {
+                    attempts.incrementAndGet();
+                    throw new RuntimeException("401 Unauthorized: invalid api key");
+                }));
+
+        assertThat(attempts.get()).isEqualTo(1);
+    }
 }
