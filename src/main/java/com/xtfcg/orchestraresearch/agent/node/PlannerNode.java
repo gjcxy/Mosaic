@@ -16,6 +16,7 @@ import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.enums.AgentTypeEnum;
 import com.xtfcg.orchestraresearch.memory.TaskCheckpoint;
 import com.xtfcg.orchestraresearch.memory.TaskCheckpointStore;
+import com.xtfcg.orchestraresearch.memory.working.GroupIdAllocator;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;
 import lombok.AllArgsConstructor;
@@ -191,6 +192,12 @@ public class PlannerNode extends ReActBaseAgent {
             }
         }
         var batch = this.subTaskChain.subList(this.executedIndex, this.executedIndex + batchSize);
+        // 单写者断言：同一批内每个子任务必须有独立的工作记忆分区 ID
+        var distinctPartitions = batch.stream().map(SubTaskNode::getPartitionGroupId).distinct().count();
+        if (distinctPartitions != batch.size()) {
+            throw new IllegalStateException("partition groupId collision within batch: "
+                    + batch.stream().map(SubTaskNode::getPartitionGroupId).toList());
+        }
         // 先推进游标再执行：即使批执行异常，节点也不会被再次执行
         this.executedIndex += batchSize;
 
@@ -553,12 +560,19 @@ public class PlannerNode extends ReActBaseAgent {
                 .orElseGet(() -> StrUtil.format("成功规划下一个子任务节点:{}", subTask));
 
         // 生成新的子任务节点（round=当前规划轮次，与 groupId 共同构成并行批分组键；空串归一为 null 表示串行）
+        var batchId = StrUtil.blankToDefault(groupId, null);
+        var ordinal = this.subTaskChain.size();
+        // 工作记忆分区 ID：批内每个子任务独立，不能复用 batchId
+        var partitionGroupId = batchId == null
+                ? GroupIdAllocator.serial(ordinal)
+                : GroupIdAllocator.parallel(batchId, ordinal);
         SubTaskNode subTaskNode = SubTaskNode.builder()
                 .agent(agent)
                 .subTask(subTask)
                 .maxStep(maxStep)
-                .groupId(StrUtil.blankToDefault(groupId, null))
+                .groupId(batchId)
                 .round(this.currentStep)
+                .partitionGroupId(partitionGroupId)
                 .build();
         // 将子任务加入到任务链
         this.subTaskChain.add(subTaskNode);
@@ -607,6 +621,8 @@ public class PlannerNode extends ReActBaseAgent {
         private int resultStep = -1;
         // 并行分组标识：同轮规划出的同 groupId 节点作为一个并行批执行；null 表示串行
         private String groupId;
+        // 工作记忆分区标识：每个子任务独立（batchId#序号 或 solo#序号），保证单写者
+        private String partitionGroupId;
         // 规划轮次：generateNext 执行时的规划器步数，与 groupId 共同构成并行批分组键
         private Integer round;
 

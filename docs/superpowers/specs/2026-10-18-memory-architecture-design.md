@@ -204,6 +204,8 @@ admin → 各层 read/delete
 #### TaskState（合并后的完整状态）
 
 ```text
+TaskIdentity { conversationId, taskId }
+
 TaskState {
   schemaVersion: string
   identity: { conversationId, taskId }
@@ -222,11 +224,11 @@ TaskState {
 }
 
 Constraint { id, text, source, evidenceRefs[], temporary: bool }
-PlanItem   { id, agent, description, status, dependsOn[], resultRef, round, ordinal }
+PlanItem   { id, agent, description, status, dependsOn[], resultRef, round, ordinal, maxStep, groupId }
 ToolResultRef { stepId, tool, status, summary, artifactRef, observedAt }
 Todo       { id, text, status }
 Fact       { key?, text, evidenceRefs[], confidence, source }
-Entity     { key, type, name, attributes, evidenceRefs[], confidence, firstSeenRound, updatedAt }
+Entity     { key, type, name, attributes, evidenceRefs[], confidence, source, firstSeenRound, updatedAt }
 ```
 
 契约：
@@ -1053,6 +1055,7 @@ user_preference {
 | `xtfcg.ai.memory.working.max-tool-results` | 20 | 单任务保留的工具结果引用上限 |
 | `xtfcg.ai.memory.working.max-facts` | 100 | 单任务事实上限 |
 | `xtfcg.ai.memory.working.max-entities` | 50 | 单任务实体上限 |
+| `xtfcg.ai.memory.working.summary-max-chars` | 2000 | 工作记忆合并后的滚动摘要上限 |
 | `xtfcg.ai.memory.session.window-size` | 20 | 短期原文窗口条数（用户/助手消息各算一条） |
 | `xtfcg.ai.memory.session.ttl-hours` | 168 | 会话状态滑动 TTL |
 | `xtfcg.ai.memory.session.max-task-refs` | 10 | 会话内任务引用上限 |

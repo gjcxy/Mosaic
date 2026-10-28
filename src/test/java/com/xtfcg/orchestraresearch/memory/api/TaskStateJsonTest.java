@@ -13,7 +13,7 @@ class TaskStateJsonTest {
     @Test
     void jsonRoundTripPreservesStructuredState() {
         var original = TaskState.builder()
-                .identity(TaskState.Identity.builder()
+                .identity(TaskIdentity.builder()
                         .conversationId("conv-1")
                         .taskId("task-1")
                         .build())
@@ -40,6 +40,8 @@ class TaskStateJsonTest {
                         .resultRef("artifact://a1")
                         .round(1)
                         .ordinal(0)
+                        .maxStep(4)
+                        .groupId("solo#0")
                         .build()))
                 .toolResults(List.of(TaskState.ToolResultRef.builder()
                         .stepId("s1")
@@ -77,6 +79,7 @@ class TaskStateJsonTest {
                                 .observedAt(6L)
                                 .build()))
                         .confidence(0.8)
+                        .source(MemorySource.VERIFIED_TOOL)
                         .firstSeenRound(1)
                         .updatedAt(7L)
                         .build()))
@@ -97,10 +100,13 @@ class TaskStateJsonTest {
         assertThat(restored.getConstraints()).hasSize(1);
         assertThat(restored.getConstraints().get(0).getSource()).isEqualTo(MemorySource.USER_EXPLICIT);
         assertThat(restored.getPlan().get(0).getStatus()).isEqualTo(PlanItemStatus.DONE);
+        assertThat(restored.getPlan().get(0).getMaxStep()).isEqualTo(4);
+        assertThat(restored.getPlan().get(0).getGroupId()).isEqualTo("solo#0");
         assertThat(restored.getToolResults().get(0).getArtifactRef()).isEqualTo("artifact://a1");
         assertThat(restored.getTodos().get(0).getStatus()).isEqualTo(TodoStatus.PENDING);
         assertThat(restored.getFacts().get(0).getConfidence()).isEqualTo(0.9);
         assertThat(restored.getEntities().get(0).getAttributes()).containsEntry("ticker", "ACME");
+        assertThat(restored.getEntities().get(0).getSource()).isEqualTo(MemorySource.VERIFIED_TOOL);
         assertThat(restored.getOpenQuestions()).containsExactly("政策补贴是否延续？");
         assertThat(restored.getRollingSummary()).isEqualTo("已完成采集，待分析");
         assertThat(restored.getStatus()).isEqualTo(TaskStatus.RUNNING);

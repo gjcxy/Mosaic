@@ -118,6 +118,13 @@ xtfcg:
       keep-tokens: 2000         # 压缩后保留的近期 token 量（一次多压些，避免每轮都调 LLM 摘要）
       min-summary-tokens: 500   # 待摘要段低于该值不摘要（省一次 LLM 调用）
       consolidate-enabled: true # 压缩总开关：false 时退化为"仅保存、不裁剪"（不做窗口淘汰）
+      working:
+        partition-ttl-hours: 24   # 工作记忆分区 TTL
+        max-partitions: 50        # 单任务分区数上限
+        max-tool-results: 20      # 单任务工具结果引用上限
+        max-facts: 100            # 单任务事实上限
+        max-entities: 50          # 单任务实体上限
+        summary-max-chars: 2000   # 合并后滚动摘要上限
       long-term:
         enabled: true           # 长期记忆（研究结论沉淀 + 规划前检索注入）总开关
         top-k: 3                # 规划前注入的历史记忆条数上限

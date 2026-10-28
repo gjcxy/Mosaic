@@ -17,7 +17,7 @@ public class TaskState {
 
     @Builder.Default
     private String schemaVersion = MemorySchemaVersion.CURRENT;
-    private Identity identity;
+    private TaskIdentity identity;
     private String goal;
     @Builder.Default
     private List<Constraint> constraints = new ArrayList<>();
@@ -38,15 +38,6 @@ public class TaskState {
     private int step;
     private long createdAt;
     private long updatedAt;
-
-    @Data
-    @Builder
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class Identity {
-        private String conversationId;
-        private String taskId;
-    }
 
     @Data
     @Builder
@@ -76,6 +67,8 @@ public class TaskState {
         private String resultRef;
         private int round;
         private int ordinal;
+        private int maxStep;
+        private String groupId;
     }
 
     @Data
@@ -128,6 +121,7 @@ public class TaskState {
         @Builder.Default
         private List<EvidenceRef> evidenceRefs = new ArrayList<>();
         private double confidence;
+        private MemorySource source;
         private int firstSeenRound;
         private long updatedAt;
     }

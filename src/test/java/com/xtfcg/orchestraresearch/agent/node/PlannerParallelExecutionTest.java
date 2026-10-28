@@ -166,6 +166,42 @@ class PlannerParallelExecutionTest {
     }
 
     @Test
+    void parallelBatchMembersGetDistinctPartitionGroupIds() {
+        var planner = newPlanner(new CapturingSession());
+        planner.generateNext("researcherAgent", "采集A", 4, "g1");
+        planner.generateNext("researcherAgent", "采集B", 4, "g1");
+
+        var batch = planner.executePendingSubTasks();
+
+        assertThat(batch).extracting(PlannerNode.SubTaskNode::getPartitionGroupId)
+                .doesNotHaveDuplicates()
+                .allMatch(id -> id.startsWith("g1#"));
+    }
+
+    @Test
+    void serialNodesGetDistinctPartitionGroupIds() throws Exception {
+        var planner = newPlanner(new CapturingSession());
+        planner.generateNext("researcherAgent", "串行A", 4, null);
+        planner.generateNext("researcherAgent", "串行B", 4, null);
+
+        assertThat(chainList(planner)).extracting(PlannerNode.SubTaskNode::getPartitionGroupId)
+                .containsExactly("solo#0", "solo#1");
+    }
+
+    @Test
+    void duplicatePartitionGroupIdIsRejected() throws Exception {
+        var planner = newPlanner(new CapturingSession());
+        planner.generateNext("researcherAgent", "采集A", 4, "g1");
+        planner.generateNext("researcherAgent", "采集B", 4, "g1");
+        var chain = chainList(planner);
+        chain.get(1).setPartitionGroupId(chain.get(0).getPartitionGroupId());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(planner::executePendingSubTasks)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("partition groupId collision");
+    }
+
+    @Test
     void nodesWithoutGroupIdExecuteSeriallyOnePerRound() throws Exception {
         var planner = newPlanner(new CapturingSession());
         planner.generateNext("researcherAgent", "串行A", 4, null);
