@@ -1,5 +1,6 @@
 package com.xtfcg.orchestraresearch.config;
 
+import com.xtfcg.orchestraresearch.llm.LlmProvider;
 import com.xtfcg.orchestraresearch.memory.ConsolidatingChatMemory;
 import com.xtfcg.orchestraresearch.memory.MemorySummarizer;
 import com.xtfcg.orchestraresearch.memory.RedisChatMemoryRepository;
@@ -9,8 +10,6 @@ import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.ChatMemoryRepository;
-import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,9 +31,8 @@ public class AiConfig {
      * 容器中存在多个 ChatModel（mainAgentModel / planModel），必须按名注入避免歧义
      */
     @Bean
-    public ChatClient chatClient(@Qualifier(ModelConfig.MAIN_AGENT) ChatModel mainAgentModel,
-                                 Advisor loggerAdvisor) {
-        return ChatClient.builder(mainAgentModel)
+    public ChatClient chatClient(LlmProvider llmProvider, Advisor loggerAdvisor) {
+        return ChatClient.builder(llmProvider.mainAgentModel())
                 .defaultAdvisors(loggerAdvisor)
                 .build();
     }
@@ -43,9 +41,8 @@ public class AiConfig {
      * 计划器对话客户端：显式绑定计划模型（planModel），供规划类 Agent（如 PlannerNode）使用
      */
     @Bean(name = ModelConfig.PLAN_AGENT_CLIENT)
-    public ChatClient planChatClient(@Qualifier(ModelConfig.PLAN_AGENT) ChatModel planModel,
-                                     Advisor loggerAdvisor) {
-        return ChatClient.builder(planModel)
+    public ChatClient planChatClient(LlmProvider llmProvider, Advisor loggerAdvisor) {
+        return ChatClient.builder(llmProvider.planModel())
                 .defaultAdvisors(loggerAdvisor)
                 .build();
     }

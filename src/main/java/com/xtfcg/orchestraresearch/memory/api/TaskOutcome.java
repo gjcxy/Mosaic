@@ -1,0 +1,26 @@
+package com.xtfcg.orchestraresearch.memory.api;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class TaskOutcome {
+
+    private String finalResult;
+    /** 只允许 SUCCEEDED / FAILED / CANCELLED。 */
+    private TaskStatus status;
+    @Builder.Default
+    private List<TaskState.ToolResultRef> toolResultRefs = new ArrayList<>();
+    @Builder.Default
+    private List<EvidenceRef> artifactRefs = new ArrayList<>();
+    @Builder.Default
+    private List<MemoryCandidate> modelCandidates = new ArrayList<>();
+}
