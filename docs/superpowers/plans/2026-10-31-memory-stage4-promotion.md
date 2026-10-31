@@ -8,7 +8,7 @@
 
 **Tech Stack:** Java 17 · Spring Boot 3.5.14 · Spring AI 1.1.2 · Lombok · Hutool · JUnit 5 · Mockito · AssertJ
 
-**执行状态：** 未开始（2026-10-31 拆解）。
+**执行状态：** Stage 4 已完成（2026-10-31），5 个 Task 全部提交；定向测试 41 个用例 + 上下文回归 2 个用例通过。
 
 ## Global Constraints
 
@@ -53,7 +53,7 @@
 **Interfaces:**
 - Produces: `PromotionProperties` getters：`enabled=true`、`semanticMinConfidence=0.8`、`episodicMinConfidence=0.6`、`preferenceMinConfidence=0.9`。
 
-- [ ] **Step 1: 在设计稿 §6.5 补实现约定**
+- [x] **Step 1: 在设计稿 §6.5 补实现约定**
 
 In `docs/superpowers/specs/2026-10-18-memory-architecture-design.md`，在 §6.5 规则表之后、`被拒绝的候选写入 memory_record` 之前插入：
 
@@ -64,7 +64,7 @@ In `docs/superpowers/specs/2026-10-18-memory-architecture-design.md`，在 §6.5
 - `SCOPE_ALLOWED`：`PROJECT` 在 projectId 上下文就绪前一律拒绝；语义/情景提升到 `GLOBAL` 要求来源可信度不低于 `VERIFIED_TOOL`；偏好提升到 `GLOBAL` 仅接受 `USER_EXPLICIT`；`CONVERSATION` 要求 `ownerKey` 与当前会话一致。
 ```
 
-- [ ] **Step 2: 写失败测试**
+- [x] **Step 2: 写失败测试**
 
 Create `src/test/java/com/xtfcg/orchestraresearch/memory/config/PromotionPropertiesTest.java`:
 
@@ -111,13 +111,13 @@ class PromotionPropertiesTest {
 }
 ```
 
-- [ ] **Step 3: 运行测试，确认编译失败**
+- [x] **Step 3: 运行测试，确认编译失败**
 
 Run: `mvn -q -Dtest=PromotionPropertiesTest test`
 
 Expected: 编译失败，提示缺少 `PromotionProperties`。
 
-- [ ] **Step 4: 写配置类、注册 Bean、加 yaml**
+- [x] **Step 4: 写配置类、注册 Bean、加 yaml**
 
 Create `src/main/java/com/xtfcg/orchestraresearch/memory/config/PromotionProperties.java`:
 
@@ -156,13 +156,13 @@ In `src/main/resources/application.yaml`，在 `xtfcg.ai.memory.session` 块之�
         preference-min-confidence: 0.9 # 用户偏好准入置信度
 ```
 
-- [ ] **Step 5: 运行测试**
+- [x] **Step 5: 运行测试**
 
 Run: `mvn -q -Dtest=PromotionPropertiesTest test`
 
 Expected: PASS（2 个测试）。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add docs/superpowers/specs/2026-10-18-memory-architecture-design.md src/main/java/com/xtfcg/orchestraresearch/memory/config/PromotionProperties.java src/main/java/com/xtfcg/orchestraresearch/memory/config/MemoryConfig.java src/main/resources/application.yaml src/test/java/com/xtfcg/orchestraresearch/memory/config/PromotionPropertiesTest.java
@@ -185,7 +185,7 @@ git commit -m "feat(memory): 新增晋升配置与规则约定"
   - `AdmissionService.evaluate(MemoryCandidate candidate, SessionState session): AdmissionDecision`
 - Consumes: `MemoryCandidate`、`AdmissionDecision`、`SessionState`、`MemorySource.rank()`、`PromotionProperties`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 Create `src/test/java/com/xtfcg/orchestraresearch/memory/promotion/DefaultAdmissionServiceTest.java`:
 
@@ -507,13 +507,13 @@ class DefaultAdmissionServiceTest {
 }
 ```
 
-- [ ] **Step 2: 运行测试，确认编译失败**
+- [x] **Step 2: 运行测试，确认编译失败**
 
 Run: `mvn -q -Dtest=DefaultAdmissionServiceTest test`
 
 Expected: 编译失败，提示缺少 `DefaultAdmissionService` / `AdmissionRuleIds`。
 
-- [ ] **Step 3: 写规则 ID 常量**
+- [x] **Step 3: 写规则 ID 常量**
 
 Create `src/main/java/com/xtfcg/orchestraresearch/memory/promotion/AdmissionRuleIds.java`:
 
@@ -551,7 +551,7 @@ public final class AdmissionRuleIds {
 }
 ```
 
-- [ ] **Step 4: 写接口与默认实现**
+- [x] **Step 4: 写接口与默认实现**
 
 Create `src/main/java/com/xtfcg/orchestraresearch/memory/promotion/AdmissionService.java`:
 
@@ -768,13 +768,13 @@ public class DefaultAdmissionService implements AdmissionService {
 }
 ```
 
-- [ ] **Step 5: 运行测试**
+- [x] **Step 5: 运行测试**
 
 Run: `mvn -q -Dtest=DefaultAdmissionServiceTest test`
 
 Expected: PASS（18 个测试）。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add src/main/java/com/xtfcg/orchestraresearch/memory/promotion/AdmissionRuleIds.java src/main/java/com/xtfcg/orchestraresearch/memory/promotion/AdmissionService.java src/main/java/com/xtfcg/orchestraresearch/memory/promotion/DefaultAdmissionService.java src/test/java/com/xtfcg/orchestraresearch/memory/promotion/DefaultAdmissionServiceTest.java
@@ -802,7 +802,7 @@ git commit -m "feat(memory): 实现晋升准入规则"
 - `ownerKey` 服务端解析：`CONVERSATION → conversationId`；`GLOBAL` 语义/情景 → `"global"`；`GLOBAL` 偏好 → `conversationId`（无则 `"default-owner"`）；`PROJECT` 保留原值（由规则 8 拒绝）。
 - 不覆盖调用方传入的 `ownerKey`：提取器重新计算，模型自报值一律忽略。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 Create `src/test/java/com/xtfcg/orchestraresearch/memory/promotion/DefaultMemoryCandidateExtractorTest.java`:
 
@@ -1080,13 +1080,13 @@ class DefaultMemoryCandidateExtractorTest {
 }
 ```
 
-- [ ] **Step 2: 运行测试，确认编译失败**
+- [x] **Step 2: 运行测试，确认编译失败**
 
 Run: `mvn -q -Dtest=DefaultMemoryCandidateExtractorTest test`
 
 Expected: 编译失败，提示缺少 `DefaultMemoryCandidateExtractor`。
 
-- [ ] **Step 3: 写接口与实现**
+- [x] **Step 3: 写接口与实现**
 
 Create `src/main/java/com/xtfcg/orchestraresearch/memory/promotion/MemoryCandidateExtractor.java`:
 
@@ -1281,13 +1281,13 @@ public class DefaultMemoryCandidateExtractor implements MemoryCandidateExtractor
 }
 ```
 
-- [ ] **Step 4: 运行测试**
+- [x] **Step 4: 运行测试**
 
 Run: `mvn -q -Dtest=DefaultMemoryCandidateExtractorTest test`
 
 Expected: PASS（10 个测试）。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add src/main/java/com/xtfcg/orchestraresearch/memory/promotion/MemoryCandidateExtractor.java src/main/java/com/xtfcg/orchestraresearch/memory/promotion/DefaultMemoryCandidateExtractor.java src/test/java/com/xtfcg/orchestraresearch/memory/promotion/DefaultMemoryCandidateExtractorTest.java
@@ -1311,7 +1311,7 @@ git commit -m "feat(memory): 实现晋升候选提取"
   - `PromotionService.promote(TaskOutcome outcome, TaskState taskState, SessionState session): PromotionResult`
 - Consumes: `MemoryCandidateExtractor`、`AdmissionService`、`PromotionProperties`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 Create `src/test/java/com/xtfcg/orchestraresearch/memory/promotion/DefaultPromotionServiceTest.java`:
 
@@ -1423,13 +1423,13 @@ class DefaultPromotionServiceTest {
 }
 ```
 
-- [ ] **Step 2: 运行测试，确认编译失败**
+- [x] **Step 2: 运行测试，确认编译失败**
 
 Run: `mvn -q -Dtest=DefaultPromotionServiceTest test`
 
 Expected: 编译失败，提示缺少 `DefaultPromotionService` / `PromotionResult`。
 
-- [ ] **Step 3: 写 PromotionResult / 接口 / 实现**
+- [x] **Step 3: 写 PromotionResult / 接口 / 实现**
 
 Create `src/main/java/com/xtfcg/orchestraresearch/memory/promotion/PromotionResult.java`:
 
@@ -1549,13 +1549,13 @@ public class DefaultPromotionService implements PromotionService {
 }
 ```
 
-- [ ] **Step 4: 运行测试**
+- [x] **Step 4: 运行测试**
 
 Run: `mvn -q -Dtest=DefaultPromotionServiceTest test`
 
 Expected: PASS（4 个测试）。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add src/main/java/com/xtfcg/orchestraresearch/memory/promotion/PromotionResult.java src/main/java/com/xtfcg/orchestraresearch/memory/promotion/PromotionService.java src/main/java/com/xtfcg/orchestraresearch/memory/promotion/DefaultPromotionService.java src/test/java/com/xtfcg/orchestraresearch/memory/promotion/DefaultPromotionServiceTest.java
@@ -1572,7 +1572,7 @@ git commit -m "feat(memory): 实现晋升编排服务"
 **Interfaces:**
 - Consumes: `DefaultAdmissionService`（六类场景）、`DefaultMemoryCandidateExtractor` + `DefaultAdmissionService` + `DefaultPromotionService`（端到端）。
 
-- [ ] **Step 1: 写场景测试**
+- [x] **Step 1: 写场景测试**
 
 Create `src/test/java/com/xtfcg/orchestraresearch/memory/promotion/PromotionScenarioTest.java`:
 
@@ -1752,13 +1752,13 @@ class PromotionScenarioTest {
 }
 ```
 
-- [ ] **Step 2: 运行测试**
+- [x] **Step 2: 运行测试**
 
 Run: `mvn -q -Dtest=PromotionScenarioTest test`
 
 Expected: PASS（7 个测试）。
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add src/test/java/com/xtfcg/orchestraresearch/memory/promotion/PromotionScenarioTest.java
@@ -1769,10 +1769,10 @@ git commit -m "test(memory): 覆盖晋升六类演示场景"
 
 ## Final Verification
 
-- [ ] `mvn -q -DskipTests compile` → BUILD SUCCESS。
-- [ ] `mvn -q -Dtest=PromotionPropertiesTest,DefaultAdmissionServiceTest,DefaultMemoryCandidateExtractorTest,DefaultPromotionServiceTest,PromotionScenarioTest,MigrationCheckTest test` → 全部 PASS（含 Spring 上下文装配回归）。
-- [ ] `git status --short` → 只包含本阶段新增/修改文件，无意外改动。
-- [ ] 检查晋升包没有写长期存储：`grep -r "LongTermMemoryService\|PreferenceService\|memory_record\|user_preference\|AUDIT" src/main/java/com/xtfcg/orchestraresearch/memory/promotion` → 无匹配。
-- [ ] 检查规则顺序与设计稿 §6.5 一致：`AdmissionRuleIds.ALL` 顺序为 `EVIDENCE_REQUIRED → KEY_REQUIRED → SOURCE_TRUST → PREFERENCE_CONSENT → CONFIDENCE_THRESHOLD → NOT_TEMPORARY → NO_CHITCHAT → SCOPE_ALLOWED`。
-- [ ] 检查模型候选不会被提取器原地修改（单测已断言原始对象 `candidateId/ownerKey` 不变）。
-- [ ] 检查六类场景的结果：偏好接受、工具事实接受、寒暄拒绝、模型猜测拒绝、一次性要求拒绝、临时偏好拒绝。
+- [x] `mvn -q -DskipTests compile` → BUILD SUCCESS。
+- [x] `mvn -q -Dtest=PromotionPropertiesTest,DefaultAdmissionServiceTest,DefaultMemoryCandidateExtractorTest,DefaultPromotionServiceTest,PromotionScenarioTest,MigrationCheckTest test` → 全部 PASS（含 Spring 上下文装配回归）。
+- [x] `git status --short` → 只包含本阶段新增/修改文件，无意外改动。
+- [x] 检查晋升包没有写长期存储：`grep -r "LongTermMemoryService\|PreferenceService\|memory_record\|user_preference\|AUDIT" src/main/java/com/xtfcg/orchestraresearch/memory/promotion` → 无匹配。
+- [x] 检查规则顺序与设计稿 §6.5 一致：`AdmissionRuleIds.ALL` 顺序为 `EVIDENCE_REQUIRED → KEY_REQUIRED → SOURCE_TRUST → PREFERENCE_CONSENT → CONFIDENCE_THRESHOLD → NOT_TEMPORARY → NO_CHITCHAT → SCOPE_ALLOWED`。
+- [x] 检查模型候选不会被提取器原地修改（单测已断言原始对象 `candidateId/ownerKey` 不变）。
+- [x] 检查六类场景的结果：偏好接受、工具事实接受、寒暄拒绝、模型猜测拒绝、一次性要求拒绝、临时偏好拒绝。
