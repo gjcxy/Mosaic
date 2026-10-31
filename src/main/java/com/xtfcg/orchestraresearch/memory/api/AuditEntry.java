@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/** 长期记忆变更审计记录，append-only。 */
 @Data
 @Builder
 @NoArgsConstructor
@@ -24,6 +25,7 @@ public class AuditEntry {
     private String actor;
     private long createdAt;
 
+    /** 审计时记录的裁决因子。 */
     @Data
     @Builder
     @NoArgsConstructor

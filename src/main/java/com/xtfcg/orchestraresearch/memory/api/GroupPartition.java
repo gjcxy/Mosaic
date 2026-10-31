@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/** 工作记忆的单写者分区写入载体。 */
 @Data
 @Builder
 @NoArgsConstructor
@@ -23,6 +24,7 @@ public class GroupPartition {
     private PartialTaskState state;
     private long updatedAt;
 
+    /** 分区身份：会话、任务与分区 ID。 */
     @Data
     @Builder
     @NoArgsConstructor

@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 长期记忆中的语义/情景记录（单表逻辑模型）。 */
 @Data
 @Builder
 @NoArgsConstructor

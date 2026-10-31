@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 写入短期记忆的任务结束摘要。 */
 @Data
 @Builder
 @NoArgsConstructor

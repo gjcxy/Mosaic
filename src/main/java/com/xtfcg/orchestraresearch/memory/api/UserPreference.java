@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 用户偏好记录，独立于向量记忆存储。 */
 @Data
 @Builder
 @NoArgsConstructor

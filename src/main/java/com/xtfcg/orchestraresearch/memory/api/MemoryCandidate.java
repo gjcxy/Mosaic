@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 待准入的记忆候选，由规则或模型提取产生。 */
 @Data
 @Builder
 @NoArgsConstructor

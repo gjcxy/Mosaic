@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 一次任务内 Agent 使用的记忆会话句柄。 */
 @Data
 @Builder
 @NoArgsConstructor

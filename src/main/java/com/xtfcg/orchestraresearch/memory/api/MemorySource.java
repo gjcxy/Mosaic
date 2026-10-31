@@ -1,5 +1,6 @@
 package com.xtfcg.orchestraresearch.memory.api;
 
+/** 记忆来源及其可信度排序。 */
 public enum MemorySource {
 
     USER_EXPLICIT(5),

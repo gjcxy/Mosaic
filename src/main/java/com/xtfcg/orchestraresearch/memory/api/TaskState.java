@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+/** 工作记忆合并后的完整结构化任务状态。 */
 @Data
 @Builder
 @NoArgsConstructor
@@ -39,6 +40,7 @@ public class TaskState {
     private long createdAt;
     private long updatedAt;
 
+    /** 任务约束，带来源与证据。 */
     @Data
     @Builder
     @NoArgsConstructor
@@ -53,6 +55,7 @@ public class TaskState {
         private long observedAt;
     }
 
+    /** 工作计划项，含执行状态与产物引用。 */
     @Data
     @Builder
     @NoArgsConstructor
@@ -71,6 +74,7 @@ public class TaskState {
         private String groupId;
     }
 
+    /** 工具结果的摘要引用（不存完整输出）。 */
     @Data
     @Builder
     @NoArgsConstructor
@@ -84,6 +88,7 @@ public class TaskState {
         private long observedAt;
     }
 
+    /** 任务待办项。 */
     @Data
     @Builder
     @NoArgsConstructor
@@ -94,6 +99,7 @@ public class TaskState {
         private TodoStatus status;
     }
 
+    /** 带证据与置信度的事实。 */
     @Data
     @Builder
     @NoArgsConstructor
@@ -108,6 +114,7 @@ public class TaskState {
         private long observedAt;
     }
 
+    /** 带证据与属性的实体追踪记录。 */
     @Data
     @Builder
     @NoArgsConstructor

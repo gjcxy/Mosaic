@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 对外恢复视图，由未完成任务的分区派生。 */
 @Data
 @Builder
 @NoArgsConstructor
@@ -21,6 +22,7 @@ public class ResumeView {
     private boolean finished;
     private long updatedAt;
 
+    /** 恢复视图中的单个子任务快照。 */
     @Data
     @Builder
     @NoArgsConstructor

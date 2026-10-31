@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 工作记忆分区的增量状态补丁。 */
 @Data
 @Builder
 @NoArgsConstructor

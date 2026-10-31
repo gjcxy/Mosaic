@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/** 记忆各层清理的计数报告。 */
 @Data
 @Builder
 @NoArgsConstructor

@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/** 上下文装配请求参数。 */
 @Data
 @Builder
 @NoArgsConstructor

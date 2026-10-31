@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/** 上下文窗口中的一个区块，带优先级与来源信息。 */
 @Data
 @Builder
 @NoArgsConstructor
@@ -16,6 +17,7 @@ public class ContextBlock {
     private String content;
     private Provenance provenance;
 
+    /** 区块来源信息，便于日志与调试。 */
     @Data
     @Builder
     @NoArgsConstructor

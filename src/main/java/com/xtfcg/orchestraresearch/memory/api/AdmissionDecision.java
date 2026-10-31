@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 准入裁决结果，包含逐条规则结果与原因。 */
 @Data
 @Builder
 @NoArgsConstructor
@@ -22,6 +23,7 @@ public class AdmissionDecision {
     private String reason;
     private long decidedAt;
 
+    /** 单条准入规则的裁决结果。 */
     @Data
     @Builder
     @NoArgsConstructor

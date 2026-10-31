@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 短期记忆的会话状态：原文窗口、滚动摘要与任务引用。 */
 @Data
 @Builder
 @NoArgsConstructor
@@ -32,6 +33,7 @@ public class SessionState {
     private long updatedAt;
     private long expiresAt;
 
+    /** 窗口中的一条原文消息。 */
     @Data
     @Builder
     @NoArgsConstructor
@@ -43,6 +45,7 @@ public class SessionState {
         private long at;
     }
 
+    /** 会话内已完成/未完成任务的任务引用。 */
     @Data
     @Builder
     @NoArgsConstructor

@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 任务结束时的结果快照，供记忆晋升使用。 */
 @Data
 @Builder
 @NoArgsConstructor

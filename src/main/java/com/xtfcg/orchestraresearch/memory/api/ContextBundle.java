@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 一次上下文装配的结果，含区块、token 估算与被省略区块。 */
 @Data
 @Builder
 @NoArgsConstructor
