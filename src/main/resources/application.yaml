@@ -131,6 +131,11 @@ xtfcg:
         max-task-refs: 10         # 会话内任务引用上限
         summary-max-chars: 2000   # 会话滚动摘要上限
         overflow-max: 40          # 摘要失败暂存待重试原文上限
+      promotion:
+        enabled: true                 # 任务结束后的记忆晋升总开关
+        semantic-min-confidence: 0.8  # 语义记忆准入置信度
+        episodic-min-confidence: 0.6  # 情景记忆准入置信度
+        preference-min-confidence: 0.9 # 用户偏好准入置信度
       long-term:
         enabled: true           # 长期记忆（研究结论沉淀 + 规划前检索注入）总开关
         top-k: 3                # 规划前注入的历史记忆条数上限

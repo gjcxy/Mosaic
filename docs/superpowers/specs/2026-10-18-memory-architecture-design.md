@@ -443,6 +443,11 @@ RuleResult { ruleId, passed, reason }
 | 7 | `NO_CHITCHAT` | 寒暄、无信息量内容不晋升 |
 | 8 | `SCOPE_ALLOWED` | 只有满足证据等级才允许提升到 `PROJECT/GLOBAL`；偏好默认只允许 `CONVERSATION` 或 `GLOBAL` |
 
+实现约定（Stage 4）：
+- `SOURCE_TRUST` 仅放行 `USER_EXPLICIT / USER_CONFIRMED / VERIFIED_TOOL / REPORT_ARTIFACT`；`MODEL_INFERENCE / CHITCHAT / LEGACY` 一律拒绝。
+- `NO_CHITCHAT` 在来源为 `CHITCHAT` 或 `value/summary` 均为空时拒绝。
+- `SCOPE_ALLOWED`：`PROJECT` 在 projectId 上下文就绪前一律拒绝；语义/情景提升到 `GLOBAL` 要求来源可信度不低于 `VERIFIED_TOOL`；偏好提升到 `GLOBAL` 仅接受 `USER_EXPLICIT`；`CONVERSATION` 要求 `ownerKey` 与当前会话一致。
+
 被拒绝的候选写入 `memory_record` 的 `AUDIT` 行（`action=REJECT`），但不进入长期记忆检索，也不进入偏好表。
 
 ### 6.6 长期记忆记录与用户偏好

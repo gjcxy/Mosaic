@@ -18,4 +18,10 @@ public class MemoryConfig {
     public SessionMemoryProperties sessionMemoryProperties() {
         return new SessionMemoryProperties();
     }
+
+    @Bean
+    @ConfigurationProperties(prefix = "xtfcg.ai.memory.promotion")
+    public PromotionProperties promotionProperties() {
+        return new PromotionProperties();
+    }
 }
