@@ -331,6 +331,7 @@ SessionState {
   conversationId: string
   rollingSummary: string
   recentMessages: RecentMessage[]
+  overflowMessages: RecentMessage[]   // 摘要失败待重试原文，有界，不参与上下文注入
   lastTaskId?: string
   unfinishedTaskId?: string
   taskRefs: TaskRef[]
@@ -348,6 +349,7 @@ TaskRef { taskId, goal, status, summary, artifactRefs[], endedAt }
 - **保留原文窗口。** `recentMessages` 保存最近 `window-size`（默认 20）条用户/助手原文，FIFO 淘汰；只存用户输入与最终结果，不存 ReAct 内部过程消息。
 - **摘要与原文并存。** `rollingSummary` 由被窗口淘汰的消息增量摘要而成；它不替代窗口，注入时作为独立区块出现。
 - **摘要失败不丢消息。** 淘汰触发摘要失败时，被淘汰消息暂存于有界 overflow（默认最多 40 条），下轮重试；不得静默丢弃。overflow 超限时，最早的消息以固定格式追加到 `rollingSummary` 摘录（不调用 LLM）并告警，确保内容不静默丢失。
+overflow 持久化在 `SessionState.overflowMessages` 中，随会话键一起写入；它只用于重试，不进入上下文装配。
 - `rollingSummary` 超过 `summary-max-chars` 时优先重新摘要；摘要失败则保留原文，不截断。
 - `taskRefs` 是任务索引，最多 N 条，FIFO 淘汰；同一 `taskId` 重复合并只更新不新增。
 - `activeConstraints` 保存本会话有效的一次性/临时约束，不自动晋升；可随任务结束标记失效。
