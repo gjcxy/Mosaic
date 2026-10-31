@@ -21,6 +21,9 @@ class SessionStateJsonTest {
                                 .role(MessageRole.ASSISTANT).text("已完成初稿").taskId("task-1").at(2L).build(),
                         SessionState.RecentMessage.builder()
                                 .role(MessageRole.USER).text("再补充出口数据").taskId("task-2").at(3L).build()))
+                .overflowMessages(List.of(
+                        SessionState.RecentMessage.builder()
+                                .role(MessageRole.USER).text("待摘要消息").taskId("task-2").at(9L).build()))
                 .lastTaskId("task-2")
                 .unfinishedTaskId("task-2")
                 .taskRefs(List.of(SessionState.TaskRef.builder()
@@ -51,6 +54,8 @@ class SessionStateJsonTest {
         assertThat(restored.getRecentMessages()).hasSize(3);
         assertThat(restored.getRecentMessages().get(0).getRole()).isEqualTo(MessageRole.USER);
         assertThat(restored.getRecentMessages().get(2).getTaskId()).isEqualTo("task-2");
+        assertThat(restored.getOverflowMessages()).hasSize(1);
+        assertThat(restored.getOverflowMessages().get(0).getText()).isEqualTo("待摘要消息");
         assertThat(restored.getLastTaskId()).isEqualTo("task-2");
         assertThat(restored.getUnfinishedTaskId()).isEqualTo("task-2");
         assertThat(restored.getTaskRefs().get(0).getStatus()).isEqualTo(TaskStatus.SUCCEEDED);

@@ -20,6 +20,8 @@ public class SessionState {
     private String rollingSummary;
     @Builder.Default
     private List<RecentMessage> recentMessages = new ArrayList<>();
+    @Builder.Default
+    private List<RecentMessage> overflowMessages = new ArrayList<>();
     private String lastTaskId;
     private String unfinishedTaskId;
     @Builder.Default

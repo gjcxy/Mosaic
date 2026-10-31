@@ -12,4 +12,10 @@ public class MemoryConfig {
     public WorkingMemoryProperties workingMemoryProperties() {
         return new WorkingMemoryProperties();
     }
+
+    @Bean
+    @ConfigurationProperties(prefix = "xtfcg.ai.memory.session")
+    public SessionMemoryProperties sessionMemoryProperties() {
+        return new SessionMemoryProperties();
+    }
 }

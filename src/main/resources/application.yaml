@@ -125,6 +125,12 @@ xtfcg:
         max-facts: 100            # 单任务事实上限
         max-entities: 50          # 单任务实体上限
         summary-max-chars: 2000   # 合并后滚动摘要上限
+      session:
+        window-size: 20           # 原文窗口条数（用户/助手各算一条，约 10 轮）
+        ttl-hours: 168            # 会话状态滑动 TTL（7 天）
+        max-task-refs: 10         # 会话内任务引用上限
+        summary-max-chars: 2000   # 会话滚动摘要上限
+        overflow-max: 40          # 摘要失败暂存待重试原文上限
       long-term:
         enabled: true           # 长期记忆（研究结论沉淀 + 规划前检索注入）总开关
         top-k: 3                # 规划前注入的历史记忆条数上限
