@@ -5,9 +5,11 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 /** 上下文装配请求参数。 */
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class ContextRequest {
@@ -19,4 +21,9 @@ public class ContextRequest {
     private String taskText;
     private int tokenBudget;
     private boolean includeLongTerm;
+    private SessionState sessionState;
+    private ResumeView resumeView;
+    private List<UserPreference> preferenceCache;
+    private List<RecallHit> semanticRecallCache;
+    private List<RecallHit> episodicRecallCache;
 }

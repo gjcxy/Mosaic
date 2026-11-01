@@ -147,6 +147,9 @@ xtfcg:
       preference:
         enabled: true           # 用户偏好总开关
         default-owner: ""       # 单用户部署兜底归属；留空时 GLOBAL 偏好回退 conversationId
+      context:
+        token-budget: 6000      # 上下文窗口默认 token 预算
+        preference-max-items: 30 # 固定偏好段最多注入条数
     stream:
       # 流式文本按该字符数批量推送一条消息（前端打字机逐字渲染，这里只控制消息粒度）
       flush-chars: 40

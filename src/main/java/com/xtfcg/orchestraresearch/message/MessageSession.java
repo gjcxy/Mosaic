@@ -25,6 +25,21 @@ public interface MessageSession {
     }
 
     /**
+     * 可选用户标识（用于 GLOBAL 偏好归属）；无用户概念的实现返回 null。
+     */
+    default String getUserId() {
+        return null;
+    }
+
+    /**
+     * 设置客户端传入的用户标识；默认空实现。
+     *
+     * @param userId 客户端用户标识，不传/非法时由实现方按未传处理
+     */
+    default void setUserId(String userId) {
+    }
+
+    /**
      * 接收消息
      * @param messageDTO
      */

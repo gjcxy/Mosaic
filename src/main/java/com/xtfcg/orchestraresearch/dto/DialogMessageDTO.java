@@ -45,5 +45,7 @@ public class DialogMessageDTO {
     private String streamId;
     // 记忆会话标识（客户端生成、跨连接复用；用作 Redis 记忆键，不传时服务端回退到连接 ID）
     private String conversationId;
+    // 客户端可选用户标识（跨会话偏好归属；不传/非法时按无 userId 处理）
+    private String userId;
 
 }

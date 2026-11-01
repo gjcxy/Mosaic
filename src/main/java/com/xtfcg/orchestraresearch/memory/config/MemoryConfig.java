@@ -36,4 +36,10 @@ public class MemoryConfig {
     public PreferenceProperties preferenceProperties() {
         return new PreferenceProperties();
     }
+
+    @Bean
+    @ConfigurationProperties(prefix = "xtfcg.ai.memory.context")
+    public ContextProperties contextProperties() {
+        return new ContextProperties();
+    }
 }

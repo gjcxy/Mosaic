@@ -125,6 +125,7 @@ v2 要达成：
 | `scope` | 晋升时裁决 | 长期记忆/偏好可见范围 | `CONVERSATION / PROJECT / GLOBAL` |
 
 `userId` 为可选客户端字段（与 `conversationId` 同级校验）；老客户端不传时按 `ownerKey` 规则回退，不影响现有行为。
+`userId` 与 `conversationId` 同级校验：允许字母/数字/下划线/连字符、长度 ≤128；非法值按未传处理，不影响老客户端。
 
 **单写者契约（关键）**：
 
@@ -529,7 +530,8 @@ UserPreference {
 ```text
 ContextRequest {
   conversationId, userId?, ownerKey?, taskId, taskText,
-  tokenBudget, includeLongTerm: bool
+  tokenBudget, includeLongTerm,
+  sessionState?, resumeView?, preferenceCache?, semanticRecallCache?, episodicRecallCache?
 }
 
 ContextBlock {
@@ -580,6 +582,8 @@ ContextBundle {
 ```text
 MemorySession begin(String conversationId, String userId, String userText)
 ContextBundle assemble(MemorySession session, int tokenBudget)
+GroupPartition onStepStarted(MemorySession session, String groupId, String batchId,
+                             int ordinal, int round, String writer, String taskText)
 void onStepCompleted(MemorySession session, PartitionWrite write)
 TaskState merge(MemorySession session)
 void onTaskFinished(MemorySession session, TaskOutcome outcome)
@@ -589,10 +593,16 @@ void onTaskCancelled(MemorySession session, String reason)
 ```text
 MemorySession {
   identity: { conversationId, taskId, ownerKey }
+  userId?: string
   userText: string
   resumed: bool
+  finished: bool
+  sessionState?: SessionState
+  resumeView?: ResumeView
   activePartitions: string[]
   preferenceCache?: UserPreference[]
+  semanticRecallCache?: RecallHit[]
+  episodicRecallCache?: RecallHit[]
 }
 
 TaskOutcome {
@@ -758,6 +768,13 @@ ContextBundle assemble(ContextRequest request)
 - `USER_PREFERENCES` 直接从 `PreferenceService.load` 读取，固定注入；不得走 `recall`。
 - 每个区块带 `provenance`，便于日志与调试。
 - `TASK` 与 `USER_PREFERENCES` 永不因预算省略；其余按优先级与预算裁剪，记录 `omittedSections`。
+
+实现约定（Stage 6）：
+
+- `ContextRequest` 可携带 `sessionState / resumeView / preferenceCache / semanticRecallCache / episodicRecallCache`；为空时由 `ContextAssembler` 自行读取，非空时直接使用（任务内稳定数据只读一次）。
+- `TASK` 区块只用于装配结果，不再由 Agent 重复注入记忆区——Agent 的当前任务仍在主 UserMessage 中。
+- `MemoryContextRenderer` 把除 `TASK` 外的区块按固定顺序拼成一条 SystemMessage，放在记忆栅栏之后。
+- 每次 LLM 调用前重新装配并原位替换该 SystemMessage，反映最新工作记忆。
 
 ---
 

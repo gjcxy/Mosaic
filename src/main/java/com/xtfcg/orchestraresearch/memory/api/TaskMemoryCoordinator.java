@@ -9,6 +9,9 @@ public interface TaskMemoryCoordinator {
 
     ContextBundle assemble(MemorySession session, int tokenBudget);
 
+    GroupPartition onStepStarted(MemorySession session, String groupId, String batchId,
+                                 int ordinal, int round, String writer, String taskText);
+
     void onStepCompleted(MemorySession session, PartitionWrite write);
 
     TaskState merge(MemorySession session);

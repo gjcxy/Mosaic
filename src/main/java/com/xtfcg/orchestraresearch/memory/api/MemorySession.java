@@ -18,10 +18,15 @@ public class MemorySession {
     private String conversationId;
     private String taskId;
     private String ownerKey;
+    private String userId;
     private String userText;
     private boolean resumed;
+    private boolean finished;
+    private SessionState sessionState;
+    private ResumeView resumeView;
     @Builder.Default
     private List<String> activePartitions = new ArrayList<>();
-    @Builder.Default
-    private List<UserPreference> preferenceCache = new ArrayList<>();
+    private List<UserPreference> preferenceCache;
+    private List<RecallHit> semanticRecallCache;
+    private List<RecallHit> episodicRecallCache;
 }
