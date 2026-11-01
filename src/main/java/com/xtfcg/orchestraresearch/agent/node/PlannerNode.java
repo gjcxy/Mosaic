@@ -14,8 +14,10 @@ import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.enums.AgentTypeEnum;
-import com.xtfcg.orchestraresearch.memory.TaskCheckpoint;
-import com.xtfcg.orchestraresearch.memory.TaskCheckpointStore;
+import com.xtfcg.orchestraresearch.memory.api.PartialTaskState;
+import com.xtfcg.orchestraresearch.memory.api.PartitionWrite;
+import com.xtfcg.orchestraresearch.memory.api.PlanItemStatus;
+import com.xtfcg.orchestraresearch.memory.api.TaskState;
 import com.xtfcg.orchestraresearch.memory.working.GroupIdAllocator;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;
@@ -93,10 +95,6 @@ public class PlannerNode extends ReActBaseAgent {
     private int maxRevisionRounds;
     // 并行采集线程池（懒创建，任务结束随实例关闭）
     private volatile ExecutorService parallelExecutor;
-
-    // 任务断点存储（每会话单槽）：每个子任务执行后落断点，任务开始时读断点注入续跑上下文
-    @Resource
-    private TaskCheckpointStore taskCheckpointStore;
 
     public PlannerNode(MessageSession messageSession) {
         super(messageSession);
@@ -211,105 +209,11 @@ public class PlannerNode extends ReActBaseAgent {
         } else {
             this.executeNode(batch.get(0));
         }
-        // 批执行完成即落断点：此后任何中断（LLM 5xx/断线/取消）都可由下一次任务续跑
-        this.saveCheckpoint(false);
+        // 批执行完成即写入工作记忆：每个子任务回写计划状态与工具结果摘要
+        for (var node : batch) {
+            this.onMemoryStepCompleted(this.buildPartitionWrite(node));
+        }
         return batch;
-    }
-
-    /**
-     * 保存任务断点（每会话单槽）。异常吞掉只告警：断点是增强能力，写失败不得打断任务。
-     *
-     * @param finished 是否以 done 正常收尾（true 时不再作为续跑来源注入）
-     */
-    protected void saveCheckpoint(boolean finished) {
-        if (this.taskCheckpointStore == null || this.messageSession == null || this.targetTask == null
-                || this.subTaskChain.isEmpty()) {
-            return;
-        }
-        try {
-            var checkpoint = new TaskCheckpoint();
-            checkpoint.setTargetTask(StrUtil.truncateUtf8(this.targetTask, TaskCheckpoint.TASK_MAX_CHARS));
-            var snapshots = new ArrayList<TaskCheckpoint.SubTaskSnapshot>();
-            for (SubTaskNode node : this.subTaskChain) {
-                var snapshot = new TaskCheckpoint.SubTaskSnapshot();
-                snapshot.setAgent(node.getAgent());
-                snapshot.setSubTask(node.getSubTask());
-                snapshot.setMaxStep(node.getMaxStep());
-                snapshot.setResult(node.getResult() == null
-                        ? null : StrUtil.truncateUtf8(node.getResult(), TaskCheckpoint.RESULT_MAX_CHARS));
-                snapshots.add(snapshot);
-            }
-            checkpoint.setSubTaskChain(snapshots);
-            checkpoint.setExecutedIndex(this.executedIndex);
-            checkpoint.setFinished(finished);
-            checkpoint.setUpdatedAt(System.currentTimeMillis());
-            this.taskCheckpointStore.save(this.messageSession.getId(), checkpoint);
-        } catch (Exception e) {
-            log.warn("任务断点保存失败（不影响任务）: {}", e.getMessage());
-        }
-    }
-
-    /**
-     * 注入上次任务的进度断点（栅栏之后、历史对话之前）：让"继续执行任务"一类的追问
-     * 能续跑中断的任务，而不是被当成全新任务从零规划。
-     * <p>
-     * 仅注入未完成（finished=false）的断点；已完成任务的断点不再注入，
-     * 是否忽略本段由模型按当前用户消息的语义决定（提示词里已声明"不是当前任务"）。
-     */
-    private void injectTaskCheckpoint(List<Message> inputList) {
-        if (this.taskCheckpointStore == null || this.messageSession == null || inputList == null) {
-            return;
-        }
-        try {
-            var conversationId = this.messageSession.getId();
-            var checkpoint = this.taskCheckpointStore.find(conversationId);
-            if (checkpoint == null || checkpoint.isFinished()) {
-                return;
-            }
-            var text = this.buildCheckpointText(checkpoint);
-            // 与 injectLongTermMemory 同一位置契约：插到记忆栅栏标记之后
-            int insertIndex = 0;
-            for (int i = 0; i < inputList.size(); i++) {
-                if (StrUtil.equals(inputList.get(i).getText(), MEMORY_FENCE_START)) {
-                    insertIndex = i + 1;
-                }
-            }
-            inputList.add(insertIndex, new SystemMessage(text));
-            log.info("已注入上次任务进度（conversationId={}, 已执行 {}/{} 个子任务）",
-                    conversationId, checkpoint.getExecutedIndex(), checkpoint.getSubTaskChain().size());
-        } catch (Exception e) {
-            log.warn("任务断点注入失败（本次从零规划）: {}", e.getMessage());
-        }
-    }
-
-    private String buildCheckpointText(TaskCheckpoint checkpoint) {
-        var chain = checkpoint.getSubTaskChain();
-        var sb = new StringBuilder();
-        sb.append("[上次任务进度] 这不是当前任务，而是你上一次被中断的任务（中断原因可能是模型服务短暂故障或连接断开）。\n")
-                .append("原始任务：").append(StrUtil.truncateUtf8(StrUtil.nullToEmpty(checkpoint.getTargetTask()), 300)).append('\n');
-        if (checkpoint.getExecutedIndex() > 0) {
-            sb.append("已完成（不要重跑）：\n");
-            for (int i = 0; i < Math.min(checkpoint.getExecutedIndex(), chain.size()); i++) {
-                var node = chain.get(i);
-                sb.append("- [").append(node.getAgent()).append("] ")
-                        .append(StrUtil.truncateUtf8(StrUtil.nullToEmpty(node.getSubTask()), 100));
-                if (StrUtil.isNotBlank(node.getResult())) {
-                    sb.append(" → ").append(StrUtil.truncateUtf8(node.getResult(), 200));
-                }
-                sb.append('\n');
-            }
-        }
-        if (checkpoint.getExecutedIndex() < chain.size()) {
-            sb.append("未完成（从第一个未完成子任务接续）：\n");
-            for (int i = checkpoint.getExecutedIndex(); i < chain.size(); i++) {
-                var node = chain.get(i);
-                sb.append("- [").append(node.getAgent()).append("] ")
-                        .append(StrUtil.truncateUtf8(StrUtil.nullToEmpty(node.getSubTask()), 100)).append('\n');
-            }
-        }
-        sb.append("若用户的当前消息是在要求继续/接续这个任务，请从未完成处接续规划（已完成部分不要重复执行）；"
-                + "若当前消息是一个新任务，请忽略以上进度，按新任务正常规划。");
-        return sb.toString();
     }
 
     /**
@@ -321,12 +225,14 @@ public class PlannerNode extends ReActBaseAgent {
             var agentType = AgentTypeEnum.agentNameOf(node.getAgent());
             if (agentType == null) {
                 node.setResult("未知Agent: " + node.getAgent());
+                node.setStatus(PlanItemStatus.FAILED);
                 return;
             }
             // 查找对应的智能体，修改最大步数为当前任务的最大步数
             Function<MessageSession, Agent> agentFunction = AgentFactory.getAgent(agentType);
             if (ObjectUtil.isEmpty(agentFunction)) {
                 node.setResult("Agent未注册: " + node.getAgent());
+                node.setStatus(PlanItemStatus.FAILED);
                 return;
             }
             var agent = agentFunction.apply(super.messageSession);
@@ -346,13 +252,16 @@ public class PlannerNode extends ReActBaseAgent {
                 node.setResultStep(base.getCurrentStep());
             }
             node.setResult(result);
+            node.setStatus(resultStatus(result));
         } catch (TaskCancelledException e) {
             // 取消信号：子任务被取消不算执行失败（不记 error 日志），标记结果后由规划循环下一轮收尾
             log.info("子任务已取消:{}", node.getSubTask());
             node.setResult("已取消");
+            node.setStatus(PlanItemStatus.CANCELLED);
         } catch (Exception e) {
             log.error("子任务执行失败:{}", node.getSubTask(), e);
             node.setResult("子任务执行失败: " + e.getMessage());
+            node.setStatus(PlanItemStatus.FAILED);
         }
     }
 
@@ -522,9 +431,6 @@ public class PlannerNode extends ReActBaseAgent {
         inputList.add(UserMessage.builder()
                 .text(MEMORY_FENCE_START)
                 .build());
-
-        // 上次任务的进度断点（若上次任务是中断收尾）：注入到栅栏之后，供"继续执行任务"续跑
-        this.injectTaskCheckpoint(inputList);
     }
 
 
@@ -573,9 +479,14 @@ public class PlannerNode extends ReActBaseAgent {
                 .groupId(batchId)
                 .round(this.currentStep)
                 .partitionGroupId(partitionGroupId)
+                .status(PlanItemStatus.PENDING)
+                .ordinal(ordinal)
                 .build();
         // 将子任务加入到任务链
         this.subTaskChain.add(subTaskNode);
+        this.onMemoryStepStarted(partitionGroupId, batchId, ordinal, this.currentStep, agent, subTask);
+        // 计划骨架先落 PENDING 项：任务中断/重启后可恢复出完整子任务链
+        this.onMemoryStepCompleted(this.buildPlannedWrite(subTaskNode));
         return res;
     }
 
@@ -603,10 +514,88 @@ public class PlannerNode extends ReActBaseAgent {
             return "规划未完成：本轮规划的子任务尚未执行，请等待其执行结果后再使用 done";
         }
         this.finish(text);
-        // 正常收尾：断点标记为已完成（不再作为续跑来源注入）
-        this.saveCheckpoint(true);
         log.info("🏁 规划完成，success:{}", success);
         return "规划已结束";
+    }
+
+    @Override
+    protected void initActionMap() {
+        super.initActionMap();
+        // 接线带守卫的 done(Map)：base 的 done(String) 不知道子任务链，会让未执行节点被跳过
+        this.actionRegistry.put("done", params -> this.done(params));
+    }
+
+    private static PlanItemStatus resultStatus(String result) {
+        if ("已取消".equals(result)) {
+            return PlanItemStatus.CANCELLED;
+        }
+        if (StrUtil.isBlank(result) || result.startsWith("未知Agent")
+                || result.startsWith("Agent未注册") || result.startsWith("子任务执行失败")) {
+            return PlanItemStatus.FAILED;
+        }
+        return PlanItemStatus.DONE;
+    }
+
+    private PartitionWrite buildPlannedWrite(SubTaskNode node) {
+        if (this.taskMemorySession == null || node == null) {
+            return null;
+        }
+        var item = TaskState.PlanItem.builder()
+                .id(node.getPartitionGroupId())
+                .agent(node.getAgent())
+                .description(node.getSubTask())
+                .status(PlanItemStatus.PENDING)
+                .round(node.getRound() == null ? 0 : node.getRound())
+                .ordinal(node.getOrdinal())
+                .maxStep(node.getMaxStep())
+                .groupId(node.getPartitionGroupId())
+                .build();
+        return PartitionWrite.builder()
+                .writeId(java.util.UUID.randomUUID().toString())
+                .taskId(this.taskMemorySession.getTaskId())
+                .groupId(node.getPartitionGroupId())
+                .seq(2L)
+                .partial(PartialTaskState.builder().planUpsert(List.of(item)).build())
+                .observedAt(System.currentTimeMillis())
+                .build();
+    }
+
+    private PartitionWrite buildPartitionWrite(SubTaskNode node) {
+        if (this.taskMemorySession == null || node == null) {
+            return null;
+        }
+        var now = System.currentTimeMillis();
+        var status = node.getStatus() == null ? PlanItemStatus.PENDING : node.getStatus();
+        var summary = StrUtil.truncateUtf8(StrUtil.nullToEmpty(node.getResult()), 500);
+        var item = TaskState.PlanItem.builder()
+                .id(node.getPartitionGroupId())
+                .agent(node.getAgent())
+                .description(node.getSubTask())
+                .status(status)
+                .round(node.getRound() == null ? 0 : node.getRound())
+                .ordinal(node.getOrdinal())
+                .maxStep(node.getMaxStep())
+                .groupId(node.getPartitionGroupId())
+                .build();
+        var tool = TaskState.ToolResultRef.builder()
+                .stepId(node.getPartitionGroupId())
+                .tool(node.getAgent())
+                .status(status == PlanItemStatus.DONE ? "SUCCESS" : status.name())
+                .summary(summary)
+                .observedAt(now)
+                .build();
+        return PartitionWrite.builder()
+                .writeId(java.util.UUID.randomUUID().toString())
+                .taskId(this.taskMemorySession.getTaskId())
+                .groupId(node.getPartitionGroupId())
+                .seq(3L)
+                .partial(PartialTaskState.builder()
+                        .planUpsert(List.of(item))
+                        .toolResultsAdd(List.of(tool))
+                        .rollingSummary(summary)
+                        .build())
+                .observedAt(now)
+                .build();
     }
 
     @Data
@@ -625,6 +614,10 @@ public class PlannerNode extends ReActBaseAgent {
         private String partitionGroupId;
         // 规划轮次：generateNext 执行时的规划器步数，与 groupId 共同构成并行批分组键
         private Integer round;
+        // 任务内派发序号：与 round 一起参与合并排序
+        private int ordinal;
+        // 子任务执行状态：供工作记忆计划项与恢复视图使用
+        private PlanItemStatus status = PlanItemStatus.PENDING;
 
         public String strInStatus() {
             return StrUtil.format("[{},Task:{},Result:{},resultStep:{}]",

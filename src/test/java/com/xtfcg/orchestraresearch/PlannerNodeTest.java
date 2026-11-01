@@ -3,8 +3,6 @@ package com.xtfcg.orchestraresearch;
 import com.xtfcg.orchestraresearch.agent.ReActBaseAgent;
 import com.xtfcg.orchestraresearch.agent.node.PlannerNode;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
-import com.xtfcg.orchestraresearch.memory.TaskCheckpoint;
-import com.xtfcg.orchestraresearch.memory.TaskCheckpointStore;
 import com.xtfcg.orchestraresearch.memory.api.ContextBlock;
 import com.xtfcg.orchestraresearch.memory.api.ContextBundle;
 import com.xtfcg.orchestraresearch.memory.api.ContextSection;
@@ -29,7 +27,6 @@ import java.util.Map;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -97,10 +94,10 @@ class PlannerNodeTest {
         return node;
     }
 
-    /** 与 reActSolve() 一致：solve 前会调用 initActionMap() 重新绑定动作 */
+    /** 与 reActSolve() 一致：solve 前会调用 initActionMap() 重新绑定动作（含 done 守卫 override） */
     private void initActionMap(PlannerNode node) {
         try {
-            Method init = ReActBaseAgent.class.getDeclaredMethod("initActionMap");
+            Method init = PlannerNode.class.getDeclaredMethod("initActionMap");
             init.setAccessible(true);
             init.invoke(node);
         } catch (Exception e) {
@@ -210,165 +207,23 @@ class PlannerNodeTest {
         assertTrue(inputList.get(3).getText().contains("上一轮问题"));
     }
 
-    // ==================== 任务断点（检查点） ====================
+    // ==================== done 守卫接线 ====================
 
-    private List<PlannerNode.SubTaskNode> readSubTaskChain(PlannerNode node) throws Exception {
-        Field field = PlannerNode.class.getDeclaredField("subTaskChain");
-        field.setAccessible(true);
-        return (List<PlannerNode.SubTaskNode>) field.get(node);
-    }
-
-    private void setExecutedIndex(PlannerNode node, int value) throws Exception {
-        Field field = PlannerNode.class.getDeclaredField("executedIndex");
-        field.setAccessible(true);
-        field.setInt(node, value);
-    }
-
-    /** 执行一个子任务（agent 名故意用未注册值：executeNode 直接记"未知Agent"，测试无需真实 LLM） */
-    private Method executeNodeMethod() throws Exception {
-        Method method = PlannerNode.class.getDeclaredMethod("executeNode", PlannerNode.SubTaskNode.class);
-        method.setAccessible(true);
-        return method;
-    }
-
-    /**
-     * 生成并执行一个子任务，返回该节点。
-     * 注意：PlannerNode 构造时通过 @Resource 注入的对话/断点存储依赖会话 ID，
-     * 桩会话必须用 {@link #sessionWithId(String)}（带 conversationId）。
-     */
-    private PlannerNode.SubTaskNode planAndExecute(PlannerNode node, String registryKey) throws Exception {
-        initActionMap(node);
-        Map<String, Function<Map<String, Object>, String>> registry = actionRegistry(node);
-        Map<String, Object> params = new HashMap<>();
-        params.put("agent", "nonexistentAgent");
-        params.put("subTask", registryKey);
+    @Test
+    void doneGuardIsWiredThroughActionRegistry() throws Exception {
+        PlannerNode node = newPlannerNode();
+        var registry = actionRegistry(node);
+        var params = new HashMap<String, Object>();
+        params.put("agent", "researcherAgent");
+        params.put("subTask", "未执行任务");
         params.put("maxStep", 4);
         registry.get("generateNext").apply(params);
-        var chain = readSubTaskChain(node);
-        var newNode = chain.get(chain.size() - 1);
-        executeNodeMethod().invoke(node, newNode);
-        return newNode;
-    }
 
-    /**
-     * 每个子任务执行完成后写检查点：中断（500/断线/取消）后可据此续跑。
-     */
-    @Test
-    void subTaskExecutionPersistsCheckpoint() throws Exception {
-        PlannerNode node = (PlannerNode) applicationContext.getBean("planningAgent", sessionWithId("conv-cp"));
-        TaskCheckpointStore store = mock(TaskCheckpointStore.class);
-        ReflectionTestUtils.setField(node, "taskCheckpointStore", store);
-        // 真实流程由 reActSolve 先设置 targetTask；这里手工补齐（守卫依赖它非空）
-        ReflectionTestUtils.setField(node, "targetTask", "收集数据");
+        var result = registry.get("done").apply(Map.of("success", true, "text", "规划完成"));
 
-        var node0 = planAndExecute(node, "收集数据");
-        node0.setResult("已收集到完整数据");
-
-        Method save = PlannerNode.class.getDeclaredMethod("saveCheckpoint", boolean.class);
-        save.setAccessible(true);
-        save.invoke(node, false);
-
-        var captor = org.mockito.ArgumentCaptor.forClass(TaskCheckpoint.class);
-        org.mockito.Mockito.verify(store).save(eq("conv-cp"), captor.capture());
-        var checkpoint = captor.getValue();
-        assertEquals("收集数据", checkpoint.getTargetTask(), "检查点的任务应为原始任务");
-        assertEquals(1, checkpoint.getSubTaskChain().size());
-        assertFalse(checkpoint.isFinished(), "中断保存的检查点不能标记为已完成");
-        assertEquals("已收集到完整数据", checkpoint.getSubTaskChain().get(0).getResult());
-    }
-
-    /** 未完成检查点注入：让模型知道上次任务做到了哪、可续跑 */
-    @Test
-    void pendingCheckpointIsInjectedAfterFence() throws Exception {
-        PlannerNode node = (PlannerNode) applicationContext.getBean("planningAgent", sessionWithId("conv-resume"));
-        var done = new TaskCheckpoint.SubTaskSnapshot();
-        done.setAgent("researcherAgent");
-        done.setSubTask("收集数据");
-        done.setResult("已完成第一部分");
-        var pending = new TaskCheckpoint.SubTaskSnapshot();
-        pending.setAgent("analystAgent");
-        pending.setSubTask("分析数据");
-        var checkpoint = new TaskCheckpoint();
-        checkpoint.setTargetTask("调研新能源汽车市场");
-        checkpoint.setSubTaskChain(List.of(done, pending));
-        checkpoint.setExecutedIndex(1);
-        checkpoint.setFinished(false);
-
-        TaskCheckpointStore store = mock(TaskCheckpointStore.class);
-        when(store.find("conv-resume")).thenReturn(checkpoint);
-        ReflectionTestUtils.setField(node, "taskCheckpointStore", store);
-
-        List<Message> inputList = new LinkedList<>();
-        Method addInitInput = PlannerNode.class.getDeclaredMethod("addInitInput", List.class, String.class);
-        addInitInput.setAccessible(true);
-        addInitInput.invoke(node, inputList, "继续执行任务");
-
-        // system → 当前任务 → 栅栏 → 断点注入（历史由 injectDialogueHistory 追加在最后）
-        assertEquals(4, inputList.size());
-        assertInstanceOf(SystemMessage.class, inputList.get(3));
-        String text = inputList.get(3).getText();
-        assertTrue(text.contains("上次任务进度"), "断点文本要有明确标识");
-        assertTrue(text.contains("调研新能源汽车市场"), "断点要带原始任务");
-        assertTrue(text.contains("已完成（不要重跑）"), "断点要说明完成进度并声明不重跑");
-        assertTrue(text.contains("收集数据"), "断点要列已完成子任务");
-        assertTrue(text.contains("未完成（从第一个未完成子任务接续）"), "断点要指引接续入口");
-        assertTrue(text.contains("分析数据"), "断点要列未完成子任务");
-        assertTrue(text.contains("不是当前任务"), "断点要声明语义（可续跑/可忽略）");
-    }
-
-    /** 已完成（done 收尾）的检查点不再注入：避免把完成的任务误判成待续跑 */
-    @Test
-    void finishedCheckpointIsNotInjected() throws Exception {
-        PlannerNode node = (PlannerNode) applicationContext.getBean("planningAgent", sessionWithId("conv-done"));
-        var checkpoint = new TaskCheckpoint();
-        checkpoint.setTargetTask("上一个已完成的调研");
-        checkpoint.setSubTaskChain(List.of());
-        checkpoint.setFinished(true);
-
-        TaskCheckpointStore store = mock(TaskCheckpointStore.class);
-        when(store.find("conv-done")).thenReturn(checkpoint);
-        ReflectionTestUtils.setField(node, "taskCheckpointStore", store);
-
-        List<Message> inputList = new LinkedList<>();
-        Method addInitInput = PlannerNode.class.getDeclaredMethod("addInitInput", List.class, String.class);
-        addInitInput.setAccessible(true);
-        addInitInput.invoke(node, inputList, "新的调研任务");
-
-        assertEquals(3, inputList.size(), "已完成的检查点不注入（保持 system + 任务 + 栅栏）");
-    }
-
-    /** 无检查点时（首次任务）不注入 */
-    @Test
-    void noCheckpointInjectsNothing() throws Exception {
-        PlannerNode node = (PlannerNode) applicationContext.getBean("planningAgent", sessionWithId("conv-new"));
-        TaskCheckpointStore store = mock(TaskCheckpointStore.class);
-        ReflectionTestUtils.setField(node, "taskCheckpointStore", store);
-
-        List<Message> inputList = new LinkedList<>();
-        Method addInitInput = PlannerNode.class.getDeclaredMethod("addInitInput", List.class, String.class);
-        addInitInput.setAccessible(true);
-        addInitInput.invoke(node, inputList, "首次任务");
-
-        assertEquals(3, inputList.size());
-    }
-
-    /** 会话对象无 ID（测试替身场景）时不读写检查点，不抛异常 */
-    @Test
-    void checkpointSkippedWhenNoConversationId() throws Exception {
-        PlannerNode node = newPlannerNode();
-        TaskCheckpointStore store = mock(TaskCheckpointStore.class);
-        ReflectionTestUtils.setField(node, "taskCheckpointStore", store);
-
-        List<Message> inputList = new LinkedList<>();
-        Method addInitInput = PlannerNode.class.getDeclaredMethod("addInitInput", List.class, String.class);
-        addInitInput.setAccessible(true);
-        addInitInput.invoke(node, inputList, "任务");
-        Method save = PlannerNode.class.getDeclaredMethod("saveCheckpoint", boolean.class);
-        save.setAccessible(true);
-        save.invoke(node, false);
-
-        assertEquals(3, inputList.size());
-        org.mockito.Mockito.verify(store, org.mockito.Mockito.never())
-                .save(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        assertTrue(result.contains("尚未执行"), "done 必须被守卫拦截");
+        Field finalResultField = ReActBaseAgent.class.getDeclaredField("finalResult");
+        finalResultField.setAccessible(true);
+        assertNull(finalResultField.get(node), "未执行子任务时不得结束");
     }
 }
