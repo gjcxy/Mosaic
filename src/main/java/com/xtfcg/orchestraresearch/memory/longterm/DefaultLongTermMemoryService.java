@@ -19,6 +19,8 @@ import java.util.Optional;
 @Service
 public class DefaultLongTermMemoryService implements LongTermMemoryService {
 
+    private static final int DEFAULT_RECALL_MAX_CHARS = 4000;
+
     private final LongTermMemoryStore store;
     private final MemoryEmbeddingPort embeddingPort;
     private final LongTermMemoryProperties props;
@@ -276,7 +278,53 @@ public class DefaultLongTermMemoryService implements LongTermMemoryService {
 
     @Override
     public RecallResult recall(RecallQuery query) {
-        return RecallResult.builder().build();
+        if (!props.isEnabled() || query == null || StrUtil.isBlank(query.getQuery())) {
+            return RecallResult.builder().degraded(false).build();
+        }
+        var types = normalizeTypes(query.getTypes());
+        if (types.isEmpty()) {
+            return RecallResult.builder().degraded(false).build();
+        }
+        if (!store.isAvailable()) {
+            return RecallResult.builder().degraded(true).build();
+        }
+        float[] vector;
+        try {
+            vector = embed(query.getQuery());
+        } catch (RuntimeException e) {
+            log.warn("长期记忆查询嵌入失败（降级为空）: {}", e.getMessage());
+            return RecallResult.builder().degraded(true).build();
+        }
+        var effective = RecallQuery.builder()
+                .query(query.getQuery())
+                .conversationId(query.getConversationId())
+                .types(types)
+                .topK(query.getTopK() > 0 ? query.getTopK() : props.getRecallTopK())
+                .minScore(query.getMinScore() > 0 ? query.getMinScore() : props.getMinScore())
+                .maxChars(query.getMaxChars() > 0 ? query.getMaxChars() : DEFAULT_RECALL_MAX_CHARS)
+                .build();
+        try {
+            var ranked = RecallRanker.rank(store.recall(vector, effective), effective.getTopK());
+            var trimmed = RecallBudgetTrimmer.trim(ranked, effective.getMaxChars());
+            return RecallResult.builder()
+                    .hits(trimmed.hits())
+                    .omitted(trimmed.omitted())
+                    .degraded(false)
+                    .build();
+        } catch (RuntimeException e) {
+            log.warn("长期记忆召回失败（降级为空）: {}", e.getMessage());
+            return RecallResult.builder().degraded(true).build();
+        }
+    }
+
+    private static List<MemoryType> normalizeTypes(List<MemoryType> types) {
+        if (types == null || types.isEmpty()) {
+            return List.of(MemoryType.SEMANTIC, MemoryType.EPISODIC);
+        }
+        return types.stream()
+                .filter(type -> type == MemoryType.SEMANTIC || type == MemoryType.EPISODIC)
+                .distinct()
+                .toList();
     }
 
     @Override
