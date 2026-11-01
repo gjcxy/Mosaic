@@ -109,6 +109,7 @@ public class LongTermMemoryStore {
             } catch (DataAccessException e) {
                 log.warn("长期记忆 HNSW 索引创建失败（不影响功能，仅检索变慢）: {}", e.getMessage());
             }
+            migrateLegacyResearchMemory();
             this.available = true;
             log.info("长期记忆表初始化成功（dimensions={}）", dims);
         } catch (DataAccessException e) {
@@ -229,6 +230,28 @@ public class LongTermMemoryStore {
         audit.setMemoryId(id);
         audit.setAuditId(insertAudit(audit));
         return true;
+    }
+
+    /**
+     * 旧 research_memory 一次性迁入 memory_record 的 EPISODIC 行；表不存在/已迁移时静默跳过。
+     */
+    void migrateLegacyResearchMemory() {
+        try {
+            var count = jdbcTemplate.update("""
+                    INSERT INTO memory_record (
+                      record_type, scope, owner_key, task_id, conversation_id, goal, summary,
+                      outcome, confidence, source, status, version, valid_from, updated_at, embedding)
+                    SELECT 'EPISODIC', 'GLOBAL', 'global', 'legacy:' || id, scope, task, summary,
+                           'SUCCEEDED', 1.0, 'LEGACY', 'ACTIVE', 1, created_at, created_at, embedding
+                    FROM research_memory rm
+                    WHERE NOT EXISTS (
+                      SELECT 1 FROM memory_record mr WHERE mr.task_id = 'legacy:' || rm.id)""");
+            if (count > 0) {
+                log.info("旧 research_memory 迁移完成（{} 条）", count);
+            }
+        } catch (DataAccessException e) {
+            log.info("旧 research_memory 迁移跳过（表不存在或已迁移）: {}", e.getMessage());
+        }
     }
 
     public long insertAudit(AuditEntry audit) {
