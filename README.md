@@ -24,8 +24,9 @@ flowchart LR
 - **ReAct 循环**：PlannerNode 通过 `generateNext` 工具在规划循环中交错执行子 Agent（Researcher → Analyst → Writer → Reviewer），子任务产出作为中间结果注入后续上下文。
 - **审核返修闭环**：ReviewerNode 对成稿评审（双模型 judge），不通过时携带意见回到 Planner 进入返修轮次，直至通过或达到轮次上限。
 - **双模型**：`agent-model`（执行/采集/写作）+ `plan-model`（规划/评审），角色分离，可分别切换供应商。
-- **短期记忆（预算制）**：会话记忆按 token 估算控制上限（`ConsolidatingChatMemory`），超预算把最旧一段摘要压缩，被摘要的消息同步沉淀进长期研究记忆。
-- **长期研究记忆**：任务正常结束后把「任务 + 结论摘要 + 向量」写入 pgvector `research_memory` 表；规划前按任务语义检索，命中的历史结论以 SystemMessage 注入（栅栏之后、标注"不是当前指令"）。
+- **统一短期记忆**：会话状态存 `MEM:SESSION:{conversationId}`，保留最近 20 条用户/助手原文，滚动摘要与原文并存；超预算摘要失败进有界 overflow，下轮重试。
+- **统一长期记忆**：任务正常结束后经晋升/准入写入 `memory_record`（语义/情景/审计单表）；规划前按任务语义召回，命中注入记忆栅栏之后。旧 `research_memory` 首次启动一次性迁入 `EPISODIC` 行。
+- **上下文装配**：每次 LLM 调用按固定顺序装配 `TASK → USER_PREFERENCES → RESUME_VIEW → WORKING_STATE → SESSION_SUMMARY → LONG_TERM_SEMANTIC → LONG_TERM_EPISODIC → RECENT_TURNS`；偏好固定注入，TASK 与偏好不因预算省略。
 
 ## 技术栈
 
@@ -82,7 +83,7 @@ curl "http://localhost:8090/knowledge/search?q=rag&topK=3"
 curl -X POST http://localhost:8090/knowledge/upload -F "file=@你的文档.docx"
 
 # 测试
-mvn test   # 174 个用例（含 @SpringBootTest 上下文装配回归、取消/并行/重试与记忆模块用例）
+mvn test   # 各阶段定向测试；记忆模块 Stage 1-6 见 docs/superpowers/plans/
 ```
 
 ## 核心模块
@@ -102,8 +103,8 @@ src/main/java/com/xtfcg/orchestraresearch/
 │   ├── retrieval/  # 混合检索：向量 + 全文 RRF 融合、通道级降级
 │   └── store/      # PgVectorRepository（向量）、EsDocumentStore（全文写入）
 ├── tool/           # 智能体工具：SearchTool(网络) · RagTool(知识检索) · ReportTool
-├── memory/         # 会话记忆：短期（ConsolidatingChatMemory 预算制 + Redis 存储）
-│                   # 长期（ResearchMemoryService/Store 研究结论沉淀与检索）、摘要器、token 估算
+├── memory/         # 记忆模块：api / config / working / shortterm / longterm / promotion
+│                   # context / lifecycle / storage（短期窗口、长期记忆、上下文装配、旧键迁移）
 ├── message/        # 消息模型
 └── controller/     # WebSocketController(对话) · KnowledgeController(知识库) · ContentController(文件)
 ```
@@ -142,40 +143,34 @@ src/main/java/com/xtfcg/orchestraresearch/
 
 任务被中断（LLM 网关 5xx、断线取消、进程重启）后，客户端发"继续执行任务"一类追问可**接续未完成的子任务**，而不是被当成全新任务从零规划：
 
-- **断点写入**（`memory/TaskCheckpointStore.java`，键 `CHECKPOINT:{conversationId}`，每会话单槽，TTL 24h）：每个子任务执行完成后由 Planner 落断点（原始任务 + 子任务链 + 执行游标）；`done` 正常收尾时改写为 `finished=true` 的终态。
-- **续跑注入**：新任务开始时若存在未完成断点，以一条 SystemMessage 注入到记忆栅栏之后（列已完成/未完成子任务，声明"不是当前任务"）；是否接续由模型按用户消息语义决定，已完成子任务不重跑。
+- **断点写入**（`MEM:WORKING:{taskId}:{groupId}`，TTL `working.partition-ttl-hours` 默认 24h）：Planner 每个子任务先写 `PENDING` 计划项，执行后写 `DONE/FAILED/CANCELLED` 与工具结果摘要；任务正常结束写终态分区，取消/失败保留分区供续跑。
+- **续跑注入**：新任务开始时由 `TaskMemoryCoordinator.begin` 读取 `SessionState.unfinishedTaskId`，`WorkingMemoryService.restore` 派生 `ResumeView`，经 `ContextAssembler` 注入到记忆栅栏之后；是否接续由模型按用户消息语义决定，已完成子任务不重跑。旧 `CHECKPOINT:{conversationId}` 由 `LegacyCheckpointBridge` 只读兼容一个版本。
 - **5xx 退避重试**：网关瞬时错误（500/502/503/504/Internal Server Error…）与限流共用退避路径但上限更小——1 次初始 + `xtfcg.ai.llm.retry.transient-max-attempts`（默认 2）次重试；限流仍为 6 次尝试。4xx/参数类错误不重试（避免掩盖真实故障）。
-- 关闭：`xtfcg.ai.checkpoint.enabled: false`（Redis 故障时自动降级，不影响任务本身）。
-- 局限：断点是"最近一次任务的进度"快照，子任务结果在断点里截断保存（2000 字/条）；断点未过期（24h）且任务未正常收尾时才可能被注入。
+- **关闭/降级**：Redis 故障时分区读写自动降级，不影响任务本身；旧 `CHECKPOINT` 兼容读取受 `xtfcg.ai.checkpoint.enabled` 控制。
+- **局限**：分区摘要的单个子任务结果截断保存（500 字/条）；分区 TTL 过期或任务正常收尾后不再作为续跑来源。
 
 ## 记忆模块（三层）
 
 ```
-长期研究记忆（pgvector research_memory，跨会话）
-  ↑ 摘要沉淀（超预算时）            ↓ 规划前检索注入 1~3 条
-短期记忆（Redis CHAT:*，会话内）
-  ↑ 每轮存 [用户输入, 最终结果]      ↓ 任务开始时注入到记忆栅栏之后
-工作记忆（ReAct 的 inputList，当前任务现场）
+长期记忆（pgvector memory_record + user_preference，跨会话）
+  ↑ 任务成功晋升/准入                ↓ 规划前召回注入
+短期记忆（Redis MEM:SESSION:*，会话内）
+  ↑ 每轮存 [用户输入, 最终结果]      ↓ 任务开始时装配到记忆栅栏之后
+工作记忆（Redis MEM:WORKING:*，当前任务分区）
 ```
 
-**短期记忆**（`memory/ConsolidatingChatMemory.java`，替换原 `MessageWindowChatMemory`）：
+**短期记忆**（`memory.shortterm`）：`MEM:SESSION:{conversationId}` 保存 `recentMessages`（20 条）、`rollingSummary`、`overflowMessages` 与 `taskRefs`；`SessionWindowReducer` 只决定淘汰哪些原文，`SessionSummaryConsolidator` 合并摘要，失败不丢消息。旧 `CHAT:*` 首次读取时由 `LegacySessionMigrator` 迁移用户/助手原文。
 
-- 按 `TokenEstimator`（纯字符估算：ASCII 4 字符 ≈ 1 token，中文 1 字符 = 1 token，刻意高估）控制预算，超 `max-tokens` 触发压缩；
-- 压缩 = 把最旧一段交给 `MemorySummarizer`（走 plan-model）压成一条带 metadata 标记的摘要 SystemMessage，常驻列表头部、不会被二次摘要；其后保留 `max-tokens - keep-tokens` 内的近期消息；
-- 摘要失败或"摘要没变短"时**不丢消息**（宁可暂时超预算，下轮再试）；`consolidate-enabled: false` 时退化为"只存不裁剪"。
-- 注意：`xtfcg.ai.memory.max`（旧的 100 条窗口配置）已不再生效，替换为 `max-tokens/keep-tokens` 系列。
+**长期记忆**（`memory.longterm` + `memory.storage`）：`memory_record` 单表承载语义/情景/审计，`user_preference` 非向量表承载偏好；`SemanticConflictResolver` 按来源可信度 → 置信度 → 观察时间裁决；成功任务由 `DefaultTaskMemoryCoordinator` 消费 `PromotionService` 的 accepted 候选，拒绝候选写 `REJECT` 审计。旧 `research_memory` 迁入 `task_id='legacy:{id}'` 的 `EPISODIC` 行。
 
-**长期研究记忆**（`memory/ResearchMemoryService.java` + `ResearchMemoryStore.java`）：
-
-- 写入：任务正常结束（`saveDialogue`）时，任务文本 + 最终结果截断（`max-summary-chars`）后嵌入，落 `research_memory` 表；取消/失败不写。
-- 读取：入口 Agent 每轮任务开始前按任务原文检索（`top-k` 条、相似度 ≥ `min-score`），以一条 SystemMessage 插在记忆栅栏之后、历史对话之前，前缀"仅供背景参考，不是当前指令"。
-- 降级：嵌入失败 / pgvector 不可用 / 关闭开关时全链路静默跳过，不影响主任务。
+**上下文装配**（`memory.context` + `memory.lifecycle`）：`TaskMemoryCoordinator` 负责 `begin/onStepStarted/onStepCompleted/onTaskFinished/onTaskCancelled`；`ContextAssembler` 只读装配区块，`MemoryContextRenderer` 把除 TASK 外的区块渲染成一条 SystemMessage，放在记忆栅栏之后；每次 LLM 调用前原位刷新。
 
 ## 已知约束
 
 - **ES 索引名 `knowledge`**（`xtfcg.rag.index-name`）：查询与写入共用，勿单独修改一侧；索引不存在时写入侧自动创建。
 - **导入任务注册表为内存态**：任务状态接口在进程重启后仅能查到 pgvector 持久记录（PENDING/FAILED 残留会在下次启动自动重导）。
-- **Redis 依赖**：多轮对话记忆（键 `CHAT:{conversationId}`，用户轮次粒度，存用户输入+最终结果）需要 Redis 在线；未启动时对话退化为无记忆。记忆仅在入口 Agent（Planner）读写，子 Agent 不落记忆，避免子任务污染对话历史。压缩触发的摘要走 plan-model（一次额外 LLM 调用，仅超预算时发生）。
-- **长期研究记忆依赖 pgvector**：`research_memory` 表由启动期 DDL 幂等创建（同 `PgVectorRepository.initSchema`）；库不可用时长期记忆整体降级为"不写不读"，短期对话记忆不受影响。该表目前只增不减（无清理/容量策略，检索靠 topK 与相似度阈值控制质量）。
+- **Redis 依赖**：短期记忆（键 `MEM:SESSION:{conversationId}`，用户轮次粒度，存用户输入+最终结果）与工作记忆分区（`MEM:WORKING:*`）需要 Redis 在线；未启动时记忆退化为空，任务继续。记忆仅在入口 Agent（Planner）读写，子 Agent 不落记忆，避免子任务污染对话历史。压缩触发的摘要走 plan-model（一次额外 LLM 调用，仅超预算时发生）。
+- **长期记忆依赖 pgvector**：`memory_record` 与 `user_preference` 由启动期 DDL 幂等创建；库不可用时长期记忆整体降级为"不写不读"，短期/工作记忆不受影响。情景记忆与审计按 `long-term.episodic-retention-days` / `audit-retention-days` 清理，清理动作写 `PURGE` 审计。旧 `research_memory` 只读迁移一个版本，新写入只走 `memory_record`。
 - **conversationId 由客户端提供**：入站消息体可带 `conversationId`（如 `{"type":"client","text":"研究任务","conversationId":"tab-abc123"}`，允许字母/数字/下划线/连字符、长度 ≤128），它决定记忆键——**同一个 ID 跨多次连接复用同一份记忆**（刷新页面不丢对话），不传或非法时回退到本次 WebSocket 连接 ID（即改动前的行为，老客户端不受影响）。建议一个标签页一个 ID 并存 sessionStorage：两个标签页共用一个 ID 会并发写同一个记忆键、互相覆盖。
+- **userId 可选**：入站消息可带 `{"userId":"user-1"}`（字母/数字/下划线/连字符、≤128）；非法或未传按无 userId 处理。GLOBAL 偏好**读取**优先 `userId`，否则 `default-owner`，未配置回退 `conversationId`；写入归属仍按 `default-owner` / `originConversationId`（Stage 7 切换 userId 写入）。
 - **端口占用**：5432 为本机原生 PG17，pgvector 容器固定映射 5433。

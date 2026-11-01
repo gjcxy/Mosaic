@@ -112,12 +112,6 @@ embedding-model:
 xtfcg:
   ai:
     memory:
-      # 短期记忆改为预算制（ConsolidatingChatMemory）：按 token 估算控制上限，
-      # 超预算把最旧一段摘要压缩（MemorySummarizer）；被摘要的消息同步沉淀长期研究记忆
-      max-tokens: 6000          # 短期记忆 token 预算（约 6000 汉字）；超过即触发压缩
-      keep-tokens: 2000         # 压缩后保留的近期 token 量（一次多压些，避免每轮都调 LLM 摘要）
-      min-summary-tokens: 500   # 待摘要段低于该值不摘要（省一次 LLM 调用）
-      consolidate-enabled: true # 压缩总开关：false 时退化为"仅保存、不裁剪"（不做窗口淘汰）
       working:
         partition-ttl-hours: 24   # 工作记忆分区 TTL
         max-partitions: 50        # 单任务分区数上限
@@ -138,7 +132,7 @@ xtfcg:
         preference-min-confidence: 0.9 # 用户偏好准入置信度
       long-term:
         enabled: true           # 长期记忆（研究结论沉淀 + 规划前检索注入）总开关
-        top-k: 3                # 旧 ResearchMemoryService 使用；Stage 6 退役
+        top-k: 3                # 旧 ResearchMemoryService 使用；已无 Agent 调用，Stage 7 清理
         min-score: 0.55         # 检索相似度下限，旧服务与新召回共用
         max-summary-chars: 800  # 单条记忆摘要的最大字符数
         recall-top-k: 5         # 新长期记忆召回条数上限
@@ -172,8 +166,8 @@ xtfcg:
         # 与限流（429，固定 6 次）分开：5xx 多伴随机体性故障，重试过多会烧掉任务步数预算
         transient-max-attempts: 2
     checkpoint:
-      # 任务断点（Redis CHECKPOINT:{conversationId}，每会话单槽）：每个子任务执行后落断点，
-      # 任务中断（LLM 5xx/断线/取消）后发"继续执行任务"可续跑；TTL 过期即自然丢弃
+      # 旧 CHECKPOINT:{conversationId} 只读兼容（新任务续跑由 TaskMemoryCoordinator + MEM:WORKING 负责）；
+      # enabled 仅控制旧断点读取与测试保存，新分区 TTL 由 working.partition-ttl-hours 控制
       enabled: true
       ttl-hours: 24
     revision:
