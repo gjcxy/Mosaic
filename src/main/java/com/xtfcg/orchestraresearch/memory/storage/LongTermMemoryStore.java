@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -232,6 +233,169 @@ public class LongTermMemoryStore {
 
     public long insertAudit(AuditEntry audit) {
         return AuditSql.insert(jdbcTemplate, audit);
+    }
+
+    public List<AuditEntry> findAudit(MemoryType memoryType, long memoryId) {
+        if (!isAvailable() || memoryType == null || memoryId <= 0) {
+            return List.of();
+        }
+        var sql = """
+                SELECT id, memory_type, memory_id, candidate_id, memory_key, action,
+                       old_value, new_value, decision_factors, reason, actor, created_at
+                FROM memory_record
+                WHERE record_type='AUDIT' AND memory_type=? AND memory_id=?
+                ORDER BY created_at ASC, id ASC""";
+        try {
+            return jdbcTemplate.query(sql, AUDIT_MAPPER, memoryType.name(), memoryId);
+        } catch (DataAccessException e) {
+            log.warn("长期记忆审计读取失败（降级为空）: {}", e.getMessage());
+            degradeOnce("findAudit");
+            return List.of();
+        }
+    }
+
+    public List<MemoryRecord> query(MemoryQuery query) {
+        if (!isAvailable() || query == null || query.getType() == MemoryType.PREFERENCE) {
+            return List.of();
+        }
+        var sql = new StringBuilder("""
+                SELECT id, record_type, scope, owner_key, memory_key, task_id, conversation_id, goal,
+                       value, summary, outcome, confidence, source, evidence, artifact_refs,
+                       version, status, valid_from, updated_at, deleted_at, expires_at
+                FROM memory_record
+                WHERE record_type IN ('SEMANTIC','EPISODIC') AND status='ACTIVE'""");
+        var args = new ArrayList<Object>();
+        if (query.getType() != null) {
+            sql.append(" AND record_type=?");
+            args.add(query.getType().name());
+        }
+        if (query.getScope() != null) {
+            sql.append(" AND scope=?");
+            args.add(query.getScope().name());
+        }
+        if (StrUtil.isNotBlank(query.getOwnerKey())) {
+            sql.append(" AND owner_key=?");
+            args.add(query.getOwnerKey());
+        }
+        if (StrUtil.isNotBlank(query.getMemoryKey())) {
+            sql.append(" AND memory_key=?");
+            args.add(query.getMemoryKey());
+        }
+        if (StrUtil.isNotBlank(query.getKeyword())) {
+            sql.append(" AND (value ILIKE ? OR summary ILIKE ? OR goal ILIKE ?)");
+            var like = "%" + query.getKeyword() + "%";
+            args.add(like);
+            args.add(like);
+            args.add(like);
+        }
+        sql.append(" ORDER BY updated_at DESC LIMIT ? OFFSET ?");
+        args.add(Math.max(1, query.getLimit()));
+        args.add(Math.max(0, query.getOffset()));
+        try {
+            return jdbcTemplate.query(sql.toString(), RECORD_MAPPER, args.toArray());
+        } catch (DataAccessException e) {
+            log.warn("长期记忆查询失败（降级为空）: {}", e.getMessage());
+            degradeOnce("query");
+            return List.of();
+        }
+    }
+
+    public List<RecallHit> recall(float[] queryVector, RecallQuery query) {
+        if (!isAvailable()) {
+            throw new IllegalStateException("long-term memory unavailable");
+        }
+        if (query == null || queryVector == null || queryVector.length == 0) {
+            return List.of();
+        }
+        var requested = query.getTypes();
+        List<MemoryType> types;
+        if (requested == null || requested.isEmpty()) {
+            types = List.of(MemoryType.SEMANTIC, MemoryType.EPISODIC);
+        } else {
+            types = requested.stream()
+                    .filter(type -> type == MemoryType.SEMANTIC || type == MemoryType.EPISODIC)
+                    .distinct()
+                    .toList();
+        }
+        if (types.isEmpty()) {
+            return List.of();
+        }
+        var sql = new StringBuilder("""
+                SELECT id, record_type, memory_key, COALESCE(value, summary) AS hit_value,
+                       1 - (embedding <=> ?::vector) AS score, confidence, source, updated_at, evidence
+                FROM memory_record
+                WHERE record_type IN (""");
+        var args = new ArrayList<Object>();
+        args.add(VectorLiterals.toVectorLiteral(queryVector));
+        for (int i = 0; i < types.size(); i++) {
+            if (i > 0) {
+                sql.append(',');
+            }
+            sql.append('?');
+            args.add(types.get(i).name());
+        }
+        sql.append("""
+                ) AND status='ACTIVE' AND embedding IS NOT NULL
+                  AND 1 - (embedding <=> ?::vector) >= ?""");
+        args.add(VectorLiterals.toVectorLiteral(queryVector));
+        args.add(query.getMinScore());
+        if (StrUtil.isNotBlank(query.getConversationId())) {
+            sql.append(" AND (scope='GLOBAL' OR (scope='CONVERSATION' AND owner_key=?))");
+            args.add(query.getConversationId());
+        } else {
+            sql.append(" AND scope='GLOBAL'");
+        }
+        sql.append(" ORDER BY embedding <=> ?::vector LIMIT ?");
+        args.add(VectorLiterals.toVectorLiteral(queryVector));
+        args.add(Math.max(1, query.getTopK()));
+        return jdbcTemplate.query(sql.toString(), HIT_MAPPER, args.toArray());
+    }
+
+    private static final RowMapper<AuditEntry> AUDIT_MAPPER = LongTermMemoryStore::mapAudit;
+
+    private static final RowMapper<RecallHit> HIT_MAPPER = (rs, rowNum) -> RecallHit.builder()
+            .type(enumOf(MemoryType.class, rs.getString("record_type")))
+            .id(rs.getLong("id"))
+            .memoryKey(rs.getString("memory_key"))
+            .value(rs.getString("hit_value"))
+            .score(rs.getDouble("score"))
+            .confidence(rs.getDouble("confidence"))
+            .source(enumOf(MemorySource.class, rs.getString("source")))
+            .updatedAt(epoch(rs.getTimestamp("updated_at")))
+            .evidence(readEvidence(rs.getString("evidence")))
+            .build();
+
+    private static AuditEntry mapAudit(ResultSet rs, int rowNum) throws SQLException {
+        return AuditEntry.builder()
+                .auditId(rs.getLong("id"))
+                .memoryType(enumOf(MemoryType.class, rs.getString("memory_type")))
+                .memoryId(nullableLong(rs, "memory_id"))
+                .candidateId(rs.getString("candidate_id"))
+                .memoryKey(rs.getString("memory_key"))
+                .action(enumOf(AuditAction.class, rs.getString("action")))
+                .oldValue(rs.getString("old_value"))
+                .newValue(rs.getString("new_value"))
+                .decisionFactors(readDecisionFactors(rs.getString("decision_factors")))
+                .reason(rs.getString("reason"))
+                .actor(rs.getString("actor"))
+                .createdAt(epoch(rs.getTimestamp("created_at")))
+                .build();
+    }
+
+    private static AuditEntry.DecisionFactors readDecisionFactors(String json) {
+        if (StrUtil.isBlank(json)) {
+            return null;
+        }
+        try {
+            return JSONUtil.toBean(json, AuditEntry.DecisionFactors.class);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Long nullableLong(ResultSet rs, String column) throws SQLException {
+        var value = rs.getLong(column);
+        return rs.wasNull() ? null : value;
     }
 
     private long insertRecord(MemoryRecord record, float[] embedding) {
