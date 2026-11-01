@@ -24,4 +24,16 @@ public class MemoryConfig {
     public PromotionProperties promotionProperties() {
         return new PromotionProperties();
     }
+
+    @Bean
+    @ConfigurationProperties(prefix = "xtfcg.ai.memory.long-term")
+    public LongTermMemoryProperties longTermMemoryProperties() {
+        return new LongTermMemoryProperties();
+    }
+
+    @Bean
+    @ConfigurationProperties(prefix = "xtfcg.ai.memory.preference")
+    public PreferenceProperties preferenceProperties() {
+        return new PreferenceProperties();
+    }
 }
