@@ -673,21 +673,27 @@ AdmissionDecision evaluate(MemoryCandidate candidate, SessionState session)
 ### 7.5 LongTermMemoryService
 
 ```text
-RecallResult recall(RecallQuery query)
-WriteResult apply(MemoryCandidate candidate, AdmissionDecision decision)
-Optional<MemoryRecord> get(MemoryType type, long id)
-List<MemoryRecord> query(MemoryQuery query)
-List<AuditEntry> audit(MemoryType type, long id)
-DeleteResult delete(MemoryType type, long id, String actor, String reason, boolean purge)
+LongTermMemoryService {
+  RecallResult recall(RecallQuery query)
+  WriteResult apply(MemoryCandidate candidate, AdmissionDecision decision)
+  Optional<MemoryRecord> get(MemoryType type, long id)
+  List<MemoryRecord> query(MemoryQuery query)
+  List<AuditEntry> audit(MemoryType type, long id)
+  DeleteResult delete(MemoryType type, long id, String actor, String reason, boolean purge)
+  Long auditRejection(MemoryCandidate candidate, AdmissionDecision decision)
+}
 ```
 
 ```text
 RecallQuery { query, conversationId, types[], topK, minScore, maxChars }
+MemoryQuery { type, scope, ownerKey, memoryKey, keyword, limit, offset }
 RecallHit { type, id, memoryKey, value, score, confidence, source, updatedAt, evidence[] }
 RecallResult { hits[], omitted, degraded }
 WriteResult { outcome: INSERTED | UPDATED | DUPLICATE | REJECTED_CONFLICT |
                         REJECTED_POLICY | FAILED,
               memoryId?, version?, auditId?, reason? }
+WriteOutcome = INSERTED | UPDATED | DUPLICATE | REJECTED_CONFLICT | REJECTED_POLICY | FAILED
+DeleteOutcome = SOFT_DELETED | PURGED | NOT_FOUND
 DeleteResult { outcome: SOFT_DELETED | PURGED | NOT_FOUND, auditId? }
 ```
 
@@ -699,6 +705,28 @@ DeleteResult { outcome: SOFT_DELETED | PURGED | NOT_FOUND, auditId? }
 - `recall` 只查询 `record_type IN (SEMANTIC, EPISODIC) AND status=ACTIVE AND embedding IS NOT NULL`；**不查询偏好**。合并语义与情景命中，返回来源与分数；排序至少考虑相似度、置信度与时效，`scope` 先过滤再参与加权；超 `maxChars` 时按契约裁剪并标记 `omitted`。
 - `query` 只返回 `record_type IN (SEMANTIC, EPISODIC)` 的业务行；`audit` 强制 `record_type='AUDIT'` 过滤，不得误扫业务行。
 - 库不可用时 `recall` 返回 `degraded=true` 的空结果；`apply` 返回 `FAILED`。
+
+```text
+实现约定（Stage 5）：
+- `recall` 只查 `SEMANTIC / EPISODIC`；`PREFERENCE` 一律过滤。`scope` 先按可见性过滤（`GLOBAL` + 当前 `CONVERSATION`），再按相似度、置信度、更新时间排序，最后受 `maxChars` 裁剪并标记 `omitted`。
+- `apply` 只处理 `SEMANTIC / EPISODIC`；`PREFERENCE` 返回 `REJECTED_POLICY`，由 `PreferenceService` 处理。
+- 长期写入与审计写入在同一事务内；审计行固定 `record_type='AUDIT'`、`status='AUDIT'`。
+- `auditRejection` 为已裁决拒绝的候选补写 `REJECT` 审计：`memory_id` 可为空，用 `candidate_id` 关联；审计写失败只记日志，不影响主任务。
+- `MemoryQuery.type` 为空表示语义/情景全部；`PREFERENCE` 查询返回空。
+- 旧 `research_memory` 与 `CHAT:*` 迁移留到 Stage 6，本阶段不改运行时读写。
+```
+
+### 7.5.1 LongTermMaintenanceService
+
+```text
+CleanupReport cleanup()
+```
+
+契约：
+
+- 按 `long-term.episodic-retention-days` / `long-term.audit-retention-days` 清理过期情景记录与审计行。
+- 清理本身必须在同一事务内写一条 `PURGE` 审计，注明清理条数；无删除时不写审计。
+- 库不可用时返回全零报告，不抛出异常。
 
 ### 7.6 PreferenceService
 
