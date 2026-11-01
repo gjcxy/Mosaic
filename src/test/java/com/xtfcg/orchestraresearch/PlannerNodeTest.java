@@ -5,14 +5,17 @@ import com.xtfcg.orchestraresearch.agent.node.PlannerNode;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.memory.TaskCheckpoint;
 import com.xtfcg.orchestraresearch.memory.TaskCheckpointStore;
+import com.xtfcg.orchestraresearch.memory.api.ContextBlock;
+import com.xtfcg.orchestraresearch.memory.api.ContextBundle;
+import com.xtfcg.orchestraresearch.memory.api.ContextSection;
+import com.xtfcg.orchestraresearch.memory.api.MemorySession;
+import com.xtfcg.orchestraresearch.memory.api.TaskMemoryCoordinator;
+import com.xtfcg.orchestraresearch.memory.config.ContextProperties;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.chat.memory.ChatMemory;
-import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -177,36 +180,34 @@ class PlannerNodeTest {
                 "列表末尾必须是记忆栅栏标记");
     }
 
-    /**
-     * 记忆栅栏排布：历史必须落在栅栏标记之后。
-     * 修复前按"末尾是当前任务"的旧契约插在 size()-1，而这里末尾是栅栏标记，
-     * 历史被挤到记忆区外紧贴当前任务（实测：追问"总结刚才的报告"会重跑整条采集链）。
-     */
     @Test
-    void historyIsInjectedInsideMemoryFence() throws Exception {
+    void memoryContextIsInjectedInsideMemoryFence() throws Exception {
         PlannerNode node = (PlannerNode) applicationContext.getBean("planningAgent", sessionWithId("conv-fence"));
-        ChatMemory chatMemory = mock(ChatMemory.class);
-        when(chatMemory.get("conv-fence")).thenReturn(List.of(
-                new UserMessage("收集2026年医疗发展趋势，制作一份报告"),
-                new AssistantMessage("审核通过，报告文件ID：29d3fbdc52ad4ce0bc83df3b03b33d07")));
-        ReflectionTestUtils.setField(node, "chatMemory", chatMemory);
+        TaskMemoryCoordinator coordinator = mock(TaskMemoryCoordinator.class);
+        var bundle = ContextBundle.builder().blocks(List.of(ContextBlock.builder()
+                .section(ContextSection.RECENT_TURNS)
+                .content("用户: 上一轮问题\n助手: 上一轮结果")
+                .build())).build();
+        when(coordinator.assemble(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyInt())).thenReturn(bundle);
+        ReflectionTestUtils.setField(node, "taskMemoryCoordinator", coordinator);
+        ReflectionTestUtils.setField(node, "contextProperties", new ContextProperties());
+        ReflectionTestUtils.setField(node, "taskMemorySession", MemorySession.builder()
+                .conversationId("conv-fence").taskId("task-1").userText("总结刚才的报告").build());
 
         List<Message> inputList = new LinkedList<>();
         Method addInitInput = PlannerNode.class.getDeclaredMethod("addInitInput", List.class, String.class);
         addInitInput.setAccessible(true);
-        addInitInput.invoke(node, inputList, "用一句话总结刚才的报告内容");
-
-        Method inject = ReActBaseAgent.class.getDeclaredMethod("injectDialogueHistory", List.class);
+        addInitInput.invoke(node, inputList, "总结刚才的报告");
+        Method inject = ReActBaseAgent.class.getDeclaredMethod("injectMemoryContext", List.class);
         inject.setAccessible(true);
         inject.invoke(node, inputList);
 
-        // 真实排布：system → 当前任务 → 记忆栅栏起 → 上一轮用户输入 → 上一轮结果
-        assertEquals(5, inputList.size());
-        assertTrue(inputList.get(1).getText().contains("用一句话总结刚才的报告内容"), "当前任务应在第二位");
-        assertEquals(ReActBaseAgent.MEMORY_FENCE_START, inputList.get(2).getText(),
-                "历史必须插在栅栏标记之后（修复前此处是上一轮的用户输入）");
-        assertEquals("收集2026年医疗发展趋势，制作一份报告", inputList.get(3).getText());
-        assertInstanceOf(AssistantMessage.class, inputList.get(4));
+        assertEquals(4, inputList.size());
+        assertTrue(inputList.get(1).getText().contains("总结刚才的报告"));
+        assertEquals(ReActBaseAgent.MEMORY_FENCE_START, inputList.get(2).getText());
+        assertInstanceOf(SystemMessage.class, inputList.get(3));
+        assertTrue(inputList.get(3).getText().contains("上一轮问题"));
     }
 
     // ==================== 任务断点（检查点） ====================

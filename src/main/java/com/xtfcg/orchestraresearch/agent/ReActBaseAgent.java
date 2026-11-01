@@ -11,10 +11,10 @@ import com.xtfcg.orchestraresearch.agent.bean.ReActInput;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.config.ReActConfig;
-import com.xtfcg.orchestraresearch.memory.ResearchMemoryService;
+import com.xtfcg.orchestraresearch.memory.api.*;
+import com.xtfcg.orchestraresearch.memory.config.ContextProperties;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;
-import org.springframework.ai.chat.memory.ChatMemory;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -66,12 +66,13 @@ public abstract class ReActBaseAgent extends BaseAgent{
     // 注入 AiConfig 中定义的 chatClient（绑定 mainAgentModel）
     @Resource(name = "chatClient")
     private ChatClient chatClient;
-    // 对话记忆（AiConfig 中基于 Redis 的 ConsolidatingChatMemory，预算制），用户轮次粒度读写
+    // 统一记忆入口（入口 Agent 启用；子 Agent 不启用，避免污染会话记忆）
     @Resource
-    protected ChatMemory chatMemory;
-    // 长期研究记忆（跨会话的结论沉淀与检索；任务结束后写入，规划前检索注入）
+    protected TaskMemoryCoordinator taskMemoryCoordinator;
     @Resource
-    private ResearchMemoryService researchMemoryService;
+    private ContextProperties contextProperties;
+    protected MemorySession taskMemorySession;
+    private SystemMessage memoryContextMessage;
     /** 记忆开关：仅入口 Agent（Planner）启用；子 Agent 与入口共用会话对象，开启会把子任务污染进对话历史 */
     private boolean dialogueMemoryEnabled;
 
@@ -116,159 +117,177 @@ public abstract class ReActBaseAgent extends BaseAgent{
         this.currentStep = 1;
         // 初始化动作列表
         this.initActionMap();
+        // 统一记忆：开始任务（生成 taskId、根分区、恢复视图）
+        this.taskMemorySession = this.beginMemory(task);
+        this.memoryContextMessage = null;
         // 定义输入消息列表
         List<Message> inputList = new LinkedList<>();
         // 将当前任务加入到列表中
         this.addInitInput(inputList, task);
-        // 注入长期研究记忆（跨会话的历史成果，落在记忆栅栏之后、历史对话之前）
-        this.injectLongTermMemory(inputList, task);
-        // 注入历史对话（addInitInput 契约：列表末尾为记忆栅栏标记，历史追加其后）
-        this.injectDialogueHistory(inputList);
+        // 首次装配记忆区（栅栏之后）
+        this.injectMemoryContext(inputList);
 
         // 定义token计数器
         var tokenCount = new AtomicLong(0L);
 
-        // 如果没有标记为停止，并且当前的步骤小于等于最大步骤，且未收到取消请求
-        while (!this.agentStop && this.currentStep <= this.reActConfig.getMaxStep() && !this.sessionCancelled()) {
-            this.buildCurrentParse(inputList);
-            this.callingLLM(inputList, tokenCount);
-            log.info("step:{},tokenCount:{}", this.currentStep, tokenCount.get());
-            log.info("[{}👆]------------------", getClass().getSimpleName());
-            this.currentStep++;
-        }
+        try {
+            // 如果没有标记为停止，并且当前的步骤小于等于最大步骤，且未收到取消请求
+            while (!this.agentStop && this.currentStep <= this.reActConfig.getMaxStep() && !this.sessionCancelled()) {
+                this.buildCurrentParse(inputList);
+                // 每次 LLM 调用前重装配：工作记忆随子任务执行变化
+                this.injectMemoryContext(inputList);
+                this.callingLLM(inputList, tokenCount);
+                log.info("step:{},tokenCount:{}", this.currentStep, tokenCount.get());
+                log.info("[{}👆]------------------", getClass().getSimpleName());
+                this.currentStep++;
+            }
 
-        // 取消请求：循环在下一个轮次边界退出，抛取消信号由顶层收尾
-        // （置于 saveDialogue 之前——半途结果不落记忆）
-        if (this.sessionCancelled()) {
-            log.info("[{}] 收到取消请求，任务终止", getClass().getSimpleName());
-            throw new TaskCancelledException();
-        }
+            // 取消请求：循环在下一个轮次边界退出，抛取消信号由顶层收尾
+            if (this.sessionCancelled()) {
+                log.info("[{}] 收到取消请求，任务终止", getClass().getSimpleName());
+                throw new TaskCancelledException();
+            }
 
-        // 最后一步检查（取消时不强制收尾——任务已被终止，不再发起新的 LLM 调用）
-        if (this.currentStep >= this.reActConfig.getMaxStep() && !this.agentStop && !this.sessionCancelled()){
-            String text = """
-                    注意，你的执行已达到最大步数限制，请立即使用done操作返回截至到目前的工作成果，
-                    需要包含具体的内容，不允许任何省略，最后总结尚未完成的任务并对遇到的问题加以说明
-                    """;
-            inputList.add(new UserMessage(text));
-            this.callingLLM(inputList, tokenCount);
+            // 最后一步检查（取消时不强制收尾——任务已被终止，不再发起新的 LLM 调用）
+            if (this.currentStep >= this.reActConfig.getMaxStep() && !this.agentStop && !this.sessionCancelled()) {
+                String text = """
+                        注意，你的执行已达到最大步数限制，请立即使用done操作返回截至到目前的工作成果，
+                        需要包含具体的内容，不允许任何省略，最后总结尚未完成的任务并对遇到的问题加以说明
+                        """;
+                inputList.add(new UserMessage(text));
+                this.injectMemoryContext(inputList);
+                this.callingLLM(inputList, tokenCount);
+            }
+            // 任务正常结束：统一保存短期记忆、工作记忆终态、晋升与审计
+            this.finishMemory();
+            return finalResult;
+        } catch (TaskCancelledException e) {
+            this.cancelMemory("用户取消");
+            throw e;
+        } catch (RuntimeException e) {
+            this.cancelMemory("任务失败: " + e.getMessage());
+            throw e;
         }
-        // 保存本轮对话（用户输入 + 最终结果），供同一会话后续轮次引用
-        this.saveDialogue(task, finalResult);
-        return finalResult;
     }
 
     /**
-     * 注入历史对话到消息列表（用户轮次粒度，conversationId 为空时跳过）。
-     * <p>
-     * 仅注入用户轮次与最终结果（不注入 ReAct 循环内部的过程消息），
-     * 使模型能看到同一会话之前的用户输入与助手产出。
-     * <p>
-     * 位置契约：追加到栅栏标记（{@link #MEMORY_FENCE_START}）之后。插到它之前，
-     * 历史会落到记忆区外、紧贴当前任务被模型读成同轮指令。
+     * 开始任务记忆（仅入口 Agent，conversationId 为空时跳过）。
      */
-    void injectDialogueHistory(List<Message> inputList) {
-        if (!dialogueMemoryEnabled || chatMemory == null || inputList.isEmpty()) {
-            return;
+    MemorySession beginMemory(String task) {
+        if (!dialogueMemoryEnabled || taskMemoryCoordinator == null || messageSession == null) {
+            return null;
         }
         var conversationId = memoryConversationId();
         if (StrUtil.isBlank(conversationId)) {
+            return null;
+        }
+        try {
+            return taskMemoryCoordinator.begin(conversationId, messageSession.getUserId(), task);
+        } catch (Exception e) {
+            log.warn("任务记忆初始化失败（本次无记忆）: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 装配并原位替换记忆区 SystemMessage（栅栏之后；TASK 区块不重复注入）。
+     */
+    void injectMemoryContext(List<Message> inputList) {
+        if (taskMemorySession == null || taskMemoryCoordinator == null || inputList == null) {
             return;
         }
         try {
-            var history = chatMemory.get(conversationId);
-            if (CollUtil.isEmpty(history)) {
+            var budget = contextProperties == null ? 0 : contextProperties.getTokenBudget();
+            var bundle = taskMemoryCoordinator.assemble(taskMemorySession, budget);
+            var text = MemoryContextRenderer.render(bundle);
+            if (memoryContextMessage != null) {
+                inputList.remove(memoryContextMessage);
+                memoryContextMessage = null;
+            }
+            if (StrUtil.isBlank(text)) {
                 return;
             }
-            // addInitInput 契约：列表末尾是记忆栅栏标记，历史追加到它之后（栅栏内）
-            inputList.addAll(history);
-            log.info("已注入 {} 条历史对话（conversationId={}）", history.size(), conversationId);
+            var message = new SystemMessage(text);
+            inputList.add(memoryFenceInsertIndex(inputList), message);
+            memoryContextMessage = message;
         } catch (Exception e) {
-            // 记忆故障不阻断对话，仅失去历史上下文
-            log.warn("对话历史注入失败（本次对话继续，无历史）: {}", e.getMessage());
+            log.warn("记忆上下文注入失败（本次无记忆区）: {}", e.getMessage());
         }
     }
 
     /**
-     * 保存本轮对话到记忆（用户输入 + 最终结果，结果为空时仅存用户输入）。
-     * ReAct 循环内部的过程消息（思考/工具调用）不落库，避免记忆被内部细节污染。
-     * <p>
-     * 同时沉淀长期研究记忆（任务 + 最终结果摘要）：跨会话可被后续任务检索到，
-     * 避免同类研究每次从零开始。写入失败只记日志，不影响短期记忆保存。
+     * 正常收尾：保存短期记忆、工作记忆终态、晋升与审计。
      */
-    void saveDialogue(String task, String finalResult) {
-        if (!dialogueMemoryEnabled || chatMemory == null) {
-            return;
-        }
-        var conversationId = memoryConversationId();
-        if (StrUtil.isBlank(conversationId)) {
+    void finishMemory() {
+        if (taskMemorySession == null || taskMemoryCoordinator == null) {
+            taskMemorySession = null;
+            memoryContextMessage = null;
             return;
         }
         try {
-            var messages = new ArrayList<Message>();
-            messages.add(new UserMessage(task));
-            if (StrUtil.isNotBlank(finalResult)) {
-                messages.add(new AssistantMessage(finalResult));
-            }
-            chatMemory.add(conversationId, messages);
-            log.info("已保存本轮对话到记忆（conversationId={}）", conversationId);
+            taskMemoryCoordinator.onTaskFinished(taskMemorySession, TaskOutcome.builder()
+                    .finalResult(finalResult)
+                    .status(TaskStatus.SUCCEEDED)
+                    .build());
         } catch (Exception e) {
-            log.warn("对话记忆保存失败（不影响本轮结果）: {}", e.getMessage());
-        }
-        recordLongTermMemory(task, finalResult, conversationId);
-    }
-
-    /**
-     * 把本轮任务沉淀进长期研究记忆（截断、嵌入、落库都在 {@link ResearchMemoryService} 内完成）。
-     * 守卫：未开启对话记忆 / 服务未注入（单元测试替身）/ 结果为空（取消或失败）时不写。
-     */
-    private void recordLongTermMemory(String task, String finalResult, String conversationId) {
-        if (researchMemoryService == null || StrUtil.isBlank(finalResult)) {
-            return;
-        }
-        try {
-            researchMemoryService.recordMemory(task, finalResult, conversationId);
-        } catch (Exception e) {
-            // 双保险：ResearchMemoryService 自身已吞异常，这里再兜一层，确保记忆写入永不打断主流程
-            log.warn("长期研究记忆写入失败（不影响本轮结果）: {}", e.getMessage());
+            log.warn("任务记忆收尾失败（不影响结果）: {}", e.getMessage());
+        } finally {
+            taskMemorySession = null;
+            memoryContextMessage = null;
         }
     }
 
     /**
-     * 注入长期研究记忆：按当前任务检索历史研究成果，命中则以一条 SystemMessage
-     * 插入到记忆栅栏（{@link #MEMORY_FENCE_START}）之后——与历史对话同区，
-     * 但用"背景参考、不是当前指令"的前缀明确角色，防模型读成同轮任务。
-     * <p>
-     * 位置契约：先于 {@link #injectDialogueHistory} 调用时，本块紧贴栅栏，
-     * 对话历史排在其后；服务未注入（单元测试替身）/未开启/无命中时静默跳过。
+     * 取消/失败收尾：只写终态与未完成标记，不晋升、不写对话轮次。
      */
-    void injectLongTermMemory(List<Message> inputList, String task) {
-        if (!dialogueMemoryEnabled || researchMemoryService == null || inputList == null || inputList.isEmpty()) {
-            return;
-        }
-        var conversationId = memoryConversationId();
-        if (StrUtil.isBlank(conversationId)) {
+    void cancelMemory(String reason) {
+        if (taskMemorySession == null || taskMemoryCoordinator == null) {
+            taskMemorySession = null;
+            memoryContextMessage = null;
             return;
         }
         try {
-            var hits = researchMemoryService.retrieve(task, conversationId);
-            if (CollUtil.isEmpty(hits)) {
-                return;
-            }
-            var memoryBlock = new SystemMessage(ResearchMemoryService.formatForInjection(hits));
-            // 栅栏之后插入：找最后一个栅栏标记（找不到时退化为插到列表末尾）
-            int insertIndex = 0;
-            for (int i = 0; i < inputList.size(); i++) {
-                if (StrUtil.equals(inputList.get(i).getText(), MEMORY_FENCE_START)) {
-                    insertIndex = i + 1;
-                }
-            }
-            inputList.add(insertIndex, memoryBlock);
-            log.info("已注入 {} 条长期研究记忆（conversationId={}）", hits.size(), conversationId);
+            taskMemoryCoordinator.onTaskCancelled(taskMemorySession, reason);
         } catch (Exception e) {
-            // 长期记忆故障不阻断对话，仅失去历史成果参考
-            log.warn("长期研究记忆注入失败（本次对话继续，无历史记忆）: {}", e.getMessage());
+            log.warn("任务记忆取消收尾失败（不影响结果）: {}", e.getMessage());
+        } finally {
+            taskMemorySession = null;
+            memoryContextMessage = null;
         }
+    }
+
+    protected void onMemoryStepStarted(String groupId, String batchId, int ordinal,
+                                       int round, String writer, String taskText) {
+        if (taskMemorySession == null || taskMemoryCoordinator == null) {
+            return;
+        }
+        try {
+            taskMemoryCoordinator.onStepStarted(taskMemorySession, groupId, batchId,
+                    ordinal, round, writer, taskText);
+        } catch (Exception e) {
+            log.warn("工作记忆步骤初始化失败（任务继续）: {}", e.getMessage());
+        }
+    }
+
+    protected void onMemoryStepCompleted(PartitionWrite write) {
+        if (taskMemorySession == null || taskMemoryCoordinator == null || write == null) {
+            return;
+        }
+        try {
+            taskMemoryCoordinator.onStepCompleted(taskMemorySession, write);
+        } catch (Exception e) {
+            log.warn("工作记忆步骤写入失败（任务继续）: {}", e.getMessage());
+        }
+    }
+
+    private static int memoryFenceInsertIndex(List<Message> inputList) {
+        int index = inputList.size();
+        for (int i = 0; i < inputList.size(); i++) {
+            if (StrUtil.equals(inputList.get(i).getText(), MEMORY_FENCE_START)) {
+                index = i + 1;
+            }
+        }
+        return index;
     }
 
     /**
