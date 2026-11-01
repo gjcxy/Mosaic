@@ -235,6 +235,45 @@ public class LongTermMemoryStore {
         return AuditSql.insert(jdbcTemplate, audit);
     }
 
+    @Transactional
+    public int purgeExpiredEpisodic(long cutoff) {
+        if (!isAvailable()) {
+            return 0;
+        }
+        var removed = jdbcTemplate.update("""
+                DELETE FROM memory_record
+                WHERE record_type='EPISODIC' AND updated_at < ?""", timestamp(cutoff));
+        if (removed > 0) {
+            insertAudit(AuditEntry.builder()
+                    .memoryType(MemoryType.EPISODIC)
+                    .action(AuditAction.PURGE)
+                    .reason("清理过期情景记忆 " + removed + " 条")
+                    .actor("system")
+                    .createdAt(System.currentTimeMillis())
+                    .build());
+        }
+        return removed;
+    }
+
+    @Transactional
+    public int purgeExpiredAudit(long cutoff) {
+        if (!isAvailable()) {
+            return 0;
+        }
+        var removed = jdbcTemplate.update("""
+                DELETE FROM memory_record
+                WHERE record_type='AUDIT' AND created_at < ?""", timestamp(cutoff));
+        if (removed > 0) {
+            insertAudit(AuditEntry.builder()
+                    .action(AuditAction.PURGE)
+                    .reason("清理过期审计记录 " + removed + " 条")
+                    .actor("system")
+                    .createdAt(System.currentTimeMillis())
+                    .build());
+        }
+        return removed;
+    }
+
     public List<AuditEntry> findAudit(MemoryType memoryType, long memoryId) {
         if (!isAvailable() || memoryType == null || memoryId <= 0) {
             return List.of();
