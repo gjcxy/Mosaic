@@ -38,6 +38,8 @@ public class WebSocketServiceImpl implements WebSocketService {
         var wsSession = this.wsSessionManagement.sessionDialog(sessionId);
         // 客户端可带跨连接复用的记忆会话标识：同一个 conversationId 的多次连接共享 Redis 记忆
         wsSession.setConversationId(message.getConversationId());
+        // 客户端可带用户标识（GLOBAL 偏好归属）；非法/未传时由 WSSession 归一为 null
+        wsSession.setUserId(message.getUserId());
         // 会话级并发守卫：上一任务仍在执行时拒绝新消息（不入队），
         // 防两线程共享会话队列乱序消费、双重 clean()、双 Planner 并发污染 Redis 记忆
         if (!wsSession.tryStartTask()) {

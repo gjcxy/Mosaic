@@ -39,6 +39,8 @@ public class WSSession implements MessageSession{
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
     // 记忆会话标识（客户端传入、跨连接复用）：非空时 getId() 用它，否则回退连接 ID
     private volatile String conversationId;
+    // 客户端可选用户标识（GLOBAL 偏好归属）：非法/空值按未传处理
+    private volatile String userId;
 
     /**
      * 尝试占用本会话执行新任务（CAS）。
@@ -89,6 +91,27 @@ public class WSSession implements MessageSession{
             return;
         }
         this.conversationId = candidate;
+    }
+
+    @Override
+    public void setUserId(String userId) {
+        var candidate = userId == null ? null : userId.trim();
+        if (candidate == null || candidate.isEmpty()) {
+            this.userId = null;
+            return;
+        }
+        if (!VALID_CONVERSATION_ID.matcher(candidate).matches()) {
+            log.warn("会话 {} 收到非法的 userId（长度 {}），按未传处理",
+                    this.sessionIdProvicer.get(), candidate.length());
+            this.userId = null;
+            return;
+        }
+        this.userId = candidate;
+    }
+
+    @Override
+    public String getUserId() {
+        return this.userId;
     }
 
     @Override
