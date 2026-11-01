@@ -1159,15 +1159,15 @@ user_preference {
 
 ## 14. 实施边界
 
-本轮只改设计，不写实现代码。下次按以下模块顺序拆实施计划：
+实施状态（2026-11-01）：第 1-6 项已完成并提交，第 7 项待做；进度与提交号见 `docs/superpowers/STATUS.md`。
 
-1. `memory.api` 契约与 `TaskState / GroupPartition / PartitionWrite / SessionState / MemoryCandidate / UserPreference` 数据模型；
-2. 工作记忆：分区存储、单写者校验（含 Planner 批内 `groupId` 断言）、确定性合并、`ResumeView`、实体追踪；`TaskSnapshot` 仅内部缓存；
-3. 短期记忆：`SessionState` 存储、20 条原文窗口、滚动摘要并存、overflow 重试；
-4. 晋升：候选提取、准入规则（含偏好）、六类演示场景；
-5. 长期记忆：`memory_record` 单表、`user_preference` 表、冲突裁决、审计、删除；
-6. 上下文装配与 Agent 接线：固定段顺序、偏好注入、记忆栅栏、每次调用重装配；
-7. 调试 REST、演示接口与测试。
+- [x] 1. `memory.api` 契约与 `TaskState / GroupPartition / PartitionWrite / SessionState / MemoryCandidate / UserPreference` 数据模型；
+- [x] 2. 工作记忆：分区存储、单写者校验（含 Planner 批内 `groupId` 断言）、确定性合并、`ResumeView`、实体追踪；`TaskSnapshot` 仅内部缓存；
+- [x] 3. 短期记忆：`SessionState` 存储、20 条原文窗口、滚动摘要并存、overflow 重试；
+- [x] 4. 晋升：候选提取、准入规则（含偏好）、六类演示场景；
+- [x] 5. 长期记忆：`memory_record` 单表、`user_preference` 表、冲突裁决、审计、删除；
+- [x] 6. 上下文装配与 Agent 接线：固定段顺序、偏好注入、记忆栅栏、每次调用重装配；
+- [ ] 7. 调试 REST、演示接口与测试。
 
 每步保持契约不变；如实现中发现契约需要调整，先改本文档再改代码。
 
