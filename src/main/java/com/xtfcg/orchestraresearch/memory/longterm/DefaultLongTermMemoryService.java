@@ -274,8 +274,6 @@ public class DefaultLongTermMemoryService implements LongTermMemoryService {
         return text.substring(0, maxChars - 1) + "…";
     }
 
-    // ===== 读/删方法在 Task 7/8 替换；本任务先保留空实现保证编译 =====
-
     @Override
     public RecallResult recall(RecallQuery query) {
         if (!props.isEnabled() || query == null || StrUtil.isBlank(query.getQuery())) {
@@ -329,21 +327,59 @@ public class DefaultLongTermMemoryService implements LongTermMemoryService {
 
     @Override
     public Optional<MemoryRecord> get(MemoryType type, long id) {
-        return Optional.empty();
+        if (type == null || type == MemoryType.PREFERENCE || id <= 0) {
+            return Optional.empty();
+        }
+        return store.findById(type, id);
     }
 
     @Override
     public List<MemoryRecord> query(MemoryQuery query) {
-        return List.of();
+        if (query == null || query.getType() == MemoryType.PREFERENCE) {
+            return List.of();
+        }
+        return store.query(query);
     }
 
     @Override
     public List<AuditEntry> audit(MemoryType type, long id) {
-        return List.of();
+        if (type == null || id <= 0) {
+            return List.of();
+        }
+        return store.findAudit(type, id);
     }
 
     @Override
     public DeleteResult delete(MemoryType type, long id, String actor, String reason, boolean purge) {
-        return DeleteResult.builder().outcome(DeleteOutcome.NOT_FOUND).reason("not implemented").build();
+        if (type == null || type == MemoryType.PREFERENCE || id <= 0) {
+            return notFound("仅支持语义/情景记忆");
+        }
+        var current = store.findById(type, id);
+        if (current.isEmpty() || current.get().getStatus() == MemoryStatus.DELETED) {
+            return notFound("记录不存在或已删除");
+        }
+        var audit = AuditEntries.fromRecord(current.get(),
+                purge ? AuditAction.PURGE : AuditAction.DELETE,
+                StrUtil.blankToDefault(reason, purge ? "物理删除" : "软删除"),
+                StrUtil.blankToDefault(actor, "admin"));
+        try {
+            var ok = purge
+                    ? store.purgeRecordWithAudit(id, audit)
+                    : store.softDeleteRecordWithAudit(id, System.currentTimeMillis(), audit);
+            if (!ok) {
+                return notFound("记录不存在或已删除");
+            }
+            return DeleteResult.builder()
+                    .outcome(purge ? DeleteOutcome.PURGED : DeleteOutcome.SOFT_DELETED)
+                    .auditId(audit.getAuditId())
+                    .build();
+        } catch (RuntimeException e) {
+            log.warn("长期记忆删除失败: {}", e.getMessage());
+            return notFound("存储不可用，删除未生效");
+        }
+    }
+
+    private static DeleteResult notFound(String reason) {
+        return DeleteResult.builder().outcome(DeleteOutcome.NOT_FOUND).reason(reason).build();
     }
 }
