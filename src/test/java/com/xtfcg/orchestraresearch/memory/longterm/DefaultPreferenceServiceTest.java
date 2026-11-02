@@ -230,4 +230,28 @@ class DefaultPreferenceServiceTest {
         assertThat(service.query(MemoryScope.GLOBAL, "user-1")).isEmpty();
         verify(store, times(1)).queryActive(MemoryScope.GLOBAL, "user-1");
     }
+
+    @Test
+    void applyResolvesGlobalOwnerByUserIdBeforeDefaults() {
+        var candidate = candidate();
+        candidate.setUserId("user-9");
+        props.setDefaultOwner("single-user");
+        when(store.findActive(MemoryScope.GLOBAL, "user-9", "report.language"))
+                .thenReturn(Optional.empty());
+        when(store.insertWithAudit(any(), any())).thenAnswer(invocation -> {
+            UserPreference preference = invocation.getArgument(0);
+            AuditEntry audit = invocation.getArgument(1);
+            preference.setId(20L);
+            audit.setAuditId(30L);
+            return preference;
+        });
+
+        var result = service.apply(candidate, accepted());
+
+        assertThat(result.getOutcome()).isEqualTo(WriteOutcome.INSERTED);
+        verify(store).findActive(MemoryScope.GLOBAL, "user-9", "report.language");
+        var preferenceCaptor = ArgumentCaptor.forClass(UserPreference.class);
+        verify(store).insertWithAudit(preferenceCaptor.capture(), any());
+        assertThat(preferenceCaptor.getValue().getOwnerKey()).isEqualTo("user-9");
+    }
 }

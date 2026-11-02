@@ -35,12 +35,14 @@ class LongTermDtoJsonTest {
                 .observedAt(2L)
                 .originTaskId("task-1")
                 .originConversationId("conv-1")
+                .userId("user-1")
                 .build();
 
         var restored = JSONUtil.toBean(JSONUtil.toJsonStr(original), MemoryCandidate.class);
 
         assertThat(restored.getType()).isEqualTo(MemoryType.PREFERENCE);
         assertThat(restored.getScope()).isEqualTo(MemoryScope.GLOBAL);
+        assertThat(restored.getUserId()).isEqualTo("user-1");
         assertThat(restored.getMemoryKey()).isEqualTo("report.language");
         assertThat(restored.getEvidence()).hasSize(1);
         assertThat(restored.getEvidence().get(0).getKind()).isEqualTo(EvidenceKind.MESSAGE);

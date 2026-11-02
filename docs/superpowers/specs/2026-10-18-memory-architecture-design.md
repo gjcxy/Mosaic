@@ -397,6 +397,7 @@ MemoryCandidate {
   temporary: bool
   observedAt: timestamp
   originTaskId, originConversationId
+  userId?: string           // 服务端解析的偏好归属用户（GLOBAL 偏好写入口径）
 }
 
 EvidenceRef {
@@ -754,6 +755,8 @@ List<AuditEntry> audit(long id)
 - `load` 返回当前有效偏好，按 `scope` 优先级与 `prefKey` 排序；读取失败返回空列表。
 - 同一 `(scope, ownerKey, prefKey)` 更新走冲突裁决：`USER_EXPLICIT` 新值更新并 `version+1`；低可信来源拒绝。
 - 偏好删除默认软删除；`purge=true` 物理删除并写 `PURGE` 审计。
+
+实现约定（Stage 7）：`PreferenceService.apply` 的 GLOBAL 偏好归属优先取服务端填充的 `MemoryCandidate.userId`；为空时回退 `default-owner`，仍未配置回退 `originConversationId`。调用方自报的 `ownerKey` 不参与写入归属。
 
 ### 7.7 ContextAssembler
 

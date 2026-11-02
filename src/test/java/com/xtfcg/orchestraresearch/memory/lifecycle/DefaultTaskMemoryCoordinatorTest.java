@@ -156,6 +156,7 @@ class DefaultTaskMemoryCoordinatorTest {
     void taskFinishedWritesShortTermAndPromotesAccepted() {
         var session = MemorySession.builder()
                 .conversationId("conv-1").taskId("task-1").userText("当前任务")
+                .userId("user-1")
                 .sessionState(sessionState(null))
                 .build();
         var merged = TaskState.builder().goal("当前任务").status(TaskStatus.SUCCEEDED).build();
@@ -183,7 +184,9 @@ class DefaultTaskMemoryCoordinatorTest {
         assertThat(messagesCaptor.getValue()).hasSize(2);
         verify(sessionMemoryService).mergeTaskOutcome(eq("conv-1"), any(TaskSummary.class));
         verify(longTermMemoryService).apply(eq(semantic), any());
-        verify(preferenceService).apply(eq(preference), any());
+        var preferenceCaptor = ArgumentCaptor.forClass(MemoryCandidate.class);
+        verify(preferenceService).apply(preferenceCaptor.capture(), any());
+        assertThat(preferenceCaptor.getValue().getUserId()).isEqualTo("user-1");
         verify(longTermMemoryService).auditRejection(eq(rejected), any());
 
         coordinator.onTaskFinished(session, TaskOutcome.builder()

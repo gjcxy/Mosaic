@@ -30,4 +30,6 @@ public class MemoryCandidate {
     private long observedAt;
     private String originTaskId;
     private String originConversationId;
+    /** 服务端解析的归属用户；GLOBAL 偏好写入口径，调用方自报无效。 */
+    private String userId;
 }

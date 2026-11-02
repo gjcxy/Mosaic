@@ -179,6 +179,9 @@ public class DefaultPreferenceService implements PreferenceService {
         if (candidate.getScope() == MemoryScope.CONVERSATION) {
             return StrUtil.blankToDefault(candidate.getOriginConversationId(), candidate.getOwnerKey());
         }
+        if (StrUtil.isNotBlank(candidate.getUserId())) {
+            return candidate.getUserId();
+        }
         var fallback = StrUtil.isNotBlank(props.getDefaultOwner())
                 ? props.getDefaultOwner() : candidate.getOriginConversationId();
         return StrUtil.blankToDefault(fallback, "default-owner");

@@ -257,6 +257,7 @@ public class DefaultTaskMemoryCoordinator implements TaskMemoryCoordinator {
                 try {
                     if (decision.isAccepted()) {
                         if (candidate.getType() == MemoryType.PREFERENCE) {
+                            candidate.setUserId(session.getUserId());
                             preferenceService.apply(candidate, decision);
                         } else {
                             longTermMemoryService.apply(candidate, decision);
