@@ -41,17 +41,16 @@ class MessageUtilTest {
 
     @Test
     void systemMessageMetadataSurvivesRoundTrip() {
-        // 摘要型 SystemMessage 靠 metadata 标记识别（ConsolidatingChatMemory.MEMORY_SUMMARY_KEY）。
-        // 旧实现反序列化 SYSTEM 时 new SystemMessage(text) 丢掉 metadata，标记丢失后摘要会被二次摘要
+        // metadata 必须原样往返（旧 CHAT 摘要标记等场景依赖它）
         var original = SystemMessage.builder()
                 .text("历史摘要正文")
-                .metadata(Map.<String, Object>of(ConsolidatingChatMemory.MEMORY_SUMMARY_KEY, "true"))
+                .metadata(Map.<String, Object>of("memory_summary", "true"))
                 .build();
 
         var restored = MessageUtil.toMessage(MessageUtil.toJson(original));
 
         assertThat(restored.getMessageType()).isEqualTo(MessageType.SYSTEM);
         assertThat(restored.getText()).isEqualTo("历史摘要正文");
-        assertThat(restored.getMetadata()).containsEntry(ConsolidatingChatMemory.MEMORY_SUMMARY_KEY, "true");
+        assertThat(restored.getMetadata()).containsEntry("memory_summary", "true");
     }
 }

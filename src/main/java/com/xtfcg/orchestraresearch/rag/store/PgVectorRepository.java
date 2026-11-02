@@ -85,7 +85,7 @@ public class PgVectorRepository {
             jdbcTemplate.execute(StrUtil.format("""
                     ALTER TABLE {} ADD COLUMN IF NOT EXISTS file_path VARCHAR(512)""",
                     TABLE_IMPORT_RECORD));
-            // 长期研究记忆表（记忆模块读写，见 memory/ResearchMemoryStore）
+            // 旧长期研究记忆表：只读保留，供 memory_record 一次性迁移；新写入走 memory_record
             jdbcTemplate.execute(StrUtil.format("""
                     CREATE TABLE IF NOT EXISTS {} (
                       id BIGSERIAL PRIMARY KEY,

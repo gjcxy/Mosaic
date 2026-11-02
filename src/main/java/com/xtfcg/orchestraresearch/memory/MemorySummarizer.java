@@ -16,8 +16,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 对话摘要器：把一段即将被短期记忆淘汰的旧对话压成一条摘要（供
- * {@link ConsolidatingChatMemory} 压缩预算、同步沉淀长期研究记忆）。
+ * 对话摘要器：把一段即将被短期记忆淘汰的旧对话压成一条摘要（供短期记忆窗口压缩使用）。
  * <p>
  * 走计划模型（plan-model，强模型）——摘要是判断类任务（保留什么、丢什么）。
  * 三道守卫，任一不满足返回 null（调用方据此保留原消息）：

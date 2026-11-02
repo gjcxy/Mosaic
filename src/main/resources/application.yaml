@@ -132,8 +132,7 @@ xtfcg:
         preference-min-confidence: 0.9 # 用户偏好准入置信度
       long-term:
         enabled: true           # 长期记忆（研究结论沉淀 + 规划前检索注入）总开关
-        top-k: 3                # 旧 ResearchMemoryService 使用；已无 Agent 调用，Stage 7 清理
-        min-score: 0.55         # 检索相似度下限，旧服务与新召回共用
+        min-score: 0.55         # 长期记忆召回相似度下限
         max-summary-chars: 800  # 单条记忆摘要的最大字符数
         recall-top-k: 5         # 新长期记忆召回条数上限
         episodic-retention-days: 180  # 情景记忆保留期
