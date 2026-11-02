@@ -51,6 +51,14 @@ public class DefaultPreferenceService implements PreferenceService {
     }
 
     @Override
+    public List<UserPreference> query(MemoryScope scope, String ownerKey) {
+        if (!props.isEnabled() || StrUtil.isBlank(ownerKey)) {
+            return List.of();
+        }
+        return store.queryActive(scope, ownerKey);
+    }
+
+    @Override
     public WriteResult apply(MemoryCandidate candidate, AdmissionDecision decision) {
         if (!props.isEnabled()) {
             return policy("用户偏好未启用");

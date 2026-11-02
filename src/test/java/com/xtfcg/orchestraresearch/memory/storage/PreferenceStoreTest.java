@@ -196,4 +196,32 @@ class PreferenceStoreTest {
         assertThatThrownBy(() -> store.insertWithAudit(preference(), audit(AuditAction.INSERT)))
                 .isInstanceOf(DataAccessResourceFailureException.class);
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void queryActiveFiltersByOwnerAndOptionalScope() {
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class), any(Object[].class)))
+                .thenAnswer(invocation -> {
+                    RowMapper<UserPreference> mapper = invocation.getArgument(1);
+                    return List.of(mapper.mapRow(preferenceRow(), 0));
+                });
+
+        var loaded = store.queryActive(MemoryScope.GLOBAL, "user-1");
+
+        assertThat(loaded).hasSize(1);
+        var sqlCaptor = ArgumentCaptor.forClass(String.class);
+        var argsCaptor = ArgumentCaptor.forClass(Object[].class);
+        verify(jdbcTemplate).query(sqlCaptor.capture(), any(RowMapper.class), argsCaptor.capture());
+        assertThat(sqlCaptor.getValue())
+                .contains("WHERE status='ACTIVE' AND owner_key=?")
+                .contains("AND scope=?")
+                .contains("ORDER BY scope ASC, pref_key ASC");
+        assertThat(argsCaptor.getValue()).containsExactly("user-1", "GLOBAL");
+    }
+
+    @Test
+    void queryActiveWithBlankOwnerReturnsEmpty() {
+        assertThat(store.queryActive(MemoryScope.GLOBAL, " ")).isEmpty();
+        verifyNoInteractions(jdbcTemplate);
+    }
 }

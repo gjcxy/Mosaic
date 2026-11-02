@@ -135,6 +135,31 @@ public class PreferenceStore {
         }
     }
 
+    public List<UserPreference> queryActive(MemoryScope scope, String ownerKey) {
+        if (!isAvailable() || StrUtil.isBlank(ownerKey)) {
+            return List.of();
+        }
+        var sql = new StringBuilder("""
+                SELECT id, scope, owner_key, pref_key, pref_value, confidence, source,
+                       evidence, version, status, valid_from, updated_at, deleted_at
+                FROM user_preference
+                WHERE status='ACTIVE' AND owner_key=?""");
+        var args = new ArrayList<Object>();
+        args.add(ownerKey);
+        if (scope != null) {
+            sql.append(" AND scope=?");
+            args.add(scope.name());
+        }
+        sql.append(" ORDER BY scope ASC, pref_key ASC");
+        try {
+            return jdbcTemplate.query(sql.toString(), MAPPER, args.toArray());
+        } catch (DataAccessException e) {
+            log.warn("用户偏好查询失败（降级为空）: {}", e.getMessage());
+            degradeOnce("queryActive");
+            return List.of();
+        }
+    }
+
     @Transactional
     public UserPreference insertWithAudit(UserPreference preference, AuditEntry audit) {
         var sql = """

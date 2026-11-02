@@ -9,6 +9,8 @@ public interface PreferenceService {
 
     List<UserPreference> load(String conversationId, String userId);
 
+    List<UserPreference> query(MemoryScope scope, String ownerKey);
+
     WriteResult apply(MemoryCandidate candidate, AdmissionDecision decision);
 
     DeleteResult delete(long id, String actor, String reason, boolean purge);

@@ -218,4 +218,16 @@ class DefaultPreferenceServiceTest {
         when(store.findAudit(20L)).thenReturn(List.of(audit));
         assertThat(service.audit(20L)).containsExactly(audit);
     }
+
+    @Test
+    void queryDelegatesUnlessDisabled() {
+        var preference = preference(1, MemoryScope.GLOBAL, "user-1", "中文");
+        when(store.queryActive(MemoryScope.GLOBAL, "user-1")).thenReturn(List.of(preference));
+
+        assertThat(service.query(MemoryScope.GLOBAL, "user-1")).containsExactly(preference);
+
+        props.setEnabled(false);
+        assertThat(service.query(MemoryScope.GLOBAL, "user-1")).isEmpty();
+        verify(store, times(1)).queryActive(MemoryScope.GLOBAL, "user-1");
+    }
 }
