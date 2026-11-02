@@ -83,7 +83,7 @@ curl "http://localhost:8090/knowledge/search?q=rag&topK=3"
 curl -X POST http://localhost:8090/knowledge/upload -F "file=@你的文档.docx"
 
 # 测试
-mvn test   # 各阶段定向测试；记忆模块 Stage 1-6 见 docs/superpowers/plans/
+mvn test   # 各阶段定向测试；记忆模块 Stage 1-7 见 docs/superpowers/plans/
 ```
 
 ## 核心模块
@@ -164,6 +164,8 @@ src/main/java/com/xtfcg/orchestraresearch/
 **长期记忆**（`memory.longterm` + `memory.storage`）：`memory_record` 单表承载语义/情景/审计，`user_preference` 非向量表承载偏好；`SemanticConflictResolver` 按来源可信度 → 置信度 → 观察时间裁决；成功任务由 `DefaultTaskMemoryCoordinator` 消费 `PromotionService` 的 accepted 候选，拒绝候选写 `REJECT` 审计。旧 `research_memory` 迁入 `task_id='legacy:{id}'` 的 `EPISODIC` 行。
 
 **上下文装配**（`memory.context` + `memory.lifecycle`）：`TaskMemoryCoordinator` 负责 `begin/onStepStarted/onStepCompleted/onTaskFinished/onTaskCancelled`；`ContextAssembler` 只读装配区块，`MemoryContextRenderer` 把除 TASK 外的区块渲染成一条 SystemMessage，放在记忆栅栏之后；每次 LLM 调用前原位刷新。
+
+**调试/演示 REST**（`xtfcg.ai.memory.debug-api.enabled=true`，默认关闭）：`/api/memory/sessions`、`/tasks`、`/long-term`、`/preferences` 提供会话/任务/分区/长期记忆/偏好的查询、审计与删除；`/api/memory/demo/{merge,promotion,conflict}` 为纯内存、确定性演示，不写库、不调用 LLM。
 
 ## 已知约束
 

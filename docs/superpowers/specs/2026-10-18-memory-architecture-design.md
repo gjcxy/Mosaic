@@ -1099,6 +1099,8 @@ user_preference {
 - 删除接口必须带 `reason`，并写入审计。
 - 偏好查询接口不得调用向量检索。
 
+实现约定（Stage 7）：控制器为 `memory.admin.MemoryAdminController`，仅 `xtfcg.ai.memory.debug-api.enabled=true` 时注册；查询/删除走各层服务，演示接口只调用 `WorkingMemoryMerger` / `AdmissionService` / `SemanticConflictResolver`，不写库、不调用 LLM；冲突演示返回的审计条目 `persisted=false`，仅供演示。
+
 ---
 
 ## 12. 配置契约
@@ -1162,7 +1164,7 @@ user_preference {
 
 ## 14. 实施边界
 
-实施状态（2026-11-01）：第 1-6 项已完成并提交，第 7 项待做；进度与提交号见 `docs/superpowers/STATUS.md`。
+实施状态（2026-11-02）：第 1-7 项已完成并提交；进度与提交号见 `docs/superpowers/STATUS.md`。
 
 - [x] 1. `memory.api` 契约与 `TaskState / GroupPartition / PartitionWrite / SessionState / MemoryCandidate / UserPreference` 数据模型；
 - [x] 2. 工作记忆：分区存储、单写者校验（含 Planner 批内 `groupId` 断言）、确定性合并、`ResumeView`、实体追踪；`TaskSnapshot` 仅内部缓存；
@@ -1170,7 +1172,7 @@ user_preference {
 - [x] 4. 晋升：候选提取、准入规则（含偏好）、六类演示场景；
 - [x] 5. 长期记忆：`memory_record` 单表、`user_preference` 表、冲突裁决、审计、删除；
 - [x] 6. 上下文装配与 Agent 接线：固定段顺序、偏好注入、记忆栅栏、每次调用重装配；
-- [ ] 7. 调试 REST、演示接口与测试。
+- [x] 7. 调试 REST、演示接口与测试；旧类清理与偏好写入 `userId` 归属。
 
 每步保持契约不变；如实现中发现契约需要调整，先改本文档再改代码。
 
