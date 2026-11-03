@@ -26,7 +26,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Repository
 public class PreferenceStore {
 
-    static final String TABLE = "user_preference";
     private static final RowMapper<UserPreference> MAPPER = PreferenceStore::mapPreference;
 
     private final JdbcTemplate jdbcTemplate;
@@ -40,34 +39,19 @@ public class PreferenceStore {
     @PostConstruct
     public void initSchema() {
         try {
-            jdbcTemplate.execute("""
-                    CREATE TABLE IF NOT EXISTS user_preference (
-                      id BIGSERIAL PRIMARY KEY,
-                      scope VARCHAR(16) NOT NULL,
-                      owner_key VARCHAR(128) NOT NULL,
-                      pref_key VARCHAR(128) NOT NULL,
-                      pref_value TEXT NOT NULL,
-                      confidence DOUBLE PRECISION,
-                      source VARCHAR(32) NOT NULL,
-                      evidence JSONB,
-                      version INT NOT NULL DEFAULT 1,
-                      status VARCHAR(16) NOT NULL,
-                      valid_from TIMESTAMPTZ,
-                      updated_at TIMESTAMPTZ,
-                      deleted_at TIMESTAMPTZ
-                    )""");
-            jdbcTemplate.execute("""
-                    CREATE UNIQUE INDEX IF NOT EXISTS uq_user_preference_active
-                    ON user_preference (scope, owner_key, pref_key)
-                    WHERE status='ACTIVE'""");
-            jdbcTemplate.execute("""
-                    CREATE INDEX IF NOT EXISTS idx_user_preference_query
-                    ON user_preference (owner_key, status, scope, pref_key)""");
-            this.available = true;
-            log.info("用户偏好表初始化成功");
+            // DDL 由 Flyway 托管；偏好写入审计依赖 memory_record，两张表都必须在
+            var tablesExist = jdbcTemplate.queryForObject("""
+                    SELECT to_regclass('public.user_preference') IS NOT NULL
+                       AND to_regclass('public.memory_record') IS NOT NULL""", Boolean.class);
+            this.available = Boolean.TRUE.equals(tablesExist);
+            if (this.available) {
+                log.info("用户偏好表初始化成功");
+            } else {
+                log.warn("用户偏好表或审计表不存在（Flyway 未执行或失败），偏好功能降级不可用");
+            }
         } catch (DataAccessException e) {
             this.available = false;
-            log.warn("用户偏好表初始化失败，偏好功能降级不可用（应用照常运行）: {}", e.getMessage());
+            log.warn("用户偏好表健康检查失败，偏好功能降级不可用（应用照常运行）: {}", e.getMessage());
         }
     }
 

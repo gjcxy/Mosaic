@@ -37,6 +37,13 @@ spring:
       connection-timeout: 5000
       # 连接池惰性初始化：DB 不可用时应用照常启动，连接按需创建（知识导入降级为不可用）
       initialization-fail-timeout: -1
+  flyway:
+    enabled: true
+    # 仅记忆表迁移；RAG 三张表仍由 PgVectorRepository 运行时维护
+    locations: classpath:db/migration
+    # 已有库（表已存在但无 Flyway 历史）从 0 基线开始，V1 使用 IF NOT EXISTS 幂等执行
+    baseline-on-migrate: true
+    baseline-version: 0
   servlet:
     multipart:
       max-file-size: 20MB

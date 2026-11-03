@@ -66,6 +66,16 @@
             <artifactId>postgresql</artifactId>
         </dependency>
 
+        <!-- Flyway：仅托管记忆表 schema（memory_record / user_preference） -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+
         <!-- Elasticsearch -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

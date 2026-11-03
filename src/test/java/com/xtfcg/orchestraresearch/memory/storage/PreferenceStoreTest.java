@@ -84,16 +84,23 @@ class PreferenceStoreTest {
     }
 
     @Test
-    void initSchemaCreatesPreferenceTableAndIndexes() {
+    void initSchemaMarksAvailableWhenRequiredTablesExist() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class))).thenReturn(true);
+
         store.initSchema();
 
-        var sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate, atLeast(3)).execute(sqlCaptor.capture());
-        var allSql = String.join("\n", sqlCaptor.getAllValues());
-        assertThat(allSql).contains("CREATE TABLE IF NOT EXISTS user_preference")
-                .contains("uq_user_preference_active")
-                .contains("idx_user_preference_query");
         assertThat(store.isAvailable()).isTrue();
+        verify(jdbcTemplate, never()).execute(anyString());
+    }
+
+    @Test
+    void initSchemaMarksUnavailableWhenRequiredTablesMissing() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class))).thenReturn(false);
+
+        store.initSchema();
+
+        assertThat(store.isAvailable()).isFalse();
+        verify(jdbcTemplate, never()).execute(anyString());
     }
 
     @Test

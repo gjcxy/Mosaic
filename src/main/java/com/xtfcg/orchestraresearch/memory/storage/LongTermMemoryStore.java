@@ -29,13 +29,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Repository
 public class LongTermMemoryStore {
 
-    static final String TABLE = "memory_record";
     private static final RowMapper<MemoryRecord> RECORD_MAPPER = LongTermMemoryStore::mapRecord;
 
     private final JdbcTemplate jdbcTemplate;
     private final VectorStoreConfig.EmbeddingModelConfig embeddingConfig;
 
     private volatile boolean available = false;
+    private volatile boolean iterativeScanSupported = false;
     private final AtomicBoolean degradedLogged = new AtomicBoolean(false);
 
     public LongTermMemoryStore(JdbcTemplate jdbcTemplate,
@@ -46,80 +46,52 @@ public class LongTermMemoryStore {
 
     @PostConstruct
     public void initSchema() {
-        var dims = embeddingConfig.getDimensions();
         try {
-            // 与 PgVectorRepository 各自幂等创建扩展：Bean 初始化顺序不保证，避免先建表时缺 vector 类型
-            jdbcTemplate.execute("CREATE EXTENSION IF NOT EXISTS vector");
-            jdbcTemplate.execute(StrUtil.format("""
-                    CREATE TABLE IF NOT EXISTS {} (
-                      id BIGSERIAL PRIMARY KEY,
-                      record_type VARCHAR(16) NOT NULL,
-                      memory_type VARCHAR(16),
-                      scope VARCHAR(16),
-                      owner_key VARCHAR(128),
-                      memory_key VARCHAR(256),
-                      task_id VARCHAR(128),
-                      conversation_id VARCHAR(128),
-                      goal TEXT,
-                      value TEXT,
-                      summary TEXT,
-                      outcome VARCHAR(16),
-                      confidence DOUBLE PRECISION,
-                      source VARCHAR(32),
-                      evidence JSONB,
-                      artifact_refs JSONB,
-                      decision_factors JSONB,
-                      status VARCHAR(16) NOT NULL,
-                      version INT NOT NULL DEFAULT 1,
-                      valid_from TIMESTAMPTZ,
-                      updated_at TIMESTAMPTZ,
-                      deleted_at TIMESTAMPTZ,
-                      expires_at TIMESTAMPTZ,
-                      embedding vector({}),
-                      action VARCHAR(16),
-                      memory_id BIGINT,
-                      candidate_id VARCHAR(128),
-                      old_value TEXT,
-                      new_value TEXT,
-                      reason TEXT,
-                      actor VARCHAR(64),
-                      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-                    )""", TABLE, dims));
-            jdbcTemplate.execute("""
-                    CREATE UNIQUE INDEX IF NOT EXISTS uq_memory_record_semantic
-                    ON memory_record (scope, owner_key, memory_key)
-                    WHERE record_type='SEMANTIC' AND status='ACTIVE'""");
-            jdbcTemplate.execute("""
-                    CREATE UNIQUE INDEX IF NOT EXISTS uq_memory_record_episodic
-                    ON memory_record (task_id)
-                    WHERE record_type='EPISODIC' AND status='ACTIVE'""");
-            jdbcTemplate.execute("""
-                    CREATE INDEX IF NOT EXISTS idx_memory_record_query
-                    ON memory_record (record_type, status, scope, updated_at)""");
-            jdbcTemplate.execute("""
-                    CREATE INDEX IF NOT EXISTS idx_memory_record_audit
-                    ON memory_record (memory_type, memory_id, created_at)
-                    WHERE record_type='AUDIT'""");
-            try {
-                jdbcTemplate.execute(StrUtil.format("""
-                        CREATE INDEX IF NOT EXISTS idx_memory_record_embedding_hnsw
-                        ON {} USING hnsw (embedding vector_cosine_ops)
-                        WHERE record_type IN ('SEMANTIC','EPISODIC') AND status='ACTIVE' AND embedding IS NOT NULL""",
-                        TABLE));
-            } catch (DataAccessException e) {
-                log.warn("长期记忆 HNSW 索引创建失败（不影响功能，仅检索变慢）: {}", e.getMessage());
+            // DDL 由 Flyway 托管，这里只做健康检查；迁移失败时应用仍可启动
+            var tableExists = jdbcTemplate.queryForObject(
+                    "SELECT to_regclass('public.memory_record') IS NOT NULL", Boolean.class);
+            if (!Boolean.TRUE.equals(tableExists)) {
+                this.available = false;
+                log.warn("长期记忆表不存在（Flyway 未执行或失败），长期记忆降级不可用");
+                return;
             }
+            this.iterativeScanSupported = detectIterativeScanSupport();
             migrateLegacyResearchMemory();
             this.available = true;
-            log.info("长期记忆表初始化成功（dimensions={}）", dims);
+            log.info("长期记忆表初始化成功（dimensions={}）", embeddingConfig.getDimensions());
         } catch (DataAccessException e) {
             this.available = false;
-            log.warn("长期记忆表初始化失败，长期记忆降级不可用（应用照常运行）: {}", e.getMessage());
+            log.warn("长期记忆表健康检查失败，长期记忆降级不可用（应用照常运行）: {}", e.getMessage());
         }
     }
 
     public boolean isAvailable() {
         return this.available;
+    }
+
+    private boolean detectIterativeScanSupport() {
+        try {
+            var version = jdbcTemplate.queryForObject(
+                    "SELECT extversion FROM pg_extension WHERE extname = 'vector'", String.class);
+            return isVectorAtLeast(version, 0, 8);
+        } catch (DataAccessException e) {
+            log.warn("无法识别 pgvector 版本，跳过 HNSW iterative scan: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private static boolean isVectorAtLeast(String version, int major, int minor) {
+        if (StrUtil.isBlank(version)) {
+            return false;
+        }
+        var parts = version.split("\\.");
+        try {
+            var actualMajor = Integer.parseInt(parts[0]);
+            var actualMinor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            return actualMajor > major || (actualMajor == major && actualMinor >= minor);
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     public Optional<MemoryRecord> findActiveSemantic(MemoryScope scope, String ownerKey, String memoryKey) {
@@ -362,6 +334,7 @@ public class LongTermMemoryStore {
         }
     }
 
+    @Transactional(readOnly = true)
     public List<RecallHit> recall(float[] queryVector, RecallQuery query) {
         if (!isAvailable()) {
             throw new IllegalStateException("long-term memory unavailable");
@@ -382,24 +355,26 @@ public class LongTermMemoryStore {
         if (types.isEmpty()) {
             return List.of();
         }
+        enableIterativeScan();
+        var vectorLiteral = VectorLiterals.toVectorLiteral(queryVector);
         var sql = new StringBuilder("""
                 SELECT id, record_type, memory_key, COALESCE(value, summary) AS hit_value,
                        1 - (embedding <=> ?::vector) AS score, confidence, source, updated_at, evidence
                 FROM memory_record
                 WHERE record_type IN (""");
         var args = new ArrayList<Object>();
-        args.add(VectorLiterals.toVectorLiteral(queryVector));
+        args.add(vectorLiteral);
         for (int i = 0; i < types.size(); i++) {
             if (i > 0) {
                 sql.append(',');
             }
-            sql.append('?');
-            args.add(types.get(i).name());
+            sql.append(typeLiteral(types.get(i)));
         }
         sql.append("""
                 ) AND status='ACTIVE' AND embedding IS NOT NULL
+                  AND (expires_at IS NULL OR expires_at > now())
                   AND 1 - (embedding <=> ?::vector) >= ?""");
-        args.add(VectorLiterals.toVectorLiteral(queryVector));
+        args.add(vectorLiteral);
         args.add(query.getMinScore());
         if (StrUtil.isNotBlank(query.getConversationId())) {
             sql.append(" AND (scope='GLOBAL' OR (scope='CONVERSATION' AND owner_key=?))");
@@ -408,9 +383,27 @@ public class LongTermMemoryStore {
             sql.append(" AND scope='GLOBAL'");
         }
         sql.append(" ORDER BY embedding <=> ?::vector LIMIT ?");
-        args.add(VectorLiterals.toVectorLiteral(queryVector));
+        args.add(vectorLiteral);
         args.add(Math.max(1, query.getTopK()));
         return jdbcTemplate.query(sql.toString(), HIT_MAPPER, args.toArray());
+    }
+
+    // pgvector >= 0.8：避免 scope/minScore 过滤下 HNSW 召回不足
+    private void enableIterativeScan() {
+        if (!iterativeScanSupported) {
+            return;
+        }
+        jdbcTemplate.execute("LOAD 'vector'");
+        jdbcTemplate.execute("SET LOCAL hnsw.iterative_scan = strict_order");
+    }
+
+    // 用字面量而非参数：保证部分索引谓词在 generic plan 下也能被规划器证明
+    private static String typeLiteral(MemoryType type) {
+        return switch (type) {
+            case SEMANTIC -> "'SEMANTIC'";
+            case EPISODIC -> "'EPISODIC'";
+            default -> throw new IllegalArgumentException("unsupported recall type: " + type);
+        };
     }
 
     private static final RowMapper<AuditEntry> AUDIT_MAPPER = LongTermMemoryStore::mapAudit;

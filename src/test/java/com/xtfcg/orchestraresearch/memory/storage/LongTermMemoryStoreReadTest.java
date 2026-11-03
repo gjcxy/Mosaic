@@ -18,7 +18,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -176,17 +178,19 @@ class LongTermMemoryStoreReadTest {
         verify(jdbcTemplate).query(sqlCaptor.capture(), any(RowMapper.class), argsCaptor.capture());
         assertThat(sqlCaptor.getValue())
                 .contains("COALESCE(value, summary) AS hit_value")
-                .contains("record_type IN (?,?)")
+                .contains("record_type IN ('SEMANTIC','EPISODIC')")
                 .contains("status='ACTIVE' AND embedding IS NOT NULL")
+                .contains("AND (expires_at IS NULL OR expires_at > now())")
                 .contains("AND (scope='GLOBAL' OR (scope='CONVERSATION' AND owner_key=?))")
-                .contains("ORDER BY embedding <=> ?::vector LIMIT ?");
-        assertThat(argsCaptor.getValue()).hasSize(8);
+                .contains("ORDER BY embedding <=> ?::vector LIMIT ?")
+                .doesNotContain("record_type IN (?");
+        assertThat(argsCaptor.getValue()).hasSize(6);
         assertThat(argsCaptor.getValue()[0]).isEqualTo("[0.100000,0.200000]");
-        assertThat(argsCaptor.getValue()[1]).isEqualTo("SEMANTIC");
-        assertThat(argsCaptor.getValue()[2]).isEqualTo("EPISODIC");
-        assertThat(argsCaptor.getValue()[4]).isEqualTo(0.55);
-        assertThat(argsCaptor.getValue()[5]).isEqualTo("conv-1");
-        assertThat(argsCaptor.getValue()[7]).isEqualTo(5);
+        assertThat(argsCaptor.getValue()[1]).isEqualTo("[0.100000,0.200000]");
+        assertThat(argsCaptor.getValue()[2]).isEqualTo(0.55);
+        assertThat(argsCaptor.getValue()[3]).isEqualTo("conv-1");
+        assertThat(argsCaptor.getValue()[4]).isEqualTo("[0.100000,0.200000]");
+        assertThat(argsCaptor.getValue()[5]).isEqualTo(5);
     }
 
     @Test
@@ -204,9 +208,49 @@ class LongTermMemoryStoreReadTest {
         var sqlCaptor = ArgumentCaptor.forClass(String.class);
         var argsCaptor = ArgumentCaptor.forClass(Object[].class);
         verify(jdbcTemplate).query(sqlCaptor.capture(), any(RowMapper.class), argsCaptor.capture());
-        assertThat(sqlCaptor.getValue()).contains("AND scope='GLOBAL'")
+        assertThat(sqlCaptor.getValue())
+                .contains("record_type IN ('SEMANTIC')")
+                .contains("AND (expires_at IS NULL OR expires_at > now())")
+                .contains("AND scope='GLOBAL'")
                 .doesNotContain("owner_key=?");
-        assertThat(argsCaptor.getValue()).hasSize(6);
+        assertThat(argsCaptor.getValue()).hasSize(5);
+        assertThat(argsCaptor.getValue()[0]).isEqualTo("[0.100000]");
+        assertThat(argsCaptor.getValue()[1]).isEqualTo("[0.100000]");
+        assertThat(argsCaptor.getValue()[2]).isEqualTo(0.5);
+        assertThat(argsCaptor.getValue()[3]).isEqualTo("[0.100000]");
+        assertThat(argsCaptor.getValue()[4]).isEqualTo(3);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void recallEnablesIterativeScanAfterInitWhenSupported() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class))).thenReturn(true);
+        when(jdbcTemplate.queryForObject(anyString(), eq(String.class))).thenReturn("0.8.6");
+        store.initSchema();
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class), any(Object[].class)))
+                .thenReturn(List.of());
+
+        store.recall(new float[]{0.1f}, RecallQuery.builder()
+                .query("任务").types(List.of(MemoryType.SEMANTIC)).build());
+
+        verify(jdbcTemplate).execute("LOAD 'vector'");
+        verify(jdbcTemplate).execute("SET LOCAL hnsw.iterative_scan = strict_order");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void recallSkipsIterativeScanOnOlderVectorVersion() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class))).thenReturn(true);
+        when(jdbcTemplate.queryForObject(anyString(), eq(String.class))).thenReturn("0.7.4");
+        store.initSchema();
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class), any(Object[].class)))
+                .thenReturn(List.of());
+
+        store.recall(new float[]{0.1f}, RecallQuery.builder()
+                .query("任务").types(List.of(MemoryType.SEMANTIC)).build());
+
+        verify(jdbcTemplate, never()).execute("LOAD 'vector'");
+        verify(jdbcTemplate, never()).execute("SET LOCAL hnsw.iterative_scan = strict_order");
     }
 
     @Test

@@ -39,6 +39,7 @@ flowchart LR
 | 全文检索 | Elasticsearch 8.13.4（:9201） | 混合检索全文通道 |
 | 会话记忆 | Redis（:6379, db=2） | 多轮对话上下文 |
 | 嵌入模型 | 智谱 embedding-3（1024 维） | 知识文档向量化 |
+| 数据库迁移 | Flyway 11.7.2 | 仅记忆表 `memory_record` / `user_preference` |
 | 其他 | MyBatis-Plus · Hutool · STOMP WebSocket | — |
 
 ## 快速启动
@@ -71,7 +72,7 @@ mvn spring-boot:run
 # 或 mvnw spring-boot:run（Windows）
 ```
 
-应用监听 `http://localhost:8090`。
+应用监听 `http://localhost:8090`。启动时 Flyway 自动执行 `db/migration`（当前仅记忆表）；已有库从 0 基线接入，V1 使用 `IF NOT EXISTS` 幂等执行。
 
 ### 4. 验证
 
@@ -84,6 +85,10 @@ curl -X POST http://localhost:8090/knowledge/upload -F "file=@你的文档.docx"
 
 # 测试
 mvn test   # 各阶段定向测试；记忆模块 Stage 1-7 见 docs/superpowers/plans/
+
+# 查看记忆表 schema 版本（容器名以 docker ps 为准，compose 默认为 orchestra-pgvector）
+docker exec <pgvector容器名> psql -U postgres -d knowledge_db \
+  -c "SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank;"
 ```
 
 ## 核心模块
@@ -161,7 +166,9 @@ src/main/java/com/xtfcg/orchestraresearch/
 
 **短期记忆**（`memory.shortterm`）：`MEM:SESSION:{conversationId}` 保存 `recentMessages`（20 条）、`rollingSummary`、`overflowMessages` 与 `taskRefs`；`SessionWindowReducer` 只决定淘汰哪些原文，`SessionSummaryConsolidator` 合并摘要，失败不丢消息。旧 `CHAT:*` 首次读取时由 `LegacySessionMigrator` 迁移用户/助手原文。
 
-**长期记忆**（`memory.longterm` + `memory.storage`）：`memory_record` 单表承载语义/情景/审计，`user_preference` 非向量表承载偏好；`SemanticConflictResolver` 按来源可信度 → 置信度 → 观察时间裁决；成功任务由 `DefaultTaskMemoryCoordinator` 消费 `PromotionService` 的 accepted 候选，拒绝候选写 `REJECT` 审计。旧 `research_memory` 迁入 `task_id='legacy:{id}'` 的 `EPISODIC` 行。
+**长期记忆**（`memory.longterm` + `memory.storage`）：`memory_record` 单表承载语义/情景/审计，`user_preference` 非向量表承载偏好；`SemanticConflictResolver` 按来源可信度 → 置信度 → 观察时间裁决；成功任务由 `DefaultTaskMemoryCoordinator` 消费 `PromotionService` 的 accepted 候选，拒绝候选写 `REJECT` 审计。旧 `research_memory` 迁入 `task_id='legacy:{id}'` 的 `EPISODIC` 行。召回在 SQL 侧过滤 `expires_at`（过期记录不返回），`record_type` 使用枚举字面量以稳定命中 HNSW 部分索引；pgvector ≥ 0.8 时按事务开启 `hnsw.iterative_scan = strict_order`，降低 `scope`/`min-score` 过滤导致的召回不足。
+
+**记忆表 schema（Flyway）**：`memory_record` / `user_preference` 由 `db/migration/V1__memory_schema.sql` 创建，版本记录在 `flyway_schema_history`；应用启动只做表存在性健康检查，不再运行时建表。已有库通过 `baseline-on-migrate=true`（`baseline-version=0`）接入；迁移失败只告警、应用继续启动，表不存在时相关 Store 降级。RAG 三张表仍由 `PgVectorRepository` 运行时维护。
 
 **上下文装配**（`memory.context` + `memory.lifecycle`）：`TaskMemoryCoordinator` 负责 `begin/onStepStarted/onStepCompleted/onTaskFinished/onTaskCancelled`；`ContextAssembler` 只读装配区块，`MemoryContextRenderer` 把除 TASK 外的区块渲染成一条 SystemMessage，放在记忆栅栏之后；每次 LLM 调用前原位刷新。
 
@@ -172,7 +179,9 @@ src/main/java/com/xtfcg/orchestraresearch/
 - **ES 索引名 `knowledge`**（`xtfcg.rag.index-name`）：查询与写入共用，勿单独修改一侧；索引不存在时写入侧自动创建。
 - **导入任务注册表为内存态**：任务状态接口在进程重启后仅能查到 pgvector 持久记录（PENDING/FAILED 残留会在下次启动自动重导）。
 - **Redis 依赖**：短期记忆（键 `MEM:SESSION:{conversationId}`，用户轮次粒度，存用户输入+最终结果）与工作记忆分区（`MEM:WORKING:*`）需要 Redis 在线；未启动时记忆退化为空，任务继续。记忆仅在入口 Agent（Planner）读写，子 Agent 不落记忆，避免子任务污染对话历史。压缩触发的摘要走 plan-model（一次额外 LLM 调用，仅超预算时发生）。
-- **长期记忆依赖 pgvector**：`memory_record` 与 `user_preference` 由启动期 DDL 幂等创建；库不可用时长期记忆整体降级为"不写不读"，短期/工作记忆不受影响。情景记忆与审计按 `long-term.episodic-retention-days` / `audit-retention-days` 清理，清理动作写 `PURGE` 审计。旧 `research_memory` 只读迁移一个版本，新写入只走 `memory_record`。
+- **长期记忆 schema 由 Flyway 管理**：`memory_record` / `user_preference` 由 `db/migration/V1__memory_schema.sql` 创建，`flyway_schema_history` 记录版本；已有库从 0 基线接入，重复启动为 no-op。迁移失败只告警、应用继续启动；表不存在时 Store 健康检查失败，长期记忆"不写不读"，短期/工作记忆不受影响。V1 的 `embedding` 固定 1024 维，变更维度必须新增迁移；RAG 三张表仍由 `PgVectorRepository` 运行时维护。
+- **pgvector 版本**：召回在 pgvector ≥ 0.8 时启用 `hnsw.iterative_scan = strict_order`；低版本自动跳过该优化，召回仍可用。情景记忆与审计按 `long-term.episodic-retention-days` / `audit-retention-days` 清理，清理动作写 `PURGE` 审计。旧 `research_memory` 只读迁移一个版本，新写入只走 `memory_record`。
+- **过期语义仅作用于召回**：`recall` 过滤 `expires_at`，管理查询 `query` 仍按 `ACTIVE` 返回；当前服务没有写入 `expiresAt` 的业务入口，该列供手工/未来场景使用。
 - **conversationId 由客户端提供**：入站消息体可带 `conversationId`（如 `{"type":"client","text":"研究任务","conversationId":"tab-abc123"}`，允许字母/数字/下划线/连字符、长度 ≤128），它决定记忆键——**同一个 ID 跨多次连接复用同一份记忆**（刷新页面不丢对话），不传或非法时回退到本次 WebSocket 连接 ID（即改动前的行为，老客户端不受影响）。建议一个标签页一个 ID 并存 sessionStorage：两个标签页共用一个 ID 会并发写同一个记忆键、互相覆盖。
 - **userId 可选**：入站消息可带 `{"userId":"user-1"}`（字母/数字/下划线/连字符、≤128）；非法或未传按无 userId 处理。GLOBAL 偏好的读取与写入归属都优先 `userId`，否则 `default-owner`，未配置回退 `conversationId`。
 - **端口占用**：5432 为本机原生 PG17，pgvector 容器固定映射 5433。

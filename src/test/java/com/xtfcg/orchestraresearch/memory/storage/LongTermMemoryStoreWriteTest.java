@@ -100,19 +100,25 @@ class LongTermMemoryStoreWriteTest {
     }
 
     @Test
-    void initSchemaCreatesMemoryRecordAndIndexes() {
+    void initSchemaMarksAvailableWhenMemoryTableExists() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class))).thenReturn(true);
+        when(jdbcTemplate.queryForObject(anyString(), eq(String.class))).thenReturn("0.8.6");
+
         store.initSchema();
 
-        var sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate, atLeast(6)).execute(sqlCaptor.capture());
-        var allSql = String.join("\n", sqlCaptor.getAllValues());
-        assertThat(allSql).contains("CREATE TABLE IF NOT EXISTS memory_record")
-                .contains("uq_memory_record_semantic")
-                .contains("uq_memory_record_episodic")
-                .contains("idx_memory_record_query")
-                .contains("idx_memory_record_audit")
-                .contains("idx_memory_record_embedding_hnsw");
         assertThat(store.isAvailable()).isTrue();
+        verify(jdbcTemplate, never()).execute(anyString());
+    }
+
+    @Test
+    void initSchemaMarksUnavailableWhenMemoryTableMissing() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class))).thenReturn(false);
+
+        store.initSchema();
+
+        assertThat(store.isAvailable()).isFalse();
+        verify(jdbcTemplate, never()).execute(anyString());
+        verify(jdbcTemplate, never()).update(anyString());
     }
 
     @Test
