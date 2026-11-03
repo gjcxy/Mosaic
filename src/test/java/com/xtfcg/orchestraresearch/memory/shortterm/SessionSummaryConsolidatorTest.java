@@ -38,11 +38,17 @@ class SessionSummaryConsolidatorTest {
         return SessionState.RecentMessage.builder().role(role).text(text).at(1L).build();
     }
 
+    private SessionSummaryConsolidator.Result consolidate(String summary,
+                                                          List<SessionState.RecentMessage> overflow,
+                                                          List<SessionState.RecentMessage> evicted) {
+        return consolidator.consolidate(new ConsolidationInput(summary, overflow, evicted));
+    }
+
     @Test
     void successfulMergeClearsOverflowAndIncludesExistingSummary() {
         when(summarizer.summarize(anyList())).thenReturn("新摘要");
 
-        var result = consolidator.consolidate("旧摘要",
+        var result = consolidate("旧摘要",
                 List.of(msg(MessageRole.USER, "旧问题")),
                 List.of(msg(MessageRole.ASSISTANT, "新结果")));
 
@@ -64,7 +70,7 @@ class SessionSummaryConsolidatorTest {
     void failedMergeKeepsAllPendingMessages() {
         when(summarizer.summarize(anyList())).thenReturn(null);
 
-        var result = consolidator.consolidate("旧摘要", List.of(),
+        var result = consolidate("旧摘要", List.of(),
                 List.of(msg(MessageRole.USER, "a"), msg(MessageRole.ASSISTANT, "b")));
 
         assertThat(result.rollingSummary()).isEqualTo("旧摘要");
@@ -76,11 +82,11 @@ class SessionSummaryConsolidatorTest {
     @Test
     void retrySucceedsAfterEarlierFailure() {
         when(summarizer.summarize(anyList())).thenReturn(null);
-        var failed = consolidator.consolidate("",
+        var failed = consolidate("",
                 List.of(), List.of(msg(MessageRole.USER, "a")));
 
         when(summarizer.summarize(anyList())).thenReturn("重试摘要");
-        var retried = consolidator.consolidate(failed.rollingSummary(),
+        var retried = consolidate(failed.rollingSummary(),
                 failed.overflowMessages(), List.of(msg(MessageRole.ASSISTANT, "b")));
 
         assertThat(retried.rollingSummary()).isEqualTo("重试摘要");
@@ -92,7 +98,7 @@ class SessionSummaryConsolidatorTest {
         props.setOverflowMax(2);
         when(summarizer.summarize(anyList())).thenReturn(null);
 
-        var result = consolidator.consolidate("",
+        var result = consolidate("",
                 List.of(msg(MessageRole.USER, "m1")),
                 List.of(msg(MessageRole.USER, "m2"), msg(MessageRole.ASSISTANT, "m3")));
 
@@ -107,7 +113,7 @@ class SessionSummaryConsolidatorTest {
         props.setSummaryMaxChars(10);
         when(summarizer.summarize(anyList())).thenReturn("短摘要");
 
-        var result = consolidator.consolidate("这是一段超过上限的会话摘要", List.of(), List.of());
+        var result = consolidate("这是一段超过上限的会话摘要", List.of(), List.of());
 
         assertThat(result.rollingSummary()).isEqualTo("短摘要");
         assertThat(result.summaryChanged()).isTrue();
@@ -118,7 +124,7 @@ class SessionSummaryConsolidatorTest {
         props.setSummaryMaxChars(10);
         when(summarizer.summarize(anyList())).thenReturn(null);
 
-        var result = consolidator.consolidate("这是一段超过上限的会话摘要", List.of(), List.of());
+        var result = consolidate("这是一段超过上限的会话摘要", List.of(), List.of());
 
         assertThat(result.rollingSummary()).isEqualTo("这是一段超过上限的会话摘要");
         assertThat(result.summaryChanged()).isFalse();
@@ -126,7 +132,7 @@ class SessionSummaryConsolidatorTest {
 
     @Test
     void withinLimitAndNoPendingDoesNotCallSummarizer() {
-        var result = consolidator.consolidate("短摘要", List.of(), List.of());
+        var result = consolidate("短摘要", List.of(), List.of());
 
         assertThat(result.rollingSummary()).isEqualTo("短摘要");
         assertThat(result.summaryChanged()).isFalse();

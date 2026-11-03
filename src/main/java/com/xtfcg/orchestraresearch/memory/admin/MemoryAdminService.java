@@ -55,20 +55,20 @@ public class MemoryAdminService {
         return longTermMemoryService.query(query);
     }
 
-    public List<AuditEntry> longTermAudit(MemoryType type, long id) {
-        return longTermMemoryService.audit(type, id);
+    public List<AuditEntry> longTermAudit(MemoryRef ref) {
+        return longTermMemoryService.audit(ref);
     }
 
-    public DeleteResult deleteLongTerm(MemoryType type, long id, String actor, String reason, boolean purge) {
-        return longTermMemoryService.delete(type, id, actor, reason, purge);
+    public DeleteResult deleteLongTerm(MemoryRef ref, DeleteRequest request) {
+        return longTermMemoryService.delete(ref, request);
     }
 
-    public List<UserPreference> queryPreferences(MemoryScope scope, String ownerKey) {
-        return preferenceService.query(scope, ownerKey);
+    public List<UserPreference> queryPreferences(PreferenceQuery query) {
+        return preferenceService.query(query);
     }
 
-    public DeleteResult deletePreference(long id, String actor, String reason, boolean purge) {
-        return preferenceService.delete(id, actor, reason, purge);
+    public DeleteResult deletePreference(long id, DeleteRequest request) {
+        return preferenceService.delete(id, request);
     }
 
     public List<AuditEntry> preferenceAudit(long id) {

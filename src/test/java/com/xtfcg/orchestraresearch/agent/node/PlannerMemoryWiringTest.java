@@ -77,8 +77,8 @@ class PlannerMemoryWiringTest {
     void generateNextStartsWorkingPartition() {
         planner.generateNext("researcherAgent", "采集", 4, "g1");
 
-        verify(coordinator).onStepStarted(eq(memorySession), eq("g1#0"), eq("g1"), eq(0),
-                eq(1), eq("researcherAgent"), eq("采集"));
+        verify(coordinator).onStepStarted(eq(memorySession),
+                eq(new PartitionStartRequest("g1#0", "g1", 0, 1, "researcherAgent", "采集")));
     }
 
     @Test

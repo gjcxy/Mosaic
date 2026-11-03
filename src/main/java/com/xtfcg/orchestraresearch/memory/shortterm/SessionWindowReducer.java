@@ -14,14 +14,12 @@ public final class SessionWindowReducer {
     private SessionWindowReducer() {
     }
 
-    public static WindowResult reduce(List<SessionState.RecentMessage> current,
-                                      List<SessionState.RecentMessage> incoming,
-                                      int windowSize) {
+    public static WindowResult reduce(SessionWindowInput input) {
         var all = new ArrayList<SessionState.RecentMessage>();
-        addValid(all, current);
-        addValid(all, incoming);
+        addValid(all, input == null ? null : input.current());
+        addValid(all, input == null ? null : input.incoming());
 
-        var size = Math.max(1, windowSize);
+        var size = Math.max(1, input == null ? 1 : input.windowSize());
         if (all.size() <= size) {
             return new WindowResult(all, List.of());
         }

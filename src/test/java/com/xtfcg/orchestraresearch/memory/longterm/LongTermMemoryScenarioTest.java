@@ -89,7 +89,7 @@ class LongTermMemoryScenarioTest {
 
     @Test
     void lowTrustNewValueIsRejectedAndAudited() {
-        when(longTermStore.findActiveSemantic(any(), anyString(), anyString()))
+        when(longTermStore.findActiveSemantic(any(MemoryKey.class)))
                 .thenReturn(Optional.of(current(MemorySource.USER_EXPLICIT, 0.9, 100L)));
         when(longTermStore.insertAudit(any())).thenReturn(1L);
 
@@ -105,7 +105,7 @@ class LongTermMemoryScenarioTest {
 
     @Test
     void sameTrustNewerObservationWinsAndAuditsUpdate() {
-        when(longTermStore.findActiveSemantic(any(), anyString(), anyString()))
+        when(longTermStore.findActiveSemantic(any(MemoryKey.class)))
                 .thenReturn(Optional.of(current(MemorySource.VERIFIED_TOOL, 0.9, 100L)));
         when(longTermStore.updateRecordWithAudit(any(), any(), any())).thenAnswer(invocation -> {
             AuditEntry audit = invocation.getArgument(2);
@@ -142,7 +142,7 @@ class LongTermMemoryScenarioTest {
                 .originConversationId("conv-1")
                 .build();
 
-        when(preferenceStore.findActive(MemoryScope.GLOBAL, "conv-1", "report.language"))
+        when(preferenceStore.findActive(new PreferenceKey(MemoryScope.GLOBAL, "conv-1", "report.language")))
                 .thenReturn(Optional.empty());
         when(preferenceStore.insertWithAudit(any(), any())).thenAnswer(invocation -> {
             UserPreference pref = invocation.getArgument(0);
@@ -161,7 +161,7 @@ class LongTermMemoryScenarioTest {
                 .confidence(0.95).source(MemorySource.USER_EXPLICIT)
                 .version(1).status(MemoryStatus.ACTIVE).validFrom(100L).updatedAt(100L)
                 .build();
-        when(preferenceStore.findActive(MemoryScope.GLOBAL, "conv-1", "report.language"))
+        when(preferenceStore.findActive(new PreferenceKey(MemoryScope.GLOBAL, "conv-1", "report.language")))
                 .thenReturn(Optional.of(existing));
         when(preferenceStore.updateWithAudit(any(), any())).thenAnswer(invocation -> {
             AuditEntry audit = invocation.getArgument(1);
@@ -203,7 +203,7 @@ class LongTermMemoryScenarioTest {
 
     @Test
     void softDeleteThenAuditReplay() {
-        when(longTermStore.findById(MemoryType.SEMANTIC, 10L))
+        when(longTermStore.findById(new MemoryRef(MemoryType.SEMANTIC, 10L)))
                 .thenReturn(Optional.of(current(MemorySource.VERIFIED_TOOL, 0.9, 100L)));
         when(longTermStore.softDeleteRecordWithAudit(eq(10L), anyLong(), any()))
                 .thenAnswer(invocation -> {
@@ -212,16 +212,18 @@ class LongTermMemoryScenarioTest {
                     return true;
                 });
 
-        var result = longTermService.delete(MemoryType.SEMANTIC, 10L, "admin", "用户要求删除", false);
+        var result = longTermService.delete(new MemoryRef(MemoryType.SEMANTIC, 10L),
+                new DeleteRequest("admin", "用户要求删除", false));
 
         assertThat(result.getOutcome()).isEqualTo(DeleteOutcome.SOFT_DELETED);
         var insert = AuditEntry.builder().auditId(1L).memoryType(MemoryType.SEMANTIC)
                 .memoryId(10L).action(AuditAction.INSERT).build();
         var delete = AuditEntry.builder().auditId(5L).memoryType(MemoryType.SEMANTIC)
                 .memoryId(10L).action(AuditAction.DELETE).build();
-        when(longTermStore.findAudit(MemoryType.SEMANTIC, 10L)).thenReturn(List.of(insert, delete));
+        when(longTermStore.findAudit(new MemoryRef(MemoryType.SEMANTIC, 10L)))
+                .thenReturn(List.of(insert, delete));
 
-        assertThat(longTermService.audit(MemoryType.SEMANTIC, 10L))
+        assertThat(longTermService.audit(new MemoryRef(MemoryType.SEMANTIC, 10L)))
                 .extracting(AuditEntry::getAction)
                 .containsExactly(AuditAction.INSERT, AuditAction.DELETE);
     }

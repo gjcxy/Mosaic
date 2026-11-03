@@ -25,8 +25,8 @@ class AuditEntriesTest {
                 .evidence(List.of(evidence()))
                 .build();
 
-        var audit = AuditEntries.fromCandidate(candidate, AuditAction.INSERT, null,
-                null, "增长 30%", "准入通过", "system");
+        var audit = AuditEntries.fromCandidate(candidate, AuditAction.INSERT,
+                AuditChange.insert("增长 30%", "准入通过", "system"));
 
         assertThat(audit.getMemoryType()).isEqualTo(MemoryType.SEMANTIC);
         assertThat(audit.getCandidateId()).isEqualTo("cand-1");
@@ -53,7 +53,8 @@ class AuditEntriesTest {
                 .evidence(List.of(evidence()))
                 .build();
 
-        var recordAudit = AuditEntries.fromRecord(record, AuditAction.DELETE, "删除", "admin");
+        var recordAudit = AuditEntries.fromRecord(record, AuditAction.DELETE,
+                AuditChange.forRecord(record, "删除", "admin"));
         assertThat(recordAudit.getMemoryType()).isEqualTo(MemoryType.EPISODIC);
         assertThat(recordAudit.getMemoryId()).isEqualTo(10L);
         assertThat(recordAudit.getOldValue()).isEqualTo("报告正文");
@@ -68,7 +69,8 @@ class AuditEntriesTest {
                 .validFrom(200L)
                 .evidence(List.of(evidence()))
                 .build();
-        var preferenceAudit = AuditEntries.fromPreferenceRecord(preference, AuditAction.PURGE, "物理删除", "admin");
+        var preferenceAudit = AuditEntries.fromPreferenceRecord(preference, AuditAction.PURGE,
+                AuditChange.forPreference(preference, "物理删除", "admin"));
         assertThat(preferenceAudit.getMemoryType()).isEqualTo(MemoryType.PREFERENCE);
         assertThat(preferenceAudit.getMemoryKey()).isEqualTo("report.language");
         assertThat(preferenceAudit.getOldValue()).isEqualTo("中文");

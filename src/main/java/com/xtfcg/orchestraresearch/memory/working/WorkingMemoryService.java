@@ -7,12 +7,11 @@ import java.util.Optional;
 
 public interface WorkingMemoryService {
 
-    GroupPartition start(TaskIdentity identity, String groupId, String batchId,
-                         int ordinal, int round, String writer, String taskText);
+    GroupPartition start(TaskIdentity identity, PartitionStartRequest request);
 
     void append(PartitionWrite write);
 
-    Optional<GroupPartition> load(String taskId, String groupId);
+    Optional<GroupPartition> load(PartitionKey key);
 
     List<GroupPartition> loadAll(String taskId);
 

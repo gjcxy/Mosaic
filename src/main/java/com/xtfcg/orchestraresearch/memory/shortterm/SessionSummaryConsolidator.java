@@ -34,13 +34,11 @@ public class SessionSummaryConsolidator {
         this.props = props;
     }
 
-    public Result consolidate(String rollingSummary,
-                              List<SessionState.RecentMessage> overflowMessages,
-                              List<SessionState.RecentMessage> evictedMessages) {
-        var summary = StrUtil.nullToEmpty(rollingSummary);
+    public Result consolidate(ConsolidationInput input) {
+        var summary = StrUtil.nullToEmpty(input == null ? null : input.rollingSummary());
         var pending = new ArrayList<SessionState.RecentMessage>();
-        addAll(pending, overflowMessages);
-        addAll(pending, evictedMessages);
+        addAll(pending, input == null ? null : input.overflowMessages());
+        addAll(pending, input == null ? null : input.evictedMessages());
 
         var changed = false;
         if (!pending.isEmpty()) {

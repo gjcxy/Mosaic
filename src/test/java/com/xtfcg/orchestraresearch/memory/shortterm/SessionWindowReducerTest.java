@@ -18,7 +18,8 @@ class SessionWindowReducerTest {
 
     @Test
     void keepsAllWhenUnderWindow() {
-        var result = SessionWindowReducer.reduce(List.of(msg("a")), List.of(msg("b")), 20);
+        var result = SessionWindowReducer.reduce(
+                new SessionWindowInput(List.of(msg("a")), List.of(msg("b")), 20));
 
         assertThat(result.recentMessages()).extracting(SessionState.RecentMessage::getText)
                 .containsExactly("a", "b");
@@ -28,7 +29,8 @@ class SessionWindowReducerTest {
     @Test
     void evictsOldestInOrderWhenOverWindow() {
         var result = SessionWindowReducer.reduce(
-                List.of(msg("a"), msg("b")), List.of(msg("c"), msg("d")), 2);
+                new SessionWindowInput(List.of(msg("a"), msg("b")),
+                        List.of(msg("c"), msg("d")), 2));
 
         assertThat(result.recentMessages()).extracting(SessionState.RecentMessage::getText)
                 .containsExactly("c", "d");
@@ -38,8 +40,8 @@ class SessionWindowReducerTest {
 
     @Test
     void skipsNullAndBlankMessages() {
-        var result = SessionWindowReducer.reduce(null,
-                Arrays.asList(null, msg(" "), msg("有效")), 20);
+        var result = SessionWindowReducer.reduce(new SessionWindowInput(null,
+                Arrays.asList(null, msg(" "), msg("有效")), 20));
 
         assertThat(result.recentMessages()).extracting(SessionState.RecentMessage::getText)
                 .containsExactly("有效");
@@ -48,7 +50,7 @@ class SessionWindowReducerTest {
     @Test
     void windowSizeIsAtLeastOne() {
         var result = SessionWindowReducer.reduce(
-                List.of(msg("a"), msg("b")), List.of(msg("c")), 0);
+                new SessionWindowInput(List.of(msg("a"), msg("b")), List.of(msg("c")), 0));
 
         assertThat(result.recentMessages()).extracting(SessionState.RecentMessage::getText)
                 .containsExactly("c");

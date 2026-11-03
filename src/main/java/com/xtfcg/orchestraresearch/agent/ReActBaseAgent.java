@@ -182,7 +182,8 @@ public abstract class ReActBaseAgent extends BaseAgent{
             return null;
         }
         try {
-            return taskMemoryCoordinator.begin(conversationId, messageSession.getUserId(), task);
+            return taskMemoryCoordinator.begin(
+                    new SessionStartRequest(conversationId, messageSession.getUserId(), task));
         } catch (Exception e) {
             log.warn("任务记忆初始化失败（本次无记忆）: {}", e.getMessage());
             return null;
@@ -256,14 +257,12 @@ public abstract class ReActBaseAgent extends BaseAgent{
         }
     }
 
-    protected void onMemoryStepStarted(String groupId, String batchId, int ordinal,
-                                       int round, String writer, String taskText) {
-        if (taskMemorySession == null || taskMemoryCoordinator == null) {
+    protected void onMemoryStepStarted(PartitionStartRequest request) {
+        if (taskMemorySession == null || taskMemoryCoordinator == null || request == null) {
             return;
         }
         try {
-            taskMemoryCoordinator.onStepStarted(taskMemorySession, groupId, batchId,
-                    ordinal, round, writer, taskText);
+            taskMemoryCoordinator.onStepStarted(taskMemorySession, request);
         } catch (Exception e) {
             log.warn("工作记忆步骤初始化失败（任务继续）: {}", e.getMessage());
         }

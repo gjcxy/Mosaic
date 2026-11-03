@@ -12,13 +12,13 @@ public interface LongTermMemoryService {
 
     WriteResult apply(MemoryCandidate candidate, AdmissionDecision decision);
 
-    Optional<MemoryRecord> get(MemoryType type, long id);
+    Optional<MemoryRecord> get(MemoryRef ref);
 
     List<MemoryRecord> query(MemoryQuery query);
 
-    List<AuditEntry> audit(MemoryType type, long id);
+    List<AuditEntry> audit(MemoryRef ref);
 
-    DeleteResult delete(MemoryType type, long id, String actor, String reason, boolean purge);
+    DeleteResult delete(MemoryRef ref, DeleteRequest request);
 
     Long auditRejection(MemoryCandidate candidate, AdmissionDecision decision);
 }

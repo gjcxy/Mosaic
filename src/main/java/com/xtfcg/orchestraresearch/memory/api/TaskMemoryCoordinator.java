@@ -5,12 +5,11 @@ package com.xtfcg.orchestraresearch.memory.api;
  */
 public interface TaskMemoryCoordinator {
 
-    MemorySession begin(String conversationId, String userId, String userText);
+    MemorySession begin(SessionStartRequest request);
 
     ContextBundle assemble(MemorySession session, int tokenBudget);
 
-    GroupPartition onStepStarted(MemorySession session, String groupId, String batchId,
-                                 int ordinal, int round, String writer, String taskText);
+    GroupPartition onStepStarted(MemorySession session, PartitionStartRequest request);
 
     void onStepCompleted(MemorySession session, PartitionWrite write);
 

@@ -288,7 +288,7 @@ class LongTermMemoryStoreReadTest {
                     return List.of(mapper.mapRow(auditRow(), 0));
                 });
 
-        var audits = store.findAudit(MemoryType.SEMANTIC, 10L);
+        var audits = store.findAudit(new MemoryRef(MemoryType.SEMANTIC, 10L));
 
         assertThat(audits).hasSize(1);
         assertThat(audits.get(0).getAuditId()).isEqualTo(20L);
@@ -304,6 +304,6 @@ class LongTermMemoryStoreReadTest {
         when(jdbcTemplate.query(anyString(), any(RowMapper.class), any(Object[].class)))
                 .thenThrow(new DataAccessResourceFailureException("db down"));
 
-        assertThat(store.findAudit(MemoryType.SEMANTIC, 10L)).isEmpty();
+        assertThat(store.findAudit(new MemoryRef(MemoryType.SEMANTIC, 10L))).isEmpty();
     }
 }

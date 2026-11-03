@@ -55,10 +55,10 @@ public class MemoryDemoService {
                 ? AuditAction.INSERT
                 : resolution.candidateWins() ? AuditAction.UPDATE : AuditAction.REJECT;
         var audit = AuditEntries.fromCandidate(candidate, action,
-                current == null ? null : current.getId(),
-                current == null ? null : current.getValue(),
-                StrUtil.blankToDefault(candidate.getValue(), candidate.getSummary()),
-                resolution.reason(), "demo");
+                new AuditChange(current == null ? null : current.getId(),
+                        current == null ? null : current.getValue(),
+                        StrUtil.blankToDefault(candidate.getValue(), candidate.getSummary()),
+                        resolution.reason(), "demo"));
         return new ConflictDemoResult(resolution.candidateWins(), resolution.reason(), audit, false);
     }
 

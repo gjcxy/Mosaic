@@ -79,7 +79,8 @@ class MemoryAdminControllerTest {
 
     @Test
     void deleteLongTermNotFoundReturns404() throws Exception {
-        when(adminService.deleteLongTerm(MemoryType.SEMANTIC, 10L, "admin", "清理", false))
+        when(adminService.deleteLongTerm(new MemoryRef(MemoryType.SEMANTIC, 10L),
+                new DeleteRequest("admin", "清理", false)))
                 .thenReturn(DeleteResult.builder()
                         .outcome(DeleteOutcome.NOT_FOUND).reason("不存在").build());
 

@@ -31,13 +31,15 @@ public class DefaultWorkingMemoryService implements WorkingMemoryService {
     }
 
     @Override
-    public GroupPartition start(TaskIdentity identity, String groupId, String batchId,
-                                int ordinal, int round, String writer, String taskText) {
+    public GroupPartition start(TaskIdentity identity, PartitionStartRequest request) {
         require(identity != null && StrUtil.isNotBlank(identity.getTaskId()), "taskId is blank");
+        require(request != null, "request is required");
+        var groupId = request.groupId();
+        var writer = request.writer();
         require(StrUtil.isNotBlank(groupId), "groupId is blank");
         require(StrUtil.isNotBlank(writer), "writer is blank");
 
-        var existing = store.find(identity.getTaskId(), groupId);
+        var existing = store.find(new PartitionKey(identity.getTaskId(), groupId));
         if (existing.isPresent()) {
             if (!writer.equals(existing.get().getWriter())) {
                 throw new IllegalStateException("single-writer violated for groupId " + groupId);
@@ -50,7 +52,7 @@ public class DefaultWorkingMemoryService implements WorkingMemoryService {
 
         var state = PartialTaskState.builder();
         if (GroupIdAllocator.ROOT.equals(groupId)) {
-            state.goal(taskText);
+            state.goal(request.taskText());
         }
         var partition = GroupPartition.builder()
                 .identity(GroupPartition.Identity.builder()
@@ -58,10 +60,10 @@ public class DefaultWorkingMemoryService implements WorkingMemoryService {
                         .taskId(identity.getTaskId())
                         .groupId(groupId)
                         .build())
-                .batchId(batchId)
-                .ordinal(ordinal)
+                .batchId(request.batchId())
+                .ordinal(request.ordinal())
                 .writer(writer)
-                .round(round)
+                .round(request.round())
                 .seq(1L)
                 .status(PartitionStatus.RUNNING)
                 .state(state.build())
@@ -77,7 +79,7 @@ public class DefaultWorkingMemoryService implements WorkingMemoryService {
         if (write == null || StrUtil.isBlank(write.getTaskId()) || StrUtil.isBlank(write.getGroupId())) {
             return;
         }
-        var existing = store.find(write.getTaskId(), write.getGroupId());
+        var existing = store.find(new PartitionKey(write.getTaskId(), write.getGroupId()));
         if (existing.isEmpty()) {
             log.warn("工作记忆分区不存在，忽略写入（taskId={}, groupId={}）",
                     write.getTaskId(), write.getGroupId());
@@ -107,8 +109,8 @@ public class DefaultWorkingMemoryService implements WorkingMemoryService {
     }
 
     @Override
-    public Optional<GroupPartition> load(String taskId, String groupId) {
-        return store.find(taskId, groupId);
+    public Optional<GroupPartition> load(PartitionKey key) {
+        return store.find(key);
     }
 
     @Override
@@ -130,7 +132,7 @@ public class DefaultWorkingMemoryService implements WorkingMemoryService {
             throw new IllegalArgumentException("finish requires a terminal status");
         }
         var taskId = identity.getTaskId();
-        if (store.find(taskId, GroupIdAllocator.TERMINAL).isPresent()) {
+        if (store.find(new PartitionKey(taskId, GroupIdAllocator.TERMINAL)).isPresent()) {
             cache.invalidate(taskId);
             return merge(taskId);
         }

@@ -12,25 +12,25 @@ public final class AuditEntries {
     private AuditEntries() {
     }
 
-    public static AuditEntry fromCandidate(MemoryCandidate candidate, AuditAction action, Long memoryId,
-                                           String oldValue, String newValue, String reason, String actor) {
+    public static AuditEntry fromCandidate(MemoryCandidate candidate, AuditAction action,
+                                           AuditChange change) {
         return AuditEntry.builder()
                 .memoryType(candidate.getType())
-                .memoryId(memoryId)
+                .memoryId(change.memoryId())
                 .candidateId(candidate.getCandidateId())
                 .memoryKey(candidate.getMemoryKey())
                 .action(action)
-                .oldValue(oldValue)
-                .newValue(newValue)
+                .oldValue(change.oldValue())
+                .newValue(change.newValue())
                 .decisionFactors(factors(candidate.getSource(), candidate.getConfidence(),
                         candidate.getObservedAt(), size(candidate.getEvidence())))
-                .reason(reason)
-                .actor(actor)
+                .reason(change.reason())
+                .actor(change.actor())
                 .createdAt(System.currentTimeMillis())
                 .build();
     }
 
-    public static AuditEntry fromRecord(MemoryRecord record, AuditAction action, String reason, String actor) {
+    public static AuditEntry fromRecord(MemoryRecord record, AuditAction action, AuditChange change) {
         var memoryType = record.getRecordType() == MemoryRecordType.EPISODIC
                 ? MemoryType.EPISODIC : MemoryType.SEMANTIC;
         return AuditEntry.builder()
@@ -38,45 +38,45 @@ public final class AuditEntries {
                 .memoryId(record.getId())
                 .memoryKey(record.getMemoryKey())
                 .action(action)
-                .oldValue(content(record))
+                .oldValue(change.oldValue())
                 .decisionFactors(factors(record.getSource(), record.getConfidence(),
                         record.getValidFrom(), size(record.getEvidence())))
-                .reason(reason)
-                .actor(actor)
+                .reason(change.reason())
+                .actor(change.actor())
                 .createdAt(System.currentTimeMillis())
                 .build();
     }
 
-    public static AuditEntry fromPreference(MemoryCandidate candidate, Long memoryId, AuditAction action,
-                                            String oldValue, String newValue, String reason) {
+    public static AuditEntry fromPreference(MemoryCandidate candidate, AuditAction action,
+                                            AuditChange change) {
         return AuditEntry.builder()
                 .memoryType(MemoryType.PREFERENCE)
-                .memoryId(memoryId)
+                .memoryId(change.memoryId())
                 .candidateId(candidate.getCandidateId())
                 .memoryKey(candidate.getMemoryKey())
                 .action(action)
-                .oldValue(oldValue)
-                .newValue(newValue)
+                .oldValue(change.oldValue())
+                .newValue(change.newValue())
                 .decisionFactors(factors(candidate.getSource(), candidate.getConfidence(),
                         candidate.getObservedAt(), size(candidate.getEvidence())))
-                .reason(reason)
-                .actor("system")
+                .reason(change.reason())
+                .actor(change.actor())
                 .createdAt(System.currentTimeMillis())
                 .build();
     }
 
     public static AuditEntry fromPreferenceRecord(UserPreference preference, AuditAction action,
-                                                  String reason, String actor) {
+                                                  AuditChange change) {
         return AuditEntry.builder()
                 .memoryType(MemoryType.PREFERENCE)
                 .memoryId(preference.getId())
                 .memoryKey(preference.getPrefKey())
                 .action(action)
-                .oldValue(preference.getPrefValue())
+                .oldValue(change.oldValue())
                 .decisionFactors(factors(preference.getSource(), preference.getConfidence(),
                         preference.getValidFrom(), size(preference.getEvidence())))
-                .reason(reason)
-                .actor(actor)
+                .reason(change.reason())
+                .actor(change.actor())
                 .createdAt(System.currentTimeMillis())
                 .build();
     }
@@ -93,9 +93,5 @@ public final class AuditEntries {
 
     private static int size(List<EvidenceRef> evidence) {
         return evidence == null ? 0 : evidence.size();
-    }
-
-    private static String content(MemoryRecord record) {
-        return record.getValue() == null ? record.getSummary() : record.getValue();
     }
 }

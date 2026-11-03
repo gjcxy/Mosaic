@@ -3,6 +3,7 @@ package com.xtfcg.orchestraresearch.memory.storage;
 import cn.hutool.json.JSONUtil;
 import com.xtfcg.orchestraresearch.memory.api.GroupPartition;
 import com.xtfcg.orchestraresearch.memory.api.PartialTaskState;
+import com.xtfcg.orchestraresearch.memory.api.PartitionKey;
 import com.xtfcg.orchestraresearch.memory.api.PartitionStatus;
 import com.xtfcg.orchestraresearch.memory.api.PartitionWrite;
 import com.xtfcg.orchestraresearch.memory.config.WorkingMemoryProperties;
@@ -92,10 +93,10 @@ class WorkingMemoryPartitionStoreTest {
     void findParsesJsonAndToleratesGarbage() {
         when(valueOps.get("MEM:WORKING:" + TASK + ":" + GROUP))
                 .thenReturn(JSONUtil.toJsonStr(partition(1)));
-        assertThat(store.find(TASK, GROUP)).isPresent();
+        assertThat(store.find(new PartitionKey(TASK, GROUP))).isPresent();
 
         when(valueOps.get("MEM:WORKING:" + TASK + ":bad")).thenReturn("{not-json");
-        assertThat(store.find(TASK, "bad")).isEmpty();
+        assertThat(store.find(new PartitionKey(TASK, "bad"))).isEmpty();
     }
 
     @Test
@@ -171,7 +172,7 @@ class WorkingMemoryPartitionStoreTest {
         when(valueOps.get(anyString())).thenThrow(new RuntimeException("redis down"));
 
         store.save(partition(1));
-        assertThat(store.find(TASK, GROUP)).isEmpty();
+        assertThat(store.find(new PartitionKey(TASK, GROUP))).isEmpty();
         assertThat(store.findAll(TASK)).isEmpty();
         assertThat(store.append(write("w-1", 2), partition(2))).isEqualTo(AppendResult.FAILED);
     }

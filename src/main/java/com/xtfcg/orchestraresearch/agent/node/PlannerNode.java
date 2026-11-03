@@ -15,6 +15,7 @@ import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.enums.AgentTypeEnum;
 import com.xtfcg.orchestraresearch.memory.api.PartialTaskState;
+import com.xtfcg.orchestraresearch.memory.api.PartitionStartRequest;
 import com.xtfcg.orchestraresearch.memory.api.PartitionWrite;
 import com.xtfcg.orchestraresearch.memory.api.PlanItemStatus;
 import com.xtfcg.orchestraresearch.memory.api.TaskState;
@@ -484,7 +485,8 @@ public class PlannerNode extends ReActBaseAgent {
                 .build();
         // 将子任务加入到任务链
         this.subTaskChain.add(subTaskNode);
-        this.onMemoryStepStarted(partitionGroupId, batchId, ordinal, this.currentStep, agent, subTask);
+        this.onMemoryStepStarted(new PartitionStartRequest(partitionGroupId, batchId, ordinal,
+                this.currentStep, agent, subTask));
         // 计划骨架先落 PENDING 项：任务中断/重启后可恢复出完整子任务链
         this.onMemoryStepCompleted(this.buildPlannedWrite(subTaskNode));
         return res;

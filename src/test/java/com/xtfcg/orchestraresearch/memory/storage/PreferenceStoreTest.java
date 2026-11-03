@@ -150,7 +150,7 @@ class PreferenceStoreTest {
                     return List.of(mapper.mapRow(preferenceRow(), 0));
                 });
 
-        assertThat(store.findActive(MemoryScope.GLOBAL, "user-1", "report.language")).isPresent();
+        assertThat(store.findActive(new PreferenceKey(MemoryScope.GLOBAL, "user-1", "report.language"))).isPresent();
         assertThat(store.findById(20L)).isPresent();
     }
 
@@ -163,7 +163,7 @@ class PreferenceStoreTest {
                     return List.of(mapper.mapRow(preferenceRow(), 0));
                 });
 
-        var loaded = store.loadActive("conv-1", "user-1");
+        var loaded = store.loadActive(new PreferenceOwners("conv-1", "user-1"));
 
         assertThat(loaded).hasSize(1);
         var sqlCaptor = ArgumentCaptor.forClass(String.class);
@@ -181,7 +181,7 @@ class PreferenceStoreTest {
         when(jdbcTemplate.query(anyString(), any(RowMapper.class), any(Object[].class)))
                 .thenReturn(List.of());
 
-        store.loadActive("conv-1", " ");
+        store.loadActive(new PreferenceOwners("conv-1", " "));
 
         var sqlCaptor = ArgumentCaptor.forClass(String.class);
         verify(jdbcTemplate).query(sqlCaptor.capture(), any(RowMapper.class), any(Object[].class));
@@ -194,9 +194,9 @@ class PreferenceStoreTest {
     void readFailureDegradesAndWriteFailurePropagates() {
         when(jdbcTemplate.query(anyString(), any(RowMapper.class), any(Object[].class)))
                 .thenThrow(new DataAccessResourceFailureException("db down"));
-        assertThat(store.findActive(MemoryScope.GLOBAL, "user-1", "k")).isEmpty();
+        assertThat(store.findActive(new PreferenceKey(MemoryScope.GLOBAL, "user-1", "k"))).isEmpty();
         assertThat(store.findById(1L)).isEmpty();
-        assertThat(store.loadActive("conv-1", "user-1")).isEmpty();
+        assertThat(store.loadActive(new PreferenceOwners("conv-1", "user-1"))).isEmpty();
 
         when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), any(Object[].class)))
                 .thenThrow(new DataAccessResourceFailureException("db down"));
@@ -213,7 +213,7 @@ class PreferenceStoreTest {
                     return List.of(mapper.mapRow(preferenceRow(), 0));
                 });
 
-        var loaded = store.queryActive(MemoryScope.GLOBAL, "user-1");
+        var loaded = store.queryActive(new PreferenceQuery(MemoryScope.GLOBAL, "user-1"));
 
         assertThat(loaded).hasSize(1);
         var sqlCaptor = ArgumentCaptor.forClass(String.class);
@@ -228,7 +228,7 @@ class PreferenceStoreTest {
 
     @Test
     void queryActiveWithBlankOwnerReturnsEmpty() {
-        assertThat(store.queryActive(MemoryScope.GLOBAL, " ")).isEmpty();
+        assertThat(store.queryActive(new PreferenceQuery(MemoryScope.GLOBAL, " "))).isEmpty();
         verifyNoInteractions(jdbcTemplate);
     }
 }

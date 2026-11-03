@@ -97,7 +97,7 @@ class DefaultContextAssemblerTest {
     void assemblesFixedSectionOrderWithPreferencesAndLongTerm() {
         when(sessionMemoryService.load("conv-1")).thenReturn(session());
         when(workingMemoryService.merge("task-1")).thenReturn(working());
-        when(preferenceService.load("conv-1", "user-1")).thenReturn(List.of(preference()));
+        when(preferenceService.load(new PreferenceLoadRequest("conv-1", "user-1"))).thenReturn(List.of(preference()));
         when(longTermMemoryService.recall(any())).thenAnswer(invocation -> {
             RecallQuery query = invocation.getArgument(0);
             var type = query.getTypes().get(0);
@@ -127,7 +127,7 @@ class DefaultContextAssemblerTest {
     void taskAndPreferencesAreNeverOmittedByBudget() {
         when(sessionMemoryService.load("conv-1")).thenReturn(session());
         when(workingMemoryService.merge("task-1")).thenReturn(working());
-        when(preferenceService.load("conv-1", "user-1")).thenReturn(List.of(preference()));
+        when(preferenceService.load(new PreferenceLoadRequest("conv-1", "user-1"))).thenReturn(List.of(preference()));
         when(longTermMemoryService.recall(any())).thenReturn(
                 RecallResult.builder().hits(List.of()).build());
 
@@ -147,7 +147,7 @@ class DefaultContextAssemblerTest {
         assembler = new DefaultContextAssembler(sessionMemoryService, workingMemoryService,
                 longTermMemoryService, preferenceService, props);
         when(sessionMemoryService.load("conv-1")).thenReturn(SessionState.builder().conversationId("conv-1").build());
-        when(preferenceService.load("conv-1", "user-1")).thenReturn(List.of(
+        when(preferenceService.load(new PreferenceLoadRequest("conv-1", "user-1"))).thenReturn(List.of(
                 UserPreference.builder().scope(MemoryScope.GLOBAL).ownerKey("user-1")
                         .prefKey("a").prefValue("1").status(MemoryStatus.ACTIVE).build(),
                 UserPreference.builder().scope(MemoryScope.GLOBAL).ownerKey("user-1")
@@ -172,7 +172,7 @@ class DefaultContextAssemblerTest {
                 .executedIndex(1).build();
         when(sessionMemoryService.load("conv-1")).thenReturn(SessionState.builder().conversationId("conv-1").build());
         when(workingMemoryService.merge("task-1")).thenReturn(TaskState.builder().status(TaskStatus.RUNNING).build());
-        when(preferenceService.load("conv-1", "user-1")).thenReturn(List.of());
+        when(preferenceService.load(new PreferenceLoadRequest("conv-1", "user-1"))).thenReturn(List.of());
         when(longTermMemoryService.recall(any())).thenReturn(RecallResult.builder().hits(List.of()).build());
 
         var request = request(6000, false).toBuilder().resumeView(resume).build();
@@ -190,7 +190,8 @@ class DefaultContextAssemblerTest {
     @Test
     void longTermDisabledSkipsRecallAndFailuresDegrade() {
         when(sessionMemoryService.load("conv-1")).thenReturn(SessionState.builder().conversationId("conv-1").build());
-        when(preferenceService.load(anyString(), anyString())).thenThrow(new RuntimeException("db down"));
+        when(preferenceService.load(any(PreferenceLoadRequest.class)))
+                .thenThrow(new RuntimeException("db down"));
         when(workingMemoryService.merge(anyString())).thenThrow(new RuntimeException("redis down"));
 
         var bundle = assembler.assemble(request(6000, false));

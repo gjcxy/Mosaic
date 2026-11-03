@@ -50,14 +50,16 @@ public class DefaultTaskMemoryCoordinator implements TaskMemoryCoordinator {
     }
 
     @Override
-    public MemorySession begin(String conversationId, String userId, String userText) {
+    public MemorySession begin(SessionStartRequest request) {
+        var conversationId = request.conversationId();
         var taskId = UUID.randomUUID().toString();
         var sessionState = loadSession(conversationId);
         var resumeView = restore(sessionState, conversationId);
         try {
             workingMemoryService.start(
                     TaskIdentity.builder().conversationId(conversationId).taskId(taskId).build(),
-                    GroupIdAllocator.ROOT, null, 0, 0, "planner", userText);
+                    new PartitionStartRequest(GroupIdAllocator.ROOT, null, 0, 0, "planner",
+                            request.userText()));
         } catch (RuntimeException e) {
             log.warn("工作记忆根分区创建失败（任务继续）: {}", e.getMessage());
         }
@@ -65,8 +67,8 @@ public class DefaultTaskMemoryCoordinator implements TaskMemoryCoordinator {
                 .conversationId(conversationId)
                 .taskId(taskId)
                 .ownerKey(conversationId)
-                .userId(userId)
-                .userText(userText)
+                .userId(request.userId())
+                .userText(request.userText())
                 .resumed(resumeView != null)
                 .sessionState(sessionState)
                 .resumeView(resumeView)
@@ -102,9 +104,8 @@ public class DefaultTaskMemoryCoordinator implements TaskMemoryCoordinator {
     }
 
     @Override
-    public GroupPartition onStepStarted(MemorySession session, String groupId, String batchId,
-                                        int ordinal, int round, String writer, String taskText) {
-        if (session == null || StrUtil.isBlank(groupId)) {
+    public GroupPartition onStepStarted(MemorySession session, PartitionStartRequest request) {
+        if (session == null || request == null || StrUtil.isBlank(request.groupId())) {
             return null;
         }
         try {
@@ -112,8 +113,8 @@ public class DefaultTaskMemoryCoordinator implements TaskMemoryCoordinator {
                     TaskIdentity.builder()
                             .conversationId(session.getConversationId())
                             .taskId(session.getTaskId()).build(),
-                    groupId, batchId, ordinal, round, writer, taskText);
-            addPartition(session, groupId);
+                    request);
+            addPartition(session, request.groupId());
             return partition;
         } catch (RuntimeException e) {
             log.warn("工作记忆分区创建失败（任务继续）: {}", e.getMessage());
@@ -288,7 +289,8 @@ public class DefaultTaskMemoryCoordinator implements TaskMemoryCoordinator {
 
     private List<UserPreference> safePreferences(MemorySession session) {
         try {
-            return preferenceService.load(session.getConversationId(), session.getUserId());
+            return preferenceService.load(
+                    new PreferenceLoadRequest(session.getConversationId(), session.getUserId()));
         } catch (RuntimeException e) {
             log.warn("用户偏好读取失败（本次为空）: {}", e.getMessage());
             return List.of();

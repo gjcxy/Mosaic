@@ -81,14 +81,16 @@ class MemoryAdminServiceTest {
         var audit = AuditEntry.builder().auditId(2L).build();
         var deleted = DeleteResult.builder().outcome(DeleteOutcome.SOFT_DELETED).build();
         when(longTermMemoryService.query(query)).thenReturn(List.of(record));
-        when(longTermMemoryService.audit(MemoryType.SEMANTIC, 1L)).thenReturn(List.of(audit));
-        when(longTermMemoryService.delete(MemoryType.SEMANTIC, 1L, "admin", "清理", false))
-                .thenReturn(deleted);
+        when(longTermMemoryService.audit(new MemoryRef(MemoryType.SEMANTIC, 1L)))
+                .thenReturn(List.of(audit));
+        when(longTermMemoryService.delete(new MemoryRef(MemoryType.SEMANTIC, 1L),
+                new DeleteRequest("admin", "清理", false))).thenReturn(deleted);
 
         assertThat(service.queryLongTerm(query)).containsExactly(record);
-        assertThat(service.longTermAudit(MemoryType.SEMANTIC, 1L)).containsExactly(audit);
-        assertThat(service.deleteLongTerm(MemoryType.SEMANTIC, 1L, "admin", "清理", false))
-                .isSameAs(deleted);
+        assertThat(service.longTermAudit(new MemoryRef(MemoryType.SEMANTIC, 1L)))
+                .containsExactly(audit);
+        assertThat(service.deleteLongTerm(new MemoryRef(MemoryType.SEMANTIC, 1L),
+                new DeleteRequest("admin", "清理", false))).isSameAs(deleted);
     }
 
     @Test
@@ -96,13 +98,16 @@ class MemoryAdminServiceTest {
         var preference = UserPreference.builder().id(3L).build();
         var audit = AuditEntry.builder().auditId(4L).build();
         var deleted = DeleteResult.builder().outcome(DeleteOutcome.PURGED).build();
-        when(preferenceService.query(MemoryScope.GLOBAL, "user-1")).thenReturn(List.of(preference));
+        when(preferenceService.query(new PreferenceQuery(MemoryScope.GLOBAL, "user-1")))
+                .thenReturn(List.of(preference));
         when(preferenceService.audit(3L)).thenReturn(List.of(audit));
-        when(preferenceService.delete(3L, "admin", "清理", true)).thenReturn(deleted);
+        when(preferenceService.delete(3L, new DeleteRequest("admin", "清理", true)))
+                .thenReturn(deleted);
 
-        assertThat(service.queryPreferences(MemoryScope.GLOBAL, "user-1"))
+        assertThat(service.queryPreferences(new PreferenceQuery(MemoryScope.GLOBAL, "user-1")))
                 .containsExactly(preference);
         assertThat(service.preferenceAudit(3L)).containsExactly(audit);
-        assertThat(service.deletePreference(3L, "admin", "清理", true)).isSameAs(deleted);
+        assertThat(service.deletePreference(3L, new DeleteRequest("admin", "清理", true)))
+                .isSameAs(deleted);
     }
 }

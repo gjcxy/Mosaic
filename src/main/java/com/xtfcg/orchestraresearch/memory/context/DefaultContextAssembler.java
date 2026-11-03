@@ -378,7 +378,7 @@ public class DefaultContextAssembler implements ContextAssembler {
 
     private List<UserPreference> safePreferences(String conversationId, String userId) {
         try {
-            return preferenceService.load(conversationId, userId);
+            return preferenceService.load(new PreferenceLoadRequest(conversationId, userId));
         } catch (RuntimeException e) {
             log.warn("用户偏好读取失败（降级为空）: {}", e.getMessage());
             return List.of();

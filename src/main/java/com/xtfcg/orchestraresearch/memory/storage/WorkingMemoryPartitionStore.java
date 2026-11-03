@@ -3,6 +3,7 @@ package com.xtfcg.orchestraresearch.memory.storage;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.xtfcg.orchestraresearch.memory.api.GroupPartition;
+import com.xtfcg.orchestraresearch.memory.api.PartitionKey;
 import com.xtfcg.orchestraresearch.memory.api.PartitionWrite;
 import com.xtfcg.orchestraresearch.memory.config.WorkingMemoryProperties;
 import lombok.extern.slf4j.Slf4j;
@@ -49,12 +50,12 @@ public class WorkingMemoryPartitionStore {
         }
     }
 
-    public Optional<GroupPartition> find(String taskId, String groupId) {
-        if (StrUtil.isBlank(taskId) || StrUtil.isBlank(groupId)) {
+    public Optional<GroupPartition> find(PartitionKey key) {
+        if (key == null || !key.isValid()) {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(parse(redis.opsForValue().get(key(taskId, groupId))));
+            return Optional.ofNullable(parse(redis.opsForValue().get(key(key.taskId(), key.groupId()))));
         } catch (Exception e) {
             log.warn("工作记忆分区读取失败（降级为空）: {}", e.getMessage());
             return Optional.empty();

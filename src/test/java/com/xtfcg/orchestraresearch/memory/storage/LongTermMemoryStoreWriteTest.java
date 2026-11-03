@@ -196,7 +196,7 @@ class LongTermMemoryStoreWriteTest {
                     return List.of(mapper.mapRow(recordRow(), 0));
                 });
 
-        var found = store.findActiveSemantic(MemoryScope.CONVERSATION, "conv-1", "market.size");
+        var found = store.findActiveSemantic(new MemoryKey(MemoryScope.CONVERSATION, "conv-1", "market.size"));
 
         assertThat(found).isPresent();
         assertThat(found.get().getId()).isEqualTo(10L);
@@ -217,8 +217,8 @@ class LongTermMemoryStoreWriteTest {
                 });
 
         assertThat(store.findEpisodicByTaskId("task-1")).isPresent();
-        assertThat(store.findById(MemoryType.SEMANTIC, 10L)).isPresent();
-        assertThat(store.findById(MemoryType.PREFERENCE, 10L)).isEmpty();
+        assertThat(store.findById(new MemoryRef(MemoryType.SEMANTIC, 10L))).isPresent();
+        assertThat(store.findById(new MemoryRef(MemoryType.PREFERENCE, 10L))).isEmpty();
     }
 
     @Test
@@ -227,9 +227,9 @@ class LongTermMemoryStoreWriteTest {
         when(jdbcTemplate.query(anyString(), any(RowMapper.class), any(Object[].class)))
                 .thenThrow(new DataAccessResourceFailureException("db down"));
 
-        assertThat(store.findActiveSemantic(MemoryScope.CONVERSATION, "conv-1", "k")).isEmpty();
+        assertThat(store.findActiveSemantic(new MemoryKey(MemoryScope.CONVERSATION, "conv-1", "k"))).isEmpty();
         assertThat(store.findEpisodicByTaskId("task-1")).isEmpty();
-        assertThat(store.findById(MemoryType.SEMANTIC, 1L)).isEmpty();
+        assertThat(store.findById(new MemoryRef(MemoryType.SEMANTIC, 1L))).isEmpty();
     }
 
     @Test

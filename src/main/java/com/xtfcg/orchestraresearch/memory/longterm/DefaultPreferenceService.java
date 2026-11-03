@@ -28,15 +28,17 @@ public class DefaultPreferenceService implements PreferenceService {
     }
 
     @Override
-    public List<UserPreference> load(String conversationId, String userId) {
-        if (!props.isEnabled() || StrUtil.isBlank(conversationId)) {
+    public List<UserPreference> load(PreferenceLoadRequest request) {
+        if (!props.isEnabled() || request == null || StrUtil.isBlank(request.conversationId())) {
             return List.of();
         }
+        var conversationId = request.conversationId();
+        var userId = request.userId();
         var globalOwner = StrUtil.isNotBlank(userId)
                 ? userId
                 : StrUtil.blankToDefault(props.getDefaultOwner(), conversationId);
         var byKey = new LinkedHashMap<String, UserPreference>();
-        for (var preference : store.loadActive(conversationId, globalOwner)) {
+        for (var preference : store.loadActive(new PreferenceOwners(conversationId, globalOwner))) {
             if (preference == null || StrUtil.isBlank(preference.getPrefKey())) {
                 continue;
             }
@@ -51,11 +53,11 @@ public class DefaultPreferenceService implements PreferenceService {
     }
 
     @Override
-    public List<UserPreference> query(MemoryScope scope, String ownerKey) {
-        if (!props.isEnabled() || StrUtil.isBlank(ownerKey)) {
+    public List<UserPreference> query(PreferenceQuery query) {
+        if (!props.isEnabled() || query == null || !query.isValid()) {
             return List.of();
         }
-        return store.queryActive(scope, ownerKey);
+        return store.queryActive(query);
     }
 
     @Override
@@ -87,11 +89,12 @@ public class DefaultPreferenceService implements PreferenceService {
             return policy("偏好缺少 ownerKey");
         }
         try {
-            var current = store.findActive(candidate.getScope(), ownerKey, candidate.getMemoryKey());
+            var current = store.findActive(new PreferenceKey(
+                    candidate.getScope(), ownerKey, candidate.getMemoryKey()));
             if (current.isEmpty()) {
                 var preference = toPreference(candidate, ownerKey, null);
-                var audit = AuditEntries.fromPreference(candidate, null, AuditAction.INSERT,
-                        null, preference.getPrefValue(), "偏好准入通过");
+                var audit = AuditEntries.fromPreference(candidate, AuditAction.INSERT,
+                        AuditChange.insert(preference.getPrefValue(), "偏好准入通过", "system"));
                 var inserted = store.insertWithAudit(preference, audit);
                 return WriteResult.builder()
                         .outcome(WriteOutcome.INSERTED)
@@ -102,8 +105,9 @@ public class DefaultPreferenceService implements PreferenceService {
                         .build();
             }
             var preference = toPreference(candidate, ownerKey, current.get());
-            var audit = AuditEntries.fromPreference(candidate, preference.getId(), AuditAction.UPDATE,
-                    current.get().getPrefValue(), preference.getPrefValue(), "偏好更新");
+            var audit = AuditEntries.fromPreference(candidate, AuditAction.UPDATE,
+                    AuditChange.update(preference.getId(), current.get().getPrefValue(),
+                            preference.getPrefValue(), "偏好更新", "system"));
             var updated = store.updateWithAudit(preference, audit);
             return updated
                     ? WriteResult.builder()
@@ -121,7 +125,7 @@ public class DefaultPreferenceService implements PreferenceService {
     }
 
     @Override
-    public DeleteResult delete(long id, String actor, String reason, boolean purge) {
+    public DeleteResult delete(long id, DeleteRequest request) {
         if (id <= 0) {
             return notFound("偏好不存在");
         }
@@ -129,19 +133,19 @@ public class DefaultPreferenceService implements PreferenceService {
         if (current.isEmpty() || current.get().getStatus() == MemoryStatus.DELETED) {
             return notFound("偏好不存在或已删除");
         }
+        var delete = request == null ? new DeleteRequest(null, null, false) : request;
         var audit = AuditEntries.fromPreferenceRecord(current.get(),
-                purge ? AuditAction.PURGE : AuditAction.DELETE,
-                StrUtil.blankToDefault(reason, purge ? "物理删除" : "软删除"),
-                StrUtil.blankToDefault(actor, "admin"));
+                delete.purge() ? AuditAction.PURGE : AuditAction.DELETE,
+                AuditChange.forPreference(current.get(), delete.resolvedReason(), delete.resolvedActor()));
         try {
-            var ok = purge
+            var ok = delete.purge()
                     ? store.purgeWithAudit(id, audit)
                     : store.softDeleteWithAudit(id, System.currentTimeMillis(), audit);
             if (!ok) {
                 return notFound("偏好不存在或已删除");
             }
             return DeleteResult.builder()
-                    .outcome(purge ? DeleteOutcome.PURGED : DeleteOutcome.SOFT_DELETED)
+                    .outcome(delete.purge() ? DeleteOutcome.PURGED : DeleteOutcome.SOFT_DELETED)
                     .auditId(audit.getAuditId())
                     .build();
         } catch (RuntimeException e) {

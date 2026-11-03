@@ -49,10 +49,10 @@ public class DefaultSessionMemoryService implements SessionMemoryService {
             return;
         }
         var state = load(conversationId);
-        var window = SessionWindowReducer.reduce(state.getRecentMessages(),
-                Arrays.asList(messages), props.getWindowSize());
-        var consolidated = consolidator.consolidate(state.getRollingSummary(),
-                state.getOverflowMessages(), window.evictedMessages());
+        var window = SessionWindowReducer.reduce(new SessionWindowInput(
+                state.getRecentMessages(), Arrays.asList(messages), props.getWindowSize()));
+        var consolidated = consolidator.consolidate(new ConsolidationInput(
+                state.getRollingSummary(), state.getOverflowMessages(), window.evictedMessages()));
 
         var now = System.currentTimeMillis();
         var updated = copyWithSession(state)

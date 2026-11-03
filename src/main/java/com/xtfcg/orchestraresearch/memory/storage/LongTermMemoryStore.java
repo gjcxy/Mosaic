@@ -94,8 +94,8 @@ public class LongTermMemoryStore {
         }
     }
 
-    public Optional<MemoryRecord> findActiveSemantic(MemoryScope scope, String ownerKey, String memoryKey) {
-        if (!isAvailable() || scope == null || StrUtil.isBlank(ownerKey) || StrUtil.isBlank(memoryKey)) {
+    public Optional<MemoryRecord> findActiveSemantic(MemoryKey key) {
+        if (!isAvailable() || key == null || !key.isValid()) {
             return Optional.empty();
         }
         var sql = """
@@ -106,7 +106,7 @@ public class LongTermMemoryStore {
                 WHERE record_type='SEMANTIC' AND status='ACTIVE'
                   AND scope = ? AND owner_key = ? AND memory_key = ?
                 ORDER BY updated_at DESC LIMIT 1""";
-        return queryOne(sql, scope.name(), ownerKey, memoryKey);
+        return queryOne(sql, key.scope().name(), key.ownerKey(), key.memoryKey());
     }
 
     public Optional<MemoryRecord> findEpisodicByTaskId(String taskId) {
@@ -123,8 +123,8 @@ public class LongTermMemoryStore {
         return queryOne(sql, taskId);
     }
 
-    public Optional<MemoryRecord> findById(MemoryType type, long id) {
-        if (!isAvailable() || type == null || type == MemoryType.PREFERENCE || id <= 0) {
+    public Optional<MemoryRecord> findById(MemoryRef ref) {
+        if (!isAvailable() || ref == null || !ref.isValid() || ref.type() == MemoryType.PREFERENCE) {
             return Optional.empty();
         }
         var sql = """
@@ -132,7 +132,7 @@ public class LongTermMemoryStore {
                        value, summary, outcome, confidence, source, evidence, artifact_refs,
                        version, status, valid_from, updated_at, deleted_at, expires_at
                 FROM memory_record WHERE id = ? AND record_type = ? LIMIT 1""";
-        return queryOne(sql, id, type.name());
+        return queryOne(sql, ref.id(), ref.type().name());
     }
 
     @Transactional
@@ -269,8 +269,8 @@ public class LongTermMemoryStore {
         return removed;
     }
 
-    public List<AuditEntry> findAudit(MemoryType memoryType, long memoryId) {
-        if (!isAvailable() || memoryType == null || memoryId <= 0) {
+    public List<AuditEntry> findAudit(MemoryRef ref) {
+        if (!isAvailable() || ref == null || !ref.isValid()) {
             return List.of();
         }
         var sql = """
@@ -280,7 +280,7 @@ public class LongTermMemoryStore {
                 WHERE record_type='AUDIT' AND memory_type=? AND memory_id=?
                 ORDER BY created_at ASC, id ASC""";
         try {
-            return jdbcTemplate.query(sql, AUDIT_MAPPER, memoryType.name(), memoryId);
+            return jdbcTemplate.query(sql, AUDIT_MAPPER, ref.type().name(), ref.id());
         } catch (DataAccessException e) {
             log.warn("长期记忆审计读取失败（降级为空）: {}", e.getMessage());
             degradeOnce("findAudit");

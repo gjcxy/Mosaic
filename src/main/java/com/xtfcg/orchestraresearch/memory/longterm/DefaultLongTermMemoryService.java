@@ -77,9 +77,10 @@ public class DefaultLongTermMemoryService implements LongTermMemoryService {
             return null;
         }
         try {
-            var audit = AuditEntries.fromCandidate(candidate, AuditAction.REJECT, null, null,
-                    StrUtil.blankToDefault(candidate.getValue(), candidate.getSummary()),
-                    StrUtil.blankToDefault(decision.getReason(), "准入拒绝"), "admission");
+            var audit = AuditEntries.fromCandidate(candidate, AuditAction.REJECT,
+                    AuditChange.reject(null, null,
+                            StrUtil.blankToDefault(candidate.getValue(), candidate.getSummary()),
+                            StrUtil.blankToDefault(decision.getReason(), "准入拒绝"), "admission"));
             return store.insertAudit(audit);
         } catch (RuntimeException e) {
             log.warn("拒绝候选审计写入失败（不影响主任务）: {}", e.getMessage());
@@ -92,13 +93,14 @@ public class DefaultLongTermMemoryService implements LongTermMemoryService {
         if (StrUtil.isBlank(candidate.getMemoryKey()) || StrUtil.isBlank(ownerKey)) {
             return policy("语义候选缺少 memoryKey 或 ownerKey");
         }
-        var current = store.findActiveSemantic(candidate.getScope(), ownerKey, candidate.getMemoryKey());
+        var current = store.findActiveSemantic(
+                new MemoryKey(candidate.getScope(), ownerKey, candidate.getMemoryKey()));
         if (current.isPresent()) {
             var resolution = SemanticConflictResolver.resolve(current.get(), candidate);
             if (!resolution.candidateWins()) {
                 var audit = AuditEntries.fromCandidate(candidate, AuditAction.REJECT,
-                        current.get().getId(), current.get().getValue(), candidate.getValue(),
-                        resolution.reason(), "conflict");
+                        AuditChange.reject(current.get().getId(), current.get().getValue(),
+                                candidate.getValue(), resolution.reason(), "conflict"));
                 var auditId = store.insertAudit(audit);
                 return WriteResult.builder()
                         .outcome(WriteOutcome.REJECTED_CONFLICT)
@@ -110,16 +112,16 @@ public class DefaultLongTermMemoryService implements LongTermMemoryService {
             }
             var record = toSemanticRecord(candidate, current.get());
             var embedding = embed(record.getValue());
-            var audit = AuditEntries.fromCandidate(candidate, AuditAction.UPDATE, record.getId(),
-                    current.get().getValue(), record.getValue(),
-                    "冲突裁决：新值胜出（" + resolution.reason() + "）", "system");
+            var audit = AuditEntries.fromCandidate(candidate, AuditAction.UPDATE,
+                    AuditChange.update(record.getId(), current.get().getValue(), record.getValue(),
+                            "冲突裁决：新值胜出（" + resolution.reason() + "）", "system"));
             var updated = store.updateRecordWithAudit(record, embedding, audit);
             return updated ? updated(record, audit) : failed("更新未生效");
         }
         var record = toSemanticRecord(candidate, null);
         var embedding = embed(record.getValue());
-        var audit = AuditEntries.fromCandidate(candidate, AuditAction.INSERT, null, null,
-                record.getValue(), "准入通过", "system");
+        var audit = AuditEntries.fromCandidate(candidate, AuditAction.INSERT,
+                AuditChange.insert(record.getValue(), "准入通过", "system"));
         var inserted = store.insertRecordWithAudit(record, embedding, audit);
         return inserted(inserted, audit);
     }
@@ -139,8 +141,8 @@ public class DefaultLongTermMemoryService implements LongTermMemoryService {
         }
         var record = toEpisodicRecord(candidate);
         var embedding = embed(record.getSummary());
-        var audit = AuditEntries.fromCandidate(candidate, AuditAction.INSERT, null, null,
-                record.getSummary(), "准入通过", "system");
+        var audit = AuditEntries.fromCandidate(candidate, AuditAction.INSERT,
+                AuditChange.insert(record.getSummary(), "准入通过", "system"));
         var inserted = store.insertRecordWithAudit(record, embedding, audit);
         return inserted(inserted, audit);
     }
@@ -326,11 +328,11 @@ public class DefaultLongTermMemoryService implements LongTermMemoryService {
     }
 
     @Override
-    public Optional<MemoryRecord> get(MemoryType type, long id) {
-        if (type == null || type == MemoryType.PREFERENCE || id <= 0) {
+    public Optional<MemoryRecord> get(MemoryRef ref) {
+        if (ref == null || !ref.isValid() || ref.type() == MemoryType.PREFERENCE) {
             return Optional.empty();
         }
-        return store.findById(type, id);
+        return store.findById(ref);
     }
 
     @Override
@@ -342,35 +344,35 @@ public class DefaultLongTermMemoryService implements LongTermMemoryService {
     }
 
     @Override
-    public List<AuditEntry> audit(MemoryType type, long id) {
-        if (type == null || id <= 0) {
+    public List<AuditEntry> audit(MemoryRef ref) {
+        if (ref == null || !ref.isValid()) {
             return List.of();
         }
-        return store.findAudit(type, id);
+        return store.findAudit(ref);
     }
 
     @Override
-    public DeleteResult delete(MemoryType type, long id, String actor, String reason, boolean purge) {
-        if (type == null || type == MemoryType.PREFERENCE || id <= 0) {
+    public DeleteResult delete(MemoryRef ref, DeleteRequest request) {
+        if (ref == null || !ref.isValid() || ref.type() == MemoryType.PREFERENCE) {
             return notFound("仅支持语义/情景记忆");
         }
-        var current = store.findById(type, id);
+        var current = store.findById(ref);
         if (current.isEmpty() || current.get().getStatus() == MemoryStatus.DELETED) {
             return notFound("记录不存在或已删除");
         }
+        var delete = request == null ? new DeleteRequest(null, null, false) : request;
         var audit = AuditEntries.fromRecord(current.get(),
-                purge ? AuditAction.PURGE : AuditAction.DELETE,
-                StrUtil.blankToDefault(reason, purge ? "物理删除" : "软删除"),
-                StrUtil.blankToDefault(actor, "admin"));
+                delete.purge() ? AuditAction.PURGE : AuditAction.DELETE,
+                AuditChange.forRecord(current.get(), delete.resolvedReason(), delete.resolvedActor()));
         try {
-            var ok = purge
-                    ? store.purgeRecordWithAudit(id, audit)
-                    : store.softDeleteRecordWithAudit(id, System.currentTimeMillis(), audit);
+            var ok = delete.purge()
+                    ? store.purgeRecordWithAudit(ref.id(), audit)
+                    : store.softDeleteRecordWithAudit(ref.id(), System.currentTimeMillis(), audit);
             if (!ok) {
                 return notFound("记录不存在或已删除");
             }
             return DeleteResult.builder()
-                    .outcome(purge ? DeleteOutcome.PURGED : DeleteOutcome.SOFT_DELETED)
+                    .outcome(delete.purge() ? DeleteOutcome.PURGED : DeleteOutcome.SOFT_DELETED)
                     .auditId(audit.getAuditId())
                     .build();
         } catch (RuntimeException e) {

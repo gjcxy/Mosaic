@@ -59,8 +59,8 @@ public class PreferenceStore {
         return this.available;
     }
 
-    public Optional<UserPreference> findActive(MemoryScope scope, String ownerKey, String prefKey) {
-        if (!isAvailable() || scope == null || StrUtil.isBlank(ownerKey) || StrUtil.isBlank(prefKey)) {
+    public Optional<UserPreference> findActive(PreferenceKey key) {
+        if (!isAvailable() || key == null || !key.isValid()) {
             return Optional.empty();
         }
         var sql = """
@@ -69,7 +69,7 @@ public class PreferenceStore {
                 FROM user_preference
                 WHERE status='ACTIVE' AND scope=? AND owner_key=? AND pref_key=?
                 ORDER BY updated_at DESC LIMIT 1""";
-        return queryOne(sql, scope.name(), ownerKey, prefKey);
+        return queryOne(sql, key.scope().name(), key.ownerKey(), key.prefKey());
     }
 
     public Optional<UserPreference> findById(long id) {
@@ -83,10 +83,12 @@ public class PreferenceStore {
         return queryOne(sql, id);
     }
 
-    public List<UserPreference> loadActive(String conversationOwner, String globalOwner) {
-        if (!isAvailable()) {
+    public List<UserPreference> loadActive(PreferenceOwners owners) {
+        if (!isAvailable() || owners == null || !owners.hasAny()) {
             return List.of();
         }
+        var conversationOwner = owners.conversationOwner();
+        var globalOwner = owners.globalOwner();
         var hasConversation = StrUtil.isNotBlank(conversationOwner);
         var hasGlobal = StrUtil.isNotBlank(globalOwner);
         if (!hasConversation && !hasGlobal) {
@@ -119,10 +121,12 @@ public class PreferenceStore {
         }
     }
 
-    public List<UserPreference> queryActive(MemoryScope scope, String ownerKey) {
-        if (!isAvailable() || StrUtil.isBlank(ownerKey)) {
+    public List<UserPreference> queryActive(PreferenceQuery query) {
+        if (!isAvailable() || query == null || !query.isValid()) {
             return List.of();
         }
+        var scope = query.scope();
+        var ownerKey = query.ownerKey();
         var sql = new StringBuilder("""
                 SELECT id, scope, owner_key, pref_key, pref_value, confidence, source,
                        evidence, version, status, valid_from, updated_at, deleted_at

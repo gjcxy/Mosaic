@@ -100,7 +100,7 @@ class DefaultLongTermMemoryServiceWriteTest {
 
     @Test
     void semanticInsertWritesRecordAndInsertAudit() {
-        when(store.findActiveSemantic(any(), anyString(), anyString())).thenReturn(Optional.empty());
+        when(store.findActiveSemantic(any(MemoryKey.class))).thenReturn(Optional.empty());
         when(embeddingPort.embed(anyString())).thenReturn(new float[]{0.1f, 0.2f});
         when(store.insertRecordWithAudit(any(), any(), any())).thenAnswer(invocation -> {
             MemoryRecord record = invocation.getArgument(0);
@@ -127,7 +127,7 @@ class DefaultLongTermMemoryServiceWriteTest {
 
     @Test
     void semanticConflictWinnerUpdatesWithAudit() {
-        when(store.findActiveSemantic(any(), anyString(), anyString()))
+        when(store.findActiveSemantic(any(MemoryKey.class)))
                 .thenReturn(Optional.of(current(MemorySource.VERIFIED_TOOL, 0.9, 100L)));
         when(embeddingPort.embed(anyString())).thenReturn(new float[]{0.1f});
         when(store.updateRecordWithAudit(any(), any(), any())).thenAnswer(invocation -> {
@@ -147,7 +147,7 @@ class DefaultLongTermMemoryServiceWriteTest {
 
     @Test
     void semanticConflictLoserWritesRejectAudit() {
-        when(store.findActiveSemantic(any(), anyString(), anyString()))
+        when(store.findActiveSemantic(any(MemoryKey.class)))
                 .thenReturn(Optional.of(current(MemorySource.USER_EXPLICIT, 0.9, 100L)));
         when(store.insertAudit(any())).thenReturn(30L);
 
@@ -191,7 +191,7 @@ class DefaultLongTermMemoryServiceWriteTest {
 
     @Test
     void embeddingEmptyOrStoreFailureReturnsFailed() {
-        when(store.findActiveSemantic(any(), anyString(), anyString())).thenReturn(Optional.empty());
+        when(store.findActiveSemantic(any(MemoryKey.class))).thenReturn(Optional.empty());
         when(embeddingPort.embed(anyString())).thenReturn(new float[0]);
 
         assertThat(service.apply(candidate(MemoryType.SEMANTIC), accepted()).getOutcome())

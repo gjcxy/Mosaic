@@ -82,7 +82,7 @@ class DefaultTaskMemoryCoordinatorTest {
         when(sessionMemoryService.load("conv-1")).thenReturn(sessionState("old-task"));
         when(workingMemoryService.restore("old-task")).thenReturn(Optional.of(resumeView()));
 
-        var session = coordinator.begin("conv-1", "user-1", "当前任务");
+        var session = coordinator.begin(new SessionStartRequest("conv-1", "user-1", "当前任务"));
 
         assertThat(session.getConversationId()).isEqualTo("conv-1");
         assertThat(session.getUserId()).isEqualTo("user-1");
@@ -90,8 +90,8 @@ class DefaultTaskMemoryCoordinatorTest {
         assertThat(session.getResumeView().getTargetTask()).isEqualTo("上次任务");
         assertThat(session.getActivePartitions()).containsExactly("root");
         verify(legacySessionMigrator).migrate("conv-1");
-        verify(workingMemoryService).start(any(TaskIdentity.class), eq("root"), isNull(),
-                eq(0), eq(0), eq("planner"), eq("当前任务"));
+        verify(workingMemoryService).start(any(TaskIdentity.class),
+                eq(new PartitionStartRequest("root", null, 0, 0, "planner", "当前任务")));
     }
 
     @Test
@@ -99,7 +99,7 @@ class DefaultTaskMemoryCoordinatorTest {
         when(sessionMemoryService.load("conv-1")).thenReturn(sessionState(null));
         when(legacyCheckpointBridge.load("conv-1")).thenReturn(Optional.of(resumeView()));
 
-        var session = coordinator.begin("conv-1", null, "当前任务");
+        var session = coordinator.begin(new SessionStartRequest("conv-1", null, "当前任务"));
 
         assertThat(session.isResumed()).isTrue();
         assertThat(session.getResumeView()).isNotNull();
@@ -112,7 +112,7 @@ class DefaultTaskMemoryCoordinatorTest {
                 .sessionState(sessionState(null))
                 .build();
         var preference = UserPreference.builder().prefKey("k").prefValue("v").build();
-        when(preferenceService.load("conv-1", null)).thenReturn(List.of(preference));
+        when(preferenceService.load(new PreferenceLoadRequest("conv-1", null))).thenReturn(List.of(preference));
         when(longTermMemoryService.recall(any())).thenAnswer(invocation -> {
             RecallQuery query = invocation.getArgument(0);
             return RecallResult.builder().hits(List.of(RecallHit.builder()
@@ -123,7 +123,7 @@ class DefaultTaskMemoryCoordinatorTest {
         coordinator.assemble(session, 6000);
         coordinator.assemble(session, 6000);
 
-        verify(preferenceService, times(1)).load("conv-1", null);
+        verify(preferenceService, times(1)).load(new PreferenceLoadRequest("conv-1", null));
         verify(longTermMemoryService, times(2)).recall(any());
         var captor = ArgumentCaptor.forClass(ContextRequest.class);
         verify(contextAssembler, times(2)).assemble(captor.capture());
@@ -137,17 +137,19 @@ class DefaultTaskMemoryCoordinatorTest {
         var session = MemorySession.builder()
                 .conversationId("conv-1").taskId("task-1").activePartitions(new java.util.ArrayList<>()).build();
         var partition = GroupPartition.builder().build();
-        when(workingMemoryService.start(any(), eq("solo#0"), isNull(), eq(1), eq(1),
-                eq("researcherAgent"), eq("采集"))).thenReturn(partition);
+        when(workingMemoryService.start(any(),
+                eq(new PartitionStartRequest("solo#0", null, 1, 1, "researcherAgent", "采集"))))
+                .thenReturn(partition);
         var write = PartitionWrite.builder().taskId("task-1").groupId("solo#0")
                 .partial(PartialTaskState.builder().build()).build();
 
-        assertThat(coordinator.onStepStarted(session, "solo#0", null, 1, 1, "researcherAgent", "采集"))
+        assertThat(coordinator.onStepStarted(session,
+                new PartitionStartRequest("solo#0", null, 1, 1, "researcherAgent", "采集")))
                 .isSameAs(partition);
         coordinator.onStepCompleted(session, write);
 
-        verify(workingMemoryService).start(any(), eq("solo#0"), isNull(), eq(1), eq(1),
-                eq("researcherAgent"), eq("采集"));
+        verify(workingMemoryService).start(any(),
+                eq(new PartitionStartRequest("solo#0", null, 1, 1, "researcherAgent", "采集")));
         verify(workingMemoryService).append(write);
         assertThat(session.getActivePartitions()).containsExactly("solo#0");
     }
@@ -217,11 +219,11 @@ class DefaultTaskMemoryCoordinatorTest {
     @Test
     void failuresDegradeWithoutThrowing() {
         when(sessionMemoryService.load("conv-1")).thenThrow(new RuntimeException("redis down"));
-        when(workingMemoryService.start(any(), anyString(), anyString(), anyInt(), anyInt(),
-                anyString(), anyString())).thenThrow(new RuntimeException("max partitions"));
+        when(workingMemoryService.start(any(), any(PartitionStartRequest.class)))
+                .thenThrow(new RuntimeException("max partitions"));
         doThrow(new RuntimeException("db down")).when(legacySessionMigrator).migrate("conv-1");
 
-        var session = coordinator.begin("conv-1", null, "任务");
+        var session = coordinator.begin(new SessionStartRequest("conv-1", null, "任务"));
 
         assertThat(session).isNotNull();
         assertThat(session.getSessionState()).isNotNull();

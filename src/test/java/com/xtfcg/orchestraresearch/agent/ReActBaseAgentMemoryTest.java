@@ -82,7 +82,8 @@ class ReActBaseAgentMemoryTest {
         when(messageSession.getId()).thenReturn("conv-1");
         when(messageSession.getUserId()).thenReturn("user-1");
         var session = MemorySession.builder().conversationId("conv-1").taskId("task-1").build();
-        when(coordinator.begin("conv-1", "user-1", "任务")).thenReturn(session);
+        when(coordinator.begin(new SessionStartRequest("conv-1", "user-1", "任务")))
+                .thenReturn(session);
 
         assertThat(agent.beginMemory("任务")).isSameAs(session);
     }

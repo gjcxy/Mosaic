@@ -49,10 +49,10 @@ class DefaultLongTermMemoryServiceReadDeleteTest {
 
     @Test
     void getAndQueryOnlyAcceptBusinessTypes() {
-        when(store.findById(MemoryType.SEMANTIC, 10L)).thenReturn(Optional.of(record()));
-        assertThat(service.get(MemoryType.SEMANTIC, 10L)).isPresent();
-        assertThat(service.get(MemoryType.PREFERENCE, 10L)).isEmpty();
-        assertThat(service.get(MemoryType.SEMANTIC, 0L)).isEmpty();
+        when(store.findById(new MemoryRef(MemoryType.SEMANTIC, 10L))).thenReturn(Optional.of(record()));
+        assertThat(service.get(new MemoryRef(MemoryType.SEMANTIC, 10L))).isPresent();
+        assertThat(service.get(new MemoryRef(MemoryType.PREFERENCE, 10L))).isEmpty();
+        assertThat(service.get(new MemoryRef(MemoryType.SEMANTIC, 0L))).isEmpty();
 
         var query = MemoryQuery.builder().type(MemoryType.SEMANTIC).build();
         when(store.query(query)).thenReturn(List.of(record()));
@@ -64,23 +64,23 @@ class DefaultLongTermMemoryServiceReadDeleteTest {
     @Test
     void auditSupportsPreferenceAndRejectsInvalidInput() {
         var audit = AuditEntry.builder().auditId(20L).memoryType(MemoryType.PREFERENCE).build();
-        when(store.findAudit(MemoryType.PREFERENCE, 5L)).thenReturn(List.of(audit));
+        when(store.findAudit(new MemoryRef(MemoryType.PREFERENCE, 5L))).thenReturn(List.of(audit));
 
-        assertThat(service.audit(MemoryType.PREFERENCE, 5L)).containsExactly(audit);
-        assertThat(service.audit(null, 5L)).isEmpty();
-        assertThat(service.audit(MemoryType.SEMANTIC, 0L)).isEmpty();
+        assertThat(service.audit(new MemoryRef(MemoryType.PREFERENCE, 5L))).containsExactly(audit);
+        assertThat(service.audit(null)).isEmpty();
+        assertThat(service.audit(new MemoryRef(MemoryType.SEMANTIC, 0L))).isEmpty();
     }
 
     @Test
     void softDeleteWritesDeleteAudit() {
-        when(store.findById(MemoryType.SEMANTIC, 10L)).thenReturn(Optional.of(record()));
+        when(store.findById(new MemoryRef(MemoryType.SEMANTIC, 10L))).thenReturn(Optional.of(record()));
         when(store.softDeleteRecordWithAudit(eq(10L), anyLong(), any())).thenAnswer(invocation -> {
             AuditEntry audit = invocation.getArgument(2);
             audit.setAuditId(50L);
             return true;
         });
 
-        var result = service.delete(MemoryType.SEMANTIC, 10L, "admin", "用户要求删除", false);
+        var result = service.delete(new MemoryRef(MemoryType.SEMANTIC, 10L), new DeleteRequest("admin", "用户要求删除", false));
 
         assertThat(result.getOutcome()).isEqualTo(DeleteOutcome.SOFT_DELETED);
         assertThat(result.getAuditId()).isEqualTo(50L);
@@ -94,15 +94,35 @@ class DefaultLongTermMemoryServiceReadDeleteTest {
     }
 
     @Test
+    void deleteRequestDefaultsActorAndReason() {
+        when(store.findById(new MemoryRef(MemoryType.SEMANTIC, 10L)))
+                .thenReturn(Optional.of(record()));
+        when(store.softDeleteRecordWithAudit(eq(10L), anyLong(), any())).thenAnswer(invocation -> {
+            AuditEntry audit = invocation.getArgument(2);
+            audit.setAuditId(52L);
+            return true;
+        });
+
+        var result = service.delete(new MemoryRef(MemoryType.SEMANTIC, 10L),
+                new DeleteRequest(null, null, false));
+
+        assertThat(result.getOutcome()).isEqualTo(DeleteOutcome.SOFT_DELETED);
+        var captor = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(store).softDeleteRecordWithAudit(eq(10L), anyLong(), captor.capture());
+        assertThat(captor.getValue().getActor()).isEqualTo("admin");
+        assertThat(captor.getValue().getReason()).isEqualTo("软删除");
+    }
+
+    @Test
     void purgeWritesPurgeAudit() {
-        when(store.findById(MemoryType.SEMANTIC, 10L)).thenReturn(Optional.of(record()));
+        when(store.findById(new MemoryRef(MemoryType.SEMANTIC, 10L))).thenReturn(Optional.of(record()));
         when(store.purgeRecordWithAudit(eq(10L), any())).thenAnswer(invocation -> {
             AuditEntry audit = invocation.getArgument(1);
             audit.setAuditId(51L);
             return true;
         });
 
-        var result = service.delete(MemoryType.SEMANTIC, 10L, "admin", "物理删除", true);
+        var result = service.delete(new MemoryRef(MemoryType.SEMANTIC, 10L), new DeleteRequest("admin", "物理删除", true));
 
         assertThat(result.getOutcome()).isEqualTo(DeleteOutcome.PURGED);
         assertThat(result.getAuditId()).isEqualTo(51L);
@@ -113,25 +133,25 @@ class DefaultLongTermMemoryServiceReadDeleteTest {
 
     @Test
     void deleteReturnsNotFoundForMissingOrPreferenceOrDeleted() {
-        assertThat(service.delete(MemoryType.SEMANTIC, 10L, "admin", "x", false).getOutcome())
+        assertThat(service.delete(new MemoryRef(MemoryType.SEMANTIC, 10L), new DeleteRequest("admin", "x", false)).getOutcome())
                 .isEqualTo(DeleteOutcome.NOT_FOUND);
-        assertThat(service.delete(MemoryType.PREFERENCE, 10L, "admin", "x", false).getOutcome())
+        assertThat(service.delete(new MemoryRef(MemoryType.PREFERENCE, 10L), new DeleteRequest("admin", "x", false)).getOutcome())
                 .isEqualTo(DeleteOutcome.NOT_FOUND);
 
         var deleted = record();
         deleted.setStatus(MemoryStatus.DELETED);
-        when(store.findById(MemoryType.SEMANTIC, 10L)).thenReturn(Optional.of(deleted));
-        assertThat(service.delete(MemoryType.SEMANTIC, 10L, "admin", "x", false).getOutcome())
+        when(store.findById(new MemoryRef(MemoryType.SEMANTIC, 10L))).thenReturn(Optional.of(deleted));
+        assertThat(service.delete(new MemoryRef(MemoryType.SEMANTIC, 10L), new DeleteRequest("admin", "x", false)).getOutcome())
                 .isEqualTo(DeleteOutcome.NOT_FOUND);
     }
 
     @Test
     void deleteStoreFailureReturnsNotFoundWithReason() {
-        when(store.findById(MemoryType.SEMANTIC, 10L)).thenReturn(Optional.of(record()));
+        when(store.findById(new MemoryRef(MemoryType.SEMANTIC, 10L))).thenReturn(Optional.of(record()));
         when(store.softDeleteRecordWithAudit(eq(10L), anyLong(), any()))
                 .thenThrow(new DataAccessResourceFailureException("db down"));
 
-        var result = service.delete(MemoryType.SEMANTIC, 10L, "admin", "x", false);
+        var result = service.delete(new MemoryRef(MemoryType.SEMANTIC, 10L), new DeleteRequest("admin", "x", false));
 
         assertThat(result.getOutcome()).isEqualTo(DeleteOutcome.NOT_FOUND);
         assertThat(result.getReason()).contains("存储不可用");

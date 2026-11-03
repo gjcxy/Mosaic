@@ -70,19 +70,19 @@ class DefaultPreferenceServiceTest {
     @Test
     void loadDisabledOrBlankReturnsEmpty() {
         props.setEnabled(false);
-        assertThat(service.load("conv-1", null)).isEmpty();
+        assertThat(service.load(new PreferenceLoadRequest("conv-1", null))).isEmpty();
         props.setEnabled(true);
-        assertThat(service.load(" ", null)).isEmpty();
+        assertThat(service.load(new PreferenceLoadRequest(" ", null))).isEmpty();
         verifyNoInteractions(store);
     }
 
     @Test
     void loadPrefersConversationScopeOverGlobal() {
-        when(store.loadActive("conv-1", "conv-1")).thenReturn(List.of(
+        when(store.loadActive(new PreferenceOwners("conv-1", "conv-1"))).thenReturn(List.of(
                 preference(1, MemoryScope.GLOBAL, "conv-1", "英文"),
                 preference(2, MemoryScope.CONVERSATION, "conv-1", "中文")));
 
-        var loaded = service.load("conv-1", null);
+        var loaded = service.load(new PreferenceLoadRequest("conv-1", null));
 
         assertThat(loaded).hasSize(1);
         assertThat(loaded.get(0).getPrefValue()).isEqualTo("中文");
@@ -90,23 +90,23 @@ class DefaultPreferenceServiceTest {
 
     @Test
     void loadResolvesGlobalOwnerByUserIdThenDefaultOwnerThenConversation() {
-        when(store.loadActive(anyString(), anyString())).thenReturn(List.of());
+        when(store.loadActive(any(PreferenceOwners.class))).thenReturn(List.of());
 
-        service.load("conv-1", "user-9");
-        verify(store).loadActive("conv-1", "user-9");
+        service.load(new PreferenceLoadRequest("conv-1", "user-9"));
+        verify(store).loadActive(new PreferenceOwners("conv-1", "user-9"));
 
         props.setDefaultOwner("single-user");
-        service.load("conv-1", null);
-        verify(store).loadActive("conv-1", "single-user");
+        service.load(new PreferenceLoadRequest("conv-1", null));
+        verify(store).loadActive(new PreferenceOwners("conv-1", "single-user"));
 
         props.setDefaultOwner("");
-        service.load("conv-1", null);
-        verify(store, times(1)).loadActive("conv-1", "conv-1");
+        service.load(new PreferenceLoadRequest("conv-1", null));
+        verify(store, times(1)).loadActive(new PreferenceOwners("conv-1", "conv-1"));
     }
 
     @Test
     void applyInsertsPreferenceAndAudit() {
-        when(store.findActive(MemoryScope.GLOBAL, "conv-1", "report.language"))
+        when(store.findActive(new PreferenceKey(MemoryScope.GLOBAL, "conv-1", "report.language")))
                 .thenReturn(Optional.empty());
         when(store.insertWithAudit(any(), any())).thenAnswer(invocation -> {
             UserPreference pref = invocation.getArgument(0);
@@ -130,7 +130,7 @@ class DefaultPreferenceServiceTest {
 
     @Test
     void applyUpdatesExistingPreference() {
-        when(store.findActive(MemoryScope.GLOBAL, "conv-1", "report.language"))
+        when(store.findActive(new PreferenceKey(MemoryScope.GLOBAL, "conv-1", "report.language")))
                 .thenReturn(Optional.of(preference(20L, MemoryScope.GLOBAL, "conv-1", "英文")));
         when(store.updateWithAudit(any(), any())).thenAnswer(invocation -> {
             AuditEntry audit = invocation.getArgument(1);
@@ -173,7 +173,7 @@ class DefaultPreferenceServiceTest {
 
     @Test
     void applyStoreFailureReturnsFailed() {
-        when(store.findActive(any(), anyString(), anyString())).thenReturn(Optional.empty());
+        when(store.findActive(any(PreferenceKey.class))).thenReturn(Optional.empty());
         when(store.insertWithAudit(any(), any()))
                 .thenThrow(new DataAccessResourceFailureException("db down"));
 
@@ -195,8 +195,8 @@ class DefaultPreferenceServiceTest {
             return true;
         });
 
-        var soft = service.delete(20L, "admin", "用户要求删除", false);
-        var purge = service.delete(20L, "admin", "物理删除", true);
+        var soft = service.delete(20L, new DeleteRequest("admin", "用户要求删除", false));
+        var purge = service.delete(20L, new DeleteRequest("admin", "物理删除", true));
 
         assertThat(soft.getOutcome()).isEqualTo(DeleteOutcome.SOFT_DELETED);
         assertThat(soft.getAuditId()).isEqualTo(40L);
@@ -210,7 +210,7 @@ class DefaultPreferenceServiceTest {
 
     @Test
     void deleteNotFoundAndAuditDelegation() {
-        assertThat(service.delete(99L, "admin", "x", false).getOutcome())
+        assertThat(service.delete(99L, new DeleteRequest("admin", "x", false)).getOutcome())
                 .isEqualTo(DeleteOutcome.NOT_FOUND);
 
         var audit = AuditEntry.builder()
@@ -222,13 +222,15 @@ class DefaultPreferenceServiceTest {
     @Test
     void queryDelegatesUnlessDisabled() {
         var preference = preference(1, MemoryScope.GLOBAL, "user-1", "中文");
-        when(store.queryActive(MemoryScope.GLOBAL, "user-1")).thenReturn(List.of(preference));
+        when(store.queryActive(new PreferenceQuery(MemoryScope.GLOBAL, "user-1")))
+                .thenReturn(List.of(preference));
 
-        assertThat(service.query(MemoryScope.GLOBAL, "user-1")).containsExactly(preference);
+        assertThat(service.query(new PreferenceQuery(MemoryScope.GLOBAL, "user-1")))
+                .containsExactly(preference);
 
         props.setEnabled(false);
-        assertThat(service.query(MemoryScope.GLOBAL, "user-1")).isEmpty();
-        verify(store, times(1)).queryActive(MemoryScope.GLOBAL, "user-1");
+        assertThat(service.query(new PreferenceQuery(MemoryScope.GLOBAL, "user-1"))).isEmpty();
+        verify(store, times(1)).queryActive(new PreferenceQuery(MemoryScope.GLOBAL, "user-1"));
     }
 
     @Test
@@ -236,7 +238,7 @@ class DefaultPreferenceServiceTest {
         var candidate = candidate();
         candidate.setUserId("user-9");
         props.setDefaultOwner("single-user");
-        when(store.findActive(MemoryScope.GLOBAL, "user-9", "report.language"))
+        when(store.findActive(new PreferenceKey(MemoryScope.GLOBAL, "user-9", "report.language")))
                 .thenReturn(Optional.empty());
         when(store.insertWithAudit(any(), any())).thenAnswer(invocation -> {
             UserPreference preference = invocation.getArgument(0);
@@ -249,7 +251,7 @@ class DefaultPreferenceServiceTest {
         var result = service.apply(candidate, accepted());
 
         assertThat(result.getOutcome()).isEqualTo(WriteOutcome.INSERTED);
-        verify(store).findActive(MemoryScope.GLOBAL, "user-9", "report.language");
+        verify(store).findActive(new PreferenceKey(MemoryScope.GLOBAL, "user-9", "report.language"));
         var preferenceCaptor = ArgumentCaptor.forClass(UserPreference.class);
         verify(store).insertWithAudit(preferenceCaptor.capture(), any());
         assertThat(preferenceCaptor.getValue().getOwnerKey()).isEqualTo("user-9");

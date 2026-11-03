@@ -48,11 +48,11 @@ class DefaultWorkingMemoryServiceTest {
 
     @Test
     void startCreatesRootPartition() {
-        when(store.find("task-1", GroupIdAllocator.ROOT)).thenReturn(Optional.empty());
+        when(store.find(new PartitionKey("task-1", GroupIdAllocator.ROOT))).thenReturn(Optional.empty());
         when(store.count("task-1")).thenReturn(0);
 
-        var root = service.start(identity(), GroupIdAllocator.ROOT, null, 0, 0,
-                "planner", "调研新能源汽车");
+        var root = service.start(identity(), new PartitionStartRequest(GroupIdAllocator.ROOT, null,
+                0, 0, "planner", "调研新能源汽车"));
 
         assertThat(root.getIdentity().getGroupId()).isEqualTo(GroupIdAllocator.ROOT);
         assertThat(root.getState().getGoal()).isEqualTo("调研新能源汽车");
@@ -63,11 +63,11 @@ class DefaultWorkingMemoryServiceTest {
 
     @Test
     void startRejectsDifferentWriterForSameGroup() {
-        when(store.find("task-1", "solo#1")).thenReturn(Optional.of(
+        when(store.find(new PartitionKey("task-1", "solo#1"))).thenReturn(Optional.of(
                 partition("solo#1", 1, "agent-a", PartialTaskState.builder().build())));
 
-        assertThatThrownBy(() -> service.start(identity(), "solo#1", null, 1, 1,
-                "agent-b", "子任务"))
+        assertThatThrownBy(() -> service.start(identity(),
+                new PartitionStartRequest("solo#1", null, 1, 1, "agent-b", "子任务")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("single-writer");
     }
@@ -75,9 +75,10 @@ class DefaultWorkingMemoryServiceTest {
     @Test
     void startIsIdempotentForSameWriter() {
         var existing = partition("solo#1", 1, "agent-a", PartialTaskState.builder().build());
-        when(store.find("task-1", "solo#1")).thenReturn(Optional.of(existing));
+        when(store.find(new PartitionKey("task-1", "solo#1"))).thenReturn(Optional.of(existing));
 
-        var result = service.start(identity(), "solo#1", null, 1, 1, "agent-a", "子任务");
+        var result = service.start(identity(),
+                new PartitionStartRequest("solo#1", null, 1, 1, "agent-a", "子任务"));
 
         assertThat(result).isSameAs(existing);
         verify(store, never()).save(any());
@@ -85,12 +86,12 @@ class DefaultWorkingMemoryServiceTest {
 
     @Test
     void startEnforcesMaxPartitions() {
-        when(store.find("task-1", "solo#9")).thenReturn(Optional.empty());
+        when(store.find(new PartitionKey("task-1", "solo#9"))).thenReturn(Optional.empty());
         props.setMaxPartitions(1);
         when(store.count("task-1")).thenReturn(1);
 
-        assertThatThrownBy(() -> service.start(identity(), "solo#9", null, 9, 1,
-                "agent", "子任务"))
+        assertThatThrownBy(() -> service.start(identity(),
+                new PartitionStartRequest("solo#9", null, 9, 1, "agent", "子任务")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("max partitions");
     }
@@ -99,7 +100,7 @@ class DefaultWorkingMemoryServiceTest {
     void appendAccumulatesPartialAndInvalidatesCache() {
         var existing = partition("solo#1", 1, "agent-a",
                 PartialTaskState.builder().goal("子任务").build());
-        when(store.find("task-1", "solo#1")).thenReturn(Optional.of(existing));
+        when(store.find(new PartitionKey("task-1", "solo#1"))).thenReturn(Optional.of(existing));
         when(store.append(any(), any())).thenReturn(AppendResult.APPLIED);
 
         var write = PartitionWrite.builder()
@@ -121,7 +122,7 @@ class DefaultWorkingMemoryServiceTest {
 
     @Test
     void appendMissingPartitionIsIgnored() {
-        when(store.find("task-1", "solo#1")).thenReturn(Optional.empty());
+        when(store.find(new PartitionKey("task-1", "solo#1"))).thenReturn(Optional.empty());
 
         service.append(PartitionWrite.builder()
                 .writeId("w-1").taskId("task-1").groupId("solo#1").seq(1)
@@ -140,7 +141,7 @@ class DefaultWorkingMemoryServiceTest {
         service.merge("task-1");
         verify(store, times(1)).findAll("task-1");
 
-        when(store.find("task-1", "solo#1")).thenReturn(Optional.of(
+        when(store.find(new PartitionKey("task-1", "solo#1"))).thenReturn(Optional.of(
                 partition("solo#1", 1, "agent-a", PartialTaskState.builder().build())));
         when(store.append(any(), any())).thenReturn(AppendResult.APPLIED);
         service.append(PartitionWrite.builder()
@@ -162,7 +163,7 @@ class DefaultWorkingMemoryServiceTest {
                 .ordinal(Integer.MAX_VALUE).round(Integer.MAX_VALUE)
                 .writer("system").seq(1).status(PartitionStatus.COMPLETED)
                 .state(PartialTaskState.builder().build()).updatedAt(2L).build();
-        when(store.find("task-1", GroupIdAllocator.TERMINAL)).thenReturn(Optional.empty());
+        when(store.find(new PartitionKey("task-1", GroupIdAllocator.TERMINAL))).thenReturn(Optional.empty());
         when(store.findAll("task-1")).thenReturn(List.of(root, preTerminal));
 
         var first = service.finish(identity(), TaskStatus.SUCCEEDED,
@@ -174,7 +175,7 @@ class DefaultWorkingMemoryServiceTest {
         assertThat(captor.getValue().getStatus()).isEqualTo(PartitionStatus.COMPLETED);
         assertThat(first.getStatus()).isEqualTo(TaskStatus.SUCCEEDED);
 
-        when(store.find("task-1", GroupIdAllocator.TERMINAL)).thenReturn(Optional.of(
+        when(store.find(new PartitionKey("task-1", GroupIdAllocator.TERMINAL))).thenReturn(Optional.of(
                 captor.getValue()));
         service.finish(identity(), TaskStatus.SUCCEEDED,
                 TaskOutcome.builder().status(TaskStatus.SUCCEEDED).build());

@@ -61,7 +61,7 @@ public class MemoryAdminController {
 
     @GetMapping("/long-term/{type}/{id}/audit")
     public List<AuditEntry> longTermAudit(@PathVariable MemoryType type, @PathVariable long id) {
-        return adminService.longTermAudit(type, id);
+        return adminService.longTermAudit(new MemoryRef(type, id));
     }
 
     @DeleteMapping("/long-term/{type}/{id}")
@@ -74,7 +74,8 @@ public class MemoryAdminController {
         if (StrUtil.isBlank(reason)) {
             return ResponseEntity.badRequest().build();
         }
-        var result = adminService.deleteLongTerm(type, id, actor, reason, purge);
+        var result = adminService.deleteLongTerm(new MemoryRef(type, id),
+                new DeleteRequest(actor, reason, purge));
         return result.getOutcome() == DeleteOutcome.NOT_FOUND
                 ? ResponseEntity.status(HttpStatus.NOT_FOUND).body(result)
                 : ResponseEntity.ok(result);
@@ -87,7 +88,7 @@ public class MemoryAdminController {
         if (StrUtil.isBlank(ownerKey)) {
             return ResponseEntity.badRequest().build();
         }
-        return ResponseEntity.ok(adminService.queryPreferences(scope, ownerKey));
+        return ResponseEntity.ok(adminService.queryPreferences(new PreferenceQuery(scope, ownerKey)));
     }
 
     @DeleteMapping("/preferences/{id}")
@@ -99,7 +100,7 @@ public class MemoryAdminController {
         if (StrUtil.isBlank(reason)) {
             return ResponseEntity.badRequest().build();
         }
-        var result = adminService.deletePreference(id, actor, reason, purge);
+        var result = adminService.deletePreference(id, new DeleteRequest(actor, reason, purge));
         return result.getOutcome() == DeleteOutcome.NOT_FOUND
                 ? ResponseEntity.status(HttpStatus.NOT_FOUND).body(result)
                 : ResponseEntity.ok(result);
