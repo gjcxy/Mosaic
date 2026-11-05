@@ -48,6 +48,10 @@ public final class LlmErrorClassifier {
         if (matchesCause(throwable, LlmErrorClassifier::isCancellation)) {
             return LlmErrorKind.CANCELLED;
         }
+        var gatewayKind = findGatewayKind(throwable);
+        if (gatewayKind != null) {
+            return gatewayKind;
+        }
         if (matchesMarker(throwable, TIMEOUT_MARKERS)) {
             return LlmErrorKind.TIMEOUT;
         }
@@ -86,6 +90,16 @@ public final class LlmErrorClassifier {
         return t instanceof TaskCancelledException
                 || t instanceof InterruptedException
                 || t instanceof CancellationException;
+    }
+
+    /** 网关异常自带类别，优先于消息特征串；遍历异常链以识别被包装的网关异常 */
+    private static LlmErrorKind findGatewayKind(Throwable t) {
+        for (var cur = t; cur != null; cur = cur.getCause()) {
+            if (cur instanceof LlmGatewayException gatewayException) {
+                return gatewayException.kind();
+            }
+        }
+        return null;
     }
 
     private static boolean matchesCause(Throwable t, java.util.function.Predicate<Throwable> predicate) {

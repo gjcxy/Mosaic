@@ -20,13 +20,27 @@ public class LlmGatewayConfig {
 
     @Bean
     @ConditionalOnProperty(prefix = "xtfcg.ai.gateway", name = "enabled", havingValue = "true")
+    public LlmRetryPolicy llmRetryPolicy(LlmGatewayProperties properties) {
+        return new LlmRetryPolicy(properties.getRetry());
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "xtfcg.ai.gateway", name = "enabled", havingValue = "true")
+    public LlmBulkhead llmBulkhead(LlmGatewayProperties properties) {
+        return new LlmBulkhead(properties.getBulkhead());
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "xtfcg.ai.gateway", name = "enabled", havingValue = "true")
     public LlmGateway llmGateway(@Qualifier(ModelConfig.MAIN_AGENT) ChatModel mainAgentModel,
                                  @Qualifier(ModelConfig.PLAN_AGENT) ChatModel planModel,
                                  LlmCallCounter callCounter,
-                                 LlmCallLogger callLogger) {
+                                 LlmCallLogger callLogger,
+                                 LlmRetryPolicy retryPolicy,
+                                 LlmBulkhead bulkhead) {
         var models = Map.of(
                 LlmRole.MAIN_AGENT, mainAgentModel,
                 LlmRole.PLAN_AGENT, planModel);
-        return new DefaultLlmGateway(models, callCounter, callLogger);
+        return new DefaultLlmGateway(models, callCounter, callLogger, retryPolicy, bulkhead);
     }
 }

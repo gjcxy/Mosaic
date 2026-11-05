@@ -77,6 +77,15 @@ class LlmErrorClassifierTest {
     }
 
     @Test
+    void gatewayExceptionKindWinsOverMessageMarkers() {
+        assertThat(LlmErrorClassifier.classify(
+                new LlmGatewayException(LlmErrorKind.BUSY, "429 fake"))).isEqualTo(LlmErrorKind.BUSY);
+        assertThat(LlmErrorClassifier.classify(
+                new RuntimeException("wrapped", new LlmGatewayException(LlmErrorKind.AUTH, "x"))))
+                .isEqualTo(LlmErrorKind.AUTH);
+    }
+
+    @Test
     void retryableKindsMatchPolicy() {
         assertThat(LlmErrorClassifier.retryable(LlmErrorKind.RATE_LIMIT)).isTrue();
         assertThat(LlmErrorClassifier.retryable(LlmErrorKind.TRANSIENT)).isTrue();

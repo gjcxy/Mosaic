@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -27,7 +28,9 @@ class LlmGatewayTest {
     private final LlmCallLogger callLogger = mock(LlmCallLogger.class);
     private final LlmGateway gateway = new DefaultLlmGateway(
             Map.of(LlmRole.MAIN_AGENT, mainAgentModel, LlmRole.PLAN_AGENT, planModel),
-            callCounter, callLogger);
+            callCounter, callLogger,
+            new LlmRetryPolicy(retryConfig()),
+            new LlmBulkhead(new LlmGatewayProperties.Bulkhead()));
 
     @Test
     void passesThroughPrimaryModelResponse() {
@@ -60,12 +63,38 @@ class LlmGatewayTest {
     }
 
     @Test
+    void retriesTransientFailures() {
+        var response = mock(ChatResponse.class);
+        when(mainAgentModel.call(any(Prompt.class)))
+                .thenThrow(new RuntimeException("500 Internal Server Error"))
+                .thenReturn(response);
+
+        assertThat(gateway.call(LlmRole.MAIN_AGENT, new Prompt("hi"))).isSameAs(response);
+
+        verify(mainAgentModel, times(2)).call(any(Prompt.class));
+        assertThat(callCounter.drain()).isEqualTo(2);
+    }
+
+    @Test
+    void doesNotRetryAuthErrors() {
+        when(mainAgentModel.call(any(Prompt.class)))
+                .thenThrow(new RuntimeException("401 Unauthorized"));
+
+        assertThatThrownBy(() -> gateway.call(LlmRole.MAIN_AGENT, new Prompt("hi")))
+                .isInstanceOf(RuntimeException.class);
+
+        verify(mainAgentModel, times(1)).call(any(Prompt.class));
+        assertThat(callCounter.drain()).isEqualTo(1);
+    }
+
+    @Test
     void logsFailureAndRethrows() {
-        when(mainAgentModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("boom"));
+        when(mainAgentModel.call(any(Prompt.class)))
+                .thenThrow(new IllegalStateException("400 Bad Request: invalid model"));
 
         assertThatThrownBy(() -> gateway.call(LlmRole.MAIN_AGENT, new Prompt("hi")))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("boom");
+                .hasMessage("400 Bad Request: invalid model");
         assertThat(callCounter.drain()).isEqualTo(1);
         verify(callLogger).logCall(argThat(
                 entry -> entry != null && "error".equals(entry.outcome()) && !entry.stream()));
@@ -107,5 +136,12 @@ class LlmGatewayTest {
         assertThat(callCounter.drain()).isEqualTo(1);
         verify(callLogger).logCall(argThat(
                 entry -> entry != null && "cancelled".equals(entry.outcome())));
+    }
+
+    private static LlmGatewayProperties.Retry retryConfig() {
+        var config = new LlmGatewayProperties.Retry();
+        config.setInitialBackoffMs(0);
+        config.setJitter(false);
+        return config;
     }
 }
