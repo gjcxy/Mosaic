@@ -1,10 +1,11 @@
 package com.xtfcg.orchestraresearch.agent;
 
+import com.xtfcg.orchestraresearch.llm.gateway.LlmErrorClassifier;
+import com.xtfcg.orchestraresearch.llm.gateway.LlmErrorKind;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.retry.RetryCallback;
 import org.springframework.retry.context.RetryContextSupport;
 
-import java.util.Locale;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -50,18 +51,6 @@ public final class LLMCallRetry {
      */
     private static final AtomicLong CALL_COUNT = new AtomicLong(0);
 
-    /** 限流判定特征串：网关异常消息命中任一即视为可重试限流（中英文网关通用，小写匹配） */
-    private static final String[] RATE_LIMIT_MARKERS = {
-            "429", "1305", "并发", "rate limit", "rate-limit", "too many requests",
-            "retry-after", "rpm", "tpm", "qps"
-    };
-
-    /** 瞬时服务端错误特征串：网关 5xx（智谱等 OpenAI 兼容端点偶发 Internal Server Error），重试次数少于限流 */
-    private static final String[] TRANSIENT_MARKERS = {
-            "500", "502", "503", "504", "internal server error", "bad gateway",
-            "service unavailable", "gateway timeout", "server error"
-    };
-
     /**
      * 运行时调整并发闸门许可数（幂等，仅应用启动期调用）。
      * 重建时在途请求持有旧闸门许可，与新旧闸门互不影响，无并发问题。
@@ -86,46 +75,21 @@ public final class LLMCallRetry {
      * 其他错误（鉴权失败、参数非法等）不重试直接抛出，避免掩盖真实故障。
      */
     private static boolean isRateLimit(Throwable t) {
-        return matches(t, RATE_LIMIT_MARKERS);
+        return LlmErrorClassifier.classify(t) == LlmErrorKind.RATE_LIMIT;
     }
 
     /**
-     * 瞬时服务端错误判定（5xx：Internal Server Error / Bad Gateway / Service Unavailable / Gateway Timeout）。
-     * 与限流同一退避路径，但重试上限更小。
+     * 瞬时服务端错误判定（5xx 与超时）：与限流同一退避路径，但重试上限更小。
+     * 超时并入瞬时族，保持分类器 TIMEOUT 优先于 TRANSIENT 后本类的重试次数不变。
      */
     private static boolean isTransient(Throwable t) {
-        return matches(t, TRANSIENT_MARKERS);
-    }
-
-    private static boolean matches(Throwable t, String[] markers) {
-        for (Throwable cur = t; cur != null; cur = cur.getCause()) {
-            var msg = cur.getMessage();
-            if (msg != null) {
-                var lower = msg.toLowerCase(Locale.ROOT);
-                for (var marker : markers) {
-                    if (lower.contains(marker)) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
+        var kind = LlmErrorClassifier.classify(t);
+        return kind == LlmErrorKind.TRANSIENT || kind == LlmErrorKind.TIMEOUT;
     }
 
     /**
      * 带退避的可重试执行：1s→2s→4s 指数退避、每次退避在 [0, 指数基值] 内全随机（抖动，
      * 打破多线程同睡同醒的惊群）；每次尝试前排队获取全局并发闸门许可。
-     * <p>
-     * 两类错误可重试，退避路径相同但上限不同：
-     * <ul>
-     *   <li>限流（429/1305/并发/…）：最多 {@value #MAX_ATTEMPTS} 次尝试（免费模型限流窗口长）；</li>
-     *   <li>瞬时服务端错误（5xx）：最多 {@value #TRANSIENT_MAX_ATTEMPTS} 次尝试（多伴随机体性故障，不烧太多步数预算）。</li>
-     * </ul>
-     * 其余错误（鉴权失败、参数非法等）不重试直接抛出，避免掩盖真实故障。
-     * <p>
-     * 手写循环而非 RetryTemplate：项目内嵌的 spring-retry 版本过老（无 withJitter），
-     * 且循环便于逐次打印退避日志；调用方契约（RetryCallback）保持不变。
-     *
      * @param caller 调用方标识（Agent 类名），用于日志定位
      * @param action LLM 调用动作
      */
