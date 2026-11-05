@@ -15,6 +15,10 @@ public class LlmCircuitBreakerRegistry {
     private final Clock clock;
     private final Map<String, LlmCircuitBreaker> breakers = new ConcurrentHashMap<>();
 
+    public LlmCircuitBreakerRegistry(LlmGatewayProperties.CircuitBreaker config) {
+        this(config, Clock.systemUTC());
+    }
+
     public LlmCircuitBreakerRegistry(LlmGatewayProperties.CircuitBreaker config, Clock clock) {
         this.config = config;
         this.clock = clock;

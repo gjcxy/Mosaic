@@ -24,7 +24,7 @@ class GatewayLlmProviderTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(StubModels.class, LlmGatewayConfig.class,
-                    LlmCallCounter.class, LlmCallLogger.class,
+                    DeepSeekChatModelFactory.class, LlmCallCounter.class, LlmCallLogger.class,
                     DefaultLlmProvider.class, GatewayLlmProvider.class);
 
     @Test

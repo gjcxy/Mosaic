@@ -8,6 +8,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,10 +28,10 @@ class LlmGatewayTest {
     private final LlmCallCounter callCounter = new LlmCallCounter();
     private final LlmCallLogger callLogger = mock(LlmCallLogger.class);
     private final LlmGateway gateway = new DefaultLlmGateway(
-            Map.of(LlmRole.MAIN_AGENT, mainAgentModel, LlmRole.PLAN_AGENT, planModel),
-            callCounter, callLogger,
+            routes(), callCounter, callLogger,
             new LlmRetryPolicy(retryConfig()),
-            new LlmBulkhead(new LlmGatewayProperties.Bulkhead()));
+            new LlmBulkhead(new LlmGatewayProperties.Bulkhead()),
+            new LlmCircuitBreakerRegistry(new LlmGatewayProperties.CircuitBreaker()));
 
     @Test
     void passesThroughPrimaryModelResponse() {
@@ -92,9 +93,11 @@ class LlmGatewayTest {
         when(mainAgentModel.call(any(Prompt.class)))
                 .thenThrow(new IllegalStateException("400 Bad Request: invalid model"));
 
+        // 单候选路由的全部失败由终结降级 FAIL 收尾，原异常挂在 cause 上
         assertThatThrownBy(() -> gateway.call(LlmRole.MAIN_AGENT, new Prompt("hi")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("400 Bad Request: invalid model");
+                .isInstanceOf(LlmGatewayException.class)
+                .hasCauseInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("primary");
         assertThat(callCounter.drain()).isEqualTo(1);
         verify(callLogger).logCall(argThat(
                 entry -> entry != null && "error".equals(entry.outcome()) && !entry.stream()));
@@ -136,6 +139,16 @@ class LlmGatewayTest {
         assertThat(callCounter.drain()).isEqualTo(1);
         verify(callLogger).logCall(argThat(
                 entry -> entry != null && "cancelled".equals(entry.outcome())));
+    }
+
+    private Map<LlmRole, LlmRoute> routes() {
+        return Map.of(
+                LlmRole.MAIN_AGENT, new LlmRoute(LlmRole.MAIN_AGENT,
+                        List.of(new LlmCandidate("primary", mainAgentModel, true, true)),
+                        TerminalDegradation.fail()),
+                LlmRole.PLAN_AGENT, new LlmRoute(LlmRole.PLAN_AGENT,
+                        List.of(new LlmCandidate("primary", planModel, true, true)),
+                        TerminalDegradation.fail()));
     }
 
     private static LlmGatewayProperties.Retry retryConfig() {
