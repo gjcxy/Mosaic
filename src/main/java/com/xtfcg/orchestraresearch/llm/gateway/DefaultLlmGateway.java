@@ -5,11 +5,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
-import reactor.core.publisher.SignalType;
+import reactor.core.publisher.Mono;
+import reactor.util.retry.Retry;
 
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 默认网关实现：按角色候选链逐级降级，每个候选内先过熔断与并发闸门，
@@ -66,27 +71,139 @@ public class DefaultLlmGateway implements LlmGateway {
 
     @Override
     public Flux<ChatResponse> stream(LlmRole role, Prompt prompt) {
-        var candidate = route(role).candidates().get(0);
+        var route = route(role);
+        var callId = UUID.randomUUID().toString();
+        return Flux.deferContextual(context -> {
+            LlmStreamRetryListener listener = context.getOrDefault(LlmGateway.RETRY_LISTENER_KEY, null);
+            return streamCandidates(route, 0, prompt, callId, listener, new ArrayList<>());
+        });
+    }
+
+    /**
+     * 流式候选链：首块前可重试、可降级；首块后错误原样传播（避免重放导致重复文本）。
+     * 取消不做重试/降级，由 Reactor 取消信号直接结束订阅。
+     */
+    private Flux<ChatResponse> streamCandidates(LlmRoute route, int index, Prompt prompt, String callId,
+                                                LlmStreamRetryListener listener,
+                                                List<LlmAttemptFailure> failures) {
+        if (index >= route.candidates().size()) {
+            return Flux.defer(() -> {
+                try {
+                    return Flux.just(route.terminalDegradation()
+                            .degrade(route.role(), prompt, failures));
+                } catch (RuntimeException e) {
+                    return Flux.error(e);
+                }
+            });
+        }
+        var candidate = route.candidates().get(index);
+        return Flux.defer(() -> {
+            var breaker = circuitBreakers.get(route.role(), candidate.id());
+            if (!breaker.allowRequest()) {
+                log.warn("llm.gateway 候选熔断打开，跳过 role={} candidate={}",
+                        route.role().configKey(), candidate.id());
+                failures.add(new LlmAttemptFailure(candidate.id(), LlmErrorKind.UNKNOWN, 0,
+                        new LlmGatewayException(LlmErrorKind.UNKNOWN,
+                                "候选熔断打开: " + breaker.lastFailure())));
+                return streamCandidates(route, index + 1, prompt, callId, listener, failures);
+            }
+            var firstChunk = new AtomicBoolean(false);
+            var attempts = new AtomicInteger();
+            return streamCandidate(route.role(), candidate, prompt, callId, breaker, listener, attempts, firstChunk)
+                    .doOnNext(ignored -> firstChunk.set(true))
+                    .onErrorResume(error -> {
+                        var kind = LlmErrorClassifier.classify(error);
+                        failures.add(new LlmAttemptFailure(candidate.id(), kind,
+                                attempts.get(), error));
+                        if (firstChunk.get() || !LlmErrorClassifier.degradable(kind)) {
+                            return Flux.error(error);
+                        }
+                        return streamCandidates(route, index + 1, prompt, callId, listener, failures);
+                    });
+        });
+    }
+
+    private Flux<ChatResponse> streamCandidate(LlmRole role, LlmCandidate candidate, Prompt prompt,
+                                               String callId, LlmCircuitBreaker breaker,
+                                               LlmStreamRetryListener listener,
+                                               AtomicInteger attempts, AtomicBoolean firstChunk) {
+        if (!candidate.streamingCapable()) {
+            // 备用候选不支持流式：用阻塞调用包成单块（stream_mode=degraded）
+            return Flux.defer(() -> {
+                try {
+                    return Flux.just(callCandidate(role, candidate, prompt, callId, breaker));
+                } catch (CandidateCallFailure failure) {
+                    return Flux.error(failure.getCause() == null ? failure : failure.getCause());
+                }
+            });
+        }
         return Flux.defer(() -> {
             bulkhead.acquire();
-            var callId = UUID.randomUUID().toString();
+            var attempt = attempts.incrementAndGet();
             var startedAt = System.nanoTime();
             callCounter.increment();
-            Flux<ChatResponse> stream;
+            Flux<ChatResponse> inner;
             try {
-                stream = candidate.model().stream(prompt);
+                inner = candidate.model().stream(prompt);
             } catch (RuntimeException e) {
                 callLogger.logCall(new LlmCallLog(
-                        callId, role, candidate.id(), 1, true, elapsedMs(startedAt), "error"));
+                        callId, role, candidate.id(), attempt, true, elapsedMs(startedAt), "error"));
                 bulkhead.release();
                 return Flux.error(e);
             }
-            return stream.doFinally(signal -> {
-                callLogger.logCall(new LlmCallLog(
-                        callId, role, candidate.id(), 1, true, elapsedMs(startedAt), outcome(signal)));
-                bulkhead.release();
-            });
-        });
+            return inner
+                    .doOnError(error -> {
+                        recordBreaker(breaker, LlmErrorClassifier.classify(error));
+                        callLogger.logCall(new LlmCallLog(callId, role, candidate.id(), attempt,
+                                true, elapsedMs(startedAt), "error"));
+                    })
+                    .doOnComplete(() -> {
+                        breaker.onSuccess();
+                        callLogger.logCall(new LlmCallLog(callId, role, candidate.id(), attempt,
+                                true, elapsedMs(startedAt), "success"));
+                    })
+                    .doOnCancel(() -> {
+                        breaker.onIgnored();
+                        callLogger.logCall(new LlmCallLog(callId, role, candidate.id(), attempt,
+                                true, elapsedMs(startedAt), "cancelled"));
+                    })
+                    .doFinally(signal -> bulkhead.release());
+        }).retryWhen(Retry.from(companion -> companion.concatMap(signal ->
+                streamRetryDecision(role, candidate, breaker, listener, attempts, firstChunk, signal.failure()))));
+    }
+
+    private Mono<Long> streamRetryDecision(LlmRole role,
+                                           LlmCandidate candidate,
+                                           LlmCircuitBreaker breaker,
+                                           LlmStreamRetryListener listener,
+                                           AtomicInteger attempts,
+                                           AtomicBoolean firstChunk,
+                                           Throwable failure) {
+        var kind = LlmErrorClassifier.classify(failure);
+        var attempt = attempts.get();
+        var maxAttempts = retryPolicy.maxAttempts(kind);
+        if (firstChunk.get()
+                || kind == LlmErrorKind.CANCELLED
+                || !LlmErrorClassifier.retryable(kind)
+                || attempt >= maxAttempts
+                || !retryPolicy.tryConsumeBudget(role, candidate.id())) {
+            return Mono.error(failure);
+        }
+        var backoffMs = retryPolicy.backoffMs(attempt, kind, failure);
+        log.warn("llm.gateway 流式重试 role={} candidate={} attempt={}/{} kind={} backoffMs={}",
+                role.configKey(), candidate.id(), attempt + 1, maxAttempts, kind, backoffMs);
+        if (listener != null) {
+            listener.onRetry(attempt + 1, maxAttempts, kind, backoffMs);
+        }
+        return Mono.delay(Duration.ofMillis(backoffMs)).thenReturn(1L);
+    }
+
+    private static void recordBreaker(LlmCircuitBreaker breaker, LlmErrorKind kind) {
+        if (kind == LlmErrorKind.CANCELLED || !LlmErrorClassifier.countsAsBreakerFailure(kind)) {
+            breaker.onIgnored();
+        } else {
+            breaker.onFailure();
+        }
     }
 
     private ChatResponse callCandidate(LlmRole role, LlmCandidate candidate, Prompt prompt,
@@ -140,15 +257,6 @@ public class DefaultLlmGateway implements LlmGateway {
 
     private static long elapsedMs(long startedAt) {
         return (System.nanoTime() - startedAt) / 1_000_000;
-    }
-
-    private static String outcome(SignalType signal) {
-        return switch (signal) {
-            case ON_COMPLETE -> "success";
-            case ON_ERROR -> "error";
-            case CANCEL -> "cancelled";
-            default -> "unknown";
-        };
     }
 
     /** 单个候选重试耗尽后的内部信号，携带类别与尝试次数供降级记录 */

@@ -117,13 +117,14 @@ class LlmGatewayTest {
     }
 
     @Test
-    void streamErrorPropagatesAndLogsError() {
+    void streamErrorEndsWithTerminalFailureAndLogsError() {
         when(mainAgentModel.stream(any(Prompt.class)))
-                .thenReturn(Flux.error(new IllegalStateException("boom")));
+                .thenReturn(Flux.error(new IllegalStateException("401 Unauthorized")));
 
         assertThatThrownBy(() -> gateway.stream(LlmRole.MAIN_AGENT, new Prompt("hi"))
                 .collectList().block())
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(LlmGatewayException.class)
+                .hasMessageContaining("main-agent");
 
         verify(callLogger).logCall(argThat(
                 entry -> entry != null && "error".equals(entry.outcome())));

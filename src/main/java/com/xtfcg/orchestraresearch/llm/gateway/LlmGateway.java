@@ -10,6 +10,9 @@ import reactor.core.publisher.Flux;
  */
 public interface LlmGateway {
 
+    /** Reactor Context 键：可选注册 {@link LlmStreamRetryListener} */
+    String RETRY_LISTENER_KEY = "llm.gateway.streamRetryListener";
+
     ChatResponse call(LlmRole role, Prompt prompt);
 
     Flux<ChatResponse> stream(LlmRole role, Prompt prompt);

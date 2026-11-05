@@ -4,6 +4,9 @@ import cn.hutool.core.util.StrUtil;
 import com.xtfcg.orchestraresearch.agent.prompt.PromptManagement;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
+import com.xtfcg.orchestraresearch.llm.gateway.LlmErrorKind;
+import com.xtfcg.orchestraresearch.llm.gateway.LlmGateway;
+import com.xtfcg.orchestraresearch.llm.gateway.LlmStreamRetryListener;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -14,7 +17,6 @@ import org.springframework.beans.factory.annotation.Value;
 import reactor.core.publisher.Flux;
 
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 单轮生成型智能体基类
@@ -78,51 +80,55 @@ public abstract class GenerationBaseAgent extends BaseAgent {
      * 流式生成：逐 chunk 推送增量文本（type=stream，按 {@code streamFlushChars} 节流），
      * 生成结束返回累加全文（下游契约与非流式一致：Writer 落盘 / Analyst 返回文本 / Reviewer 返回 JSON）。
      * <p>
-     * 429 重试语义：每次尝试重置累加器，重试前推送"生成中断"状态标记，
-     * 客户端收到该标记即清空对应 streamId 的已收缓冲（v1 不做服务端去重）；
-     * 重试耗尽后的最终错误推送 type=error 后原样抛出（由 BaseAgent.solveTask 兜底）。
+     * 首块前重试由网关负责：本类通过 Reactor Context 注册 {@link LlmStreamRetryListener}，
+     * 收到回调时清空累积文本并推送"生成中断"状态；首块后错误不重试，客户端需按 streamId 覆盖已收缓冲。
+     * 最终错误推送 type=error 后原样抛出（由 BaseAgent.solveTask 兜底）。
      */
     private String solveStreaming(String task) {
         this.streamId = this.name() + "-" + UUID.randomUUID().toString().replace("-", "");
-        var attempt = new AtomicInteger(0);
+        var full = new StringBuilder();
+        var pending = new StringBuilder();
+        var retryListener = new LlmStreamRetryListener() {
+            @Override
+            public void onRetry(int attempt, int maxAttempts, LlmErrorKind kind, long backoffMs) {
+                // 网关只在首块前重试，此时通常尚未推送文本；重置累加器是防御性兜底
+                full.setLength(0);
+                pending.setLength(0);
+                pushStatus(StrUtil.format("({} 生成中断，正在重试…)", name()));
+            }
+        };
         try {
-            return LLMCallRetry.executeWithRetry(name(), ctx -> {
-                if (attempt.getAndIncrement() > 0) {
-                    this.pushStatus(StrUtil.format("({} 生成中断，正在重试…)", this.name()));
+            Flux<ChatResponse> flux = this.chatClient.prompt()
+                    .system(this.systemPrompt(task))
+                    .user(this.userPrompt(task))
+                    .options(DeepSeekChatOptions.builder()
+                            .maxTokens(this.maxTokens())
+                            .build())
+                    .stream()
+                    .chatResponse()
+                    .contextWrite(ctx -> ctx.put(LlmGateway.RETRY_LISTENER_KEY, retryListener));
+            // 可取消订阅：chunk 到达即累加/节流推送；取消请求到达时中断订阅并抛 TaskCancelledException，
+            // 由 solveTask → 顶层按"任务已取消"收尾（不推 error、不落盘）
+            CancellableStreamCollector.consume(flux, resp -> {
+                var output = resp.getResult() == null ? null : resp.getResult().getOutput();
+                if (output == null) {
+                    return;
                 }
-                var full = new StringBuilder();
-                var pending = new StringBuilder();
-                Flux<ChatResponse> flux = this.chatClient.prompt()
-                        .system(this.systemPrompt(task))
-                        .user(this.userPrompt(task))
-                        .options(DeepSeekChatOptions.builder()
-                                .maxTokens(this.maxTokens())
-                                .build())
-                        .stream()
-                        .chatResponse();
-                // 可取消订阅：chunk 到达即累加/节流推送；取消请求到达时中断订阅并抛 TaskCancelledException，
-                // 由 solveTask → 顶层按"任务已取消"收尾（不推 error、不落盘）
-                CancellableStreamCollector.consume(flux, resp -> {
-                    var output = resp.getResult() == null ? null : resp.getResult().getOutput();
-                    if (output == null) {
-                        return;
-                    }
-                    var delta = output.getText();
-                    if (StrUtil.isBlank(delta)) {
-                        return;
-                    }
-                    full.append(delta);
-                    pending.append(delta);
-                    if (pending.length() >= this.streamFlushChars) {
-                        this.pushStream(pending.toString());
-                        pending.setLength(0);
-                    }
-                }, this::sessionCancelled);
-                if (pending.length() > 0) {
+                var delta = output.getText();
+                if (StrUtil.isBlank(delta)) {
+                    return;
+                }
+                full.append(delta);
+                pending.append(delta);
+                if (pending.length() >= this.streamFlushChars) {
                     this.pushStream(pending.toString());
+                    pending.setLength(0);
                 }
-                return full.toString();
-            });
+            }, this::sessionCancelled);
+            if (pending.length() > 0) {
+                this.pushStream(pending.toString());
+            }
+            return full.toString();
         } catch (TaskCancelledException e) {
             // 取消信号：客户端已通过 status 得知取消，不推 error，原样上抛
             throw e;

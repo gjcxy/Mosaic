@@ -2,6 +2,9 @@ package com.xtfcg.orchestraresearch.agent;
 
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
+import com.xtfcg.orchestraresearch.llm.gateway.LlmErrorKind;
+import com.xtfcg.orchestraresearch.llm.gateway.LlmGateway;
+import com.xtfcg.orchestraresearch.llm.gateway.LlmStreamRetryListener;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
@@ -134,6 +137,35 @@ class GenerationBaseAgentStreamTest {
         });
         // 流式路径不触发 call()
         verify(chatModel, never()).call(any(Prompt.class));
+    }
+
+    @Test
+    void streamRetryListenerPushesRetryStatus() {
+        var chatModel = new ChatModel() {
+            @Override
+            public ChatResponse call(Prompt prompt) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public Flux<ChatResponse> stream(Prompt prompt) {
+                return Flux.deferContextual(ctx -> {
+                    // 网关只在首块前重试：回调发生在任何 chunk 到达 Agent 之前
+                    LlmStreamRetryListener listener = ctx.get(LlmGateway.RETRY_LISTENER_KEY);
+                    listener.onRetry(2, 6, LlmErrorKind.RATE_LIMIT, 0);
+                    return Flux.just(chunk("重试后的文本"));
+                });
+            }
+        };
+        var session = new CapturingSession();
+        buildAgent(chatModel, true, session);
+
+        var result = session.agent.solve("测试任务");
+
+        assertThat(result).isEqualTo("重试后的文本");
+        assertThat(session.sent).anyMatch(dto ->
+                DialogMessageDTO.TYPE_STATUS.equals(dto.getType())
+                        && dto.getText().contains("生成中断，正在重试"));
     }
 
     @Test

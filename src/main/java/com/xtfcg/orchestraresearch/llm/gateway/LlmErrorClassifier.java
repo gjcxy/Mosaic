@@ -78,6 +78,14 @@ public final class LlmErrorClassifier {
         };
     }
 
+    /** 是否允许降级到下一候选（取消、参数错误、闸门超时不降级） */
+    public static boolean degradable(LlmErrorKind kind) {
+        return switch (kind) {
+            case RATE_LIMIT, TRANSIENT, TIMEOUT, AUTH, UNKNOWN -> true;
+            case CANCELLED, BAD_REQUEST, BUSY -> false;
+        };
+    }
+
     /** 是否计入熔断失败率（取消、参数错误、闸门超时不算候选模型故障） */
     public static boolean countsAsBreakerFailure(LlmErrorKind kind) {
         return switch (kind) {
