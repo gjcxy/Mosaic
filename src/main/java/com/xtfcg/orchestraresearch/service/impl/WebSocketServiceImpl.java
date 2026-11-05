@@ -6,9 +6,12 @@ import com.xtfcg.orchestraresearch.agent.LLMCallRetry;
 import com.xtfcg.orchestraresearch.agent.TaskCancelledException;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.enums.AgentTypeEnum;
+import com.xtfcg.orchestraresearch.llm.gateway.LlmCallContextHolder;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import com.xtfcg.orchestraresearch.message.WSSessionManagement;
 import com.xtfcg.orchestraresearch.service.WebSocketService;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
@@ -23,6 +26,7 @@ import java.util.concurrent.Executors;
 public class WebSocketServiceImpl implements WebSocketService {
 
     private final WSSessionManagement wsSessionManagement;
+    private final ObservationRegistry observationRegistry;
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     @Override
@@ -57,39 +61,56 @@ public class WebSocketServiceImpl implements WebSocketService {
         var agent = AgentFactory.getAgent(AgentTypeEnum.PLANNING_AGENT).apply(wsSession);
         Runnable src = () -> {
             var start = System.currentTimeMillis();
-            try {
-                // 获取客户端发来的消息
-                var rawInput = wsSession.readMessage();
-                // 通过规划agent进行执行
-                var finalResult = agent.solveTask(rawInput);
-                // 取消竞态收尾：取消请求恰在任务自然结束前后抵达时（solve 正常返回但标记已置位），
-                // 按取消处理，不推送 result（半途产物一律不交付）
-                if (wsSession.isCancelled()) {
-                    log.info("任务完成前收到取消请求，按取消收尾");
+            var observation = Observation.start("research-task", observationRegistry);
+            var contextSessionId = wsSession.getId();
+            var contextUserId = wsSession.getUserId();
+            LlmCallContextHolder.update(ctx -> ctx.withSession(contextSessionId, contextUserId));
+            observation.highCardinalityKeyValue("langfuse.session.id", contextSessionId);
+            if (contextUserId != null) {
+                observation.highCardinalityKeyValue("langfuse.user.id", contextUserId);
+            }
+            observation.highCardinalityKeyValue("langfuse.trace.name", "research-task");
+            try (var scope = observation.openScope()) {
+                try {
+                    // 获取客户端发来的消息
+                    var rawInput = wsSession.readMessage();
+                    // 通过规划agent进行执行
+                    var finalResult = agent.solveTask(rawInput);
+                    // 取消竞态收尾：取消请求恰在任务自然结束前后抵达时（solve 正常返回但标记已置位），
+                    // 按取消处理，不推送 result（半途产物一律不交付）
+                    if (wsSession.isCancelled()) {
+                        log.info("任务完成前收到取消请求，按取消收尾");
+                        pushCancelled(wsSession);
+                    } else {
+                        log.info("complete with final result:{}", finalResult);
+                        // 最终结果与结束标记带类型推送（text 内容保持不变，兼容既有客户端/脚本）
+                        wsSession.sendMessage(DialogMessageDTO.builder()
+                                .type(DialogMessageDTO.TYPE_RESULT)
+                                .text(finalResult)
+                                .build());
+                        wsSession.sendMessage(DialogMessageDTO.builder()
+                                .type(DialogMessageDTO.TYPE_END)
+                                .text("任务流程结束")
+                                .build());
+                    }
+                } catch (TaskCancelledException e) {
+                    // 协作式取消信号：Agent 循环/流式订阅收到取消请求后抛出（BaseAgent 放行不吞），
+                    // 按"任务已取消"收尾——不推送 result、不落记忆（Agent 侧已保证）、不保存半成品
+                    log.info("任务已取消（{}）", e.getMessage());
                     pushCancelled(wsSession);
-                } else {
-                    log.info("complete with final result:{}", finalResult);
-                    // 最终结果与结束标记带类型推送（text 内容保持不变，兼容既有客户端/脚本）
-                    wsSession.sendMessage(DialogMessageDTO.builder()
-                            .type(DialogMessageDTO.TYPE_RESULT)
-                            .text(finalResult)
-                            .build());
-                    wsSession.sendMessage(DialogMessageDTO.builder()
-                            .type(DialogMessageDTO.TYPE_END)
-                            .text("任务流程结束")
-                            .build());
+                } finally {
+                    // 任务耗时与 LLM 调用量埋点（LLMCallRetry 全局计数增量）
+                    var costMs = System.currentTimeMillis() - start;
+                    log.info("任务完成 耗时:{}s LLM调用次数:{}", costMs / 1000.0, LLMCallRetry.drainCallCount());
+                    wsSession.endTask();
+                    wsSessionManagement.clean(sessionId);
                 }
-            } catch (TaskCancelledException e) {
-                // 协作式取消信号：Agent 循环/流式订阅收到取消请求后抛出（BaseAgent 放行不吞），
-                // 按"任务已取消"收尾——不推送 result、不落记忆（Agent 侧已保证）、不保存半成品
-                log.info("任务已取消（{}）", e.getMessage());
-                pushCancelled(wsSession);
+            } catch (RuntimeException e) {
+                observation.error(e);
+                throw e;
             } finally {
-                // 任务耗时与 LLM 调用量埋点（LLMCallRetry 全局计数增量）
-                var costMs = System.currentTimeMillis() - start;
-                log.info("任务完成 耗时:{}s LLM调用次数:{}", costMs / 1000.0, LLMCallRetry.drainCallCount());
-                wsSession.endTask();
-                wsSessionManagement.clean(sessionId);
+                LlmCallContextHolder.clear();
+                observation.stop();
             }
         };
         executor.execute(src);

@@ -9,6 +9,8 @@ import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,7 +33,8 @@ class LlmGatewayTest {
             routes(), callCounter, callLogger,
             new LlmRetryPolicy(retryConfig()),
             new LlmBulkhead(new LlmGatewayProperties.Bulkhead()),
-            new LlmCircuitBreakerRegistry(new LlmGatewayProperties.CircuitBreaker()));
+            new LlmCircuitBreakerRegistry(new LlmGatewayProperties.CircuitBreaker()),
+            new LlmMetrics(new SimpleMeterRegistry()));
 
     @Test
     void passesThroughPrimaryModelResponse() {

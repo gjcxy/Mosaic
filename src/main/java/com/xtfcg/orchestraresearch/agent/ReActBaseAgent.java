@@ -11,6 +11,7 @@ import com.xtfcg.orchestraresearch.agent.bean.ReActInput;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.config.ReActConfig;
+import com.xtfcg.orchestraresearch.llm.gateway.LlmCallContextHolder;
 import com.xtfcg.orchestraresearch.memory.api.*;
 import com.xtfcg.orchestraresearch.memory.config.ContextProperties;
 import com.xtfcg.orchestraresearch.message.MessageSession;
@@ -119,6 +120,9 @@ public abstract class ReActBaseAgent extends BaseAgent{
         this.initActionMap();
         // 统一记忆：开始任务（生成 taskId、根分区、恢复视图）
         this.taskMemorySession = this.beginMemory(task);
+        // 观测上下文：补任务与 Agent 标识（会话/用户由入口写入）
+        LlmCallContextHolder.update(ctx -> ctx.withTask(
+                this.taskMemorySession == null ? ctx.taskId() : this.taskMemorySession.getTaskId(), name()));
         this.memoryContextMessage = null;
         // 定义输入消息列表
         List<Message> inputList = new LinkedList<>();

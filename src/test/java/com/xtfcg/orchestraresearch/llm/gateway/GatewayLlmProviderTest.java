@@ -4,6 +4,9 @@ import com.xtfcg.orchestraresearch.config.AiConfig;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.llm.DefaultLlmProvider;
 import com.xtfcg.orchestraresearch.llm.LlmProvider;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -90,6 +93,16 @@ class GatewayLlmProviderTest {
         @Bean(ModelConfig.PLAN_AGENT)
         ChatModel planModel() {
             return mock(ChatModel.class);
+        }
+
+        @Bean
+        ObservationRegistry observationRegistry() {
+            return ObservationRegistry.NOOP;
+        }
+
+        @Bean
+        MeterRegistry meterRegistry() {
+            return new SimpleMeterRegistry();
         }
     }
 }

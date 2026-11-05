@@ -8,6 +8,8 @@ import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -120,7 +122,8 @@ class GatewayStreamingTest {
                 terminal);
         return new DefaultLlmGateway(Map.of(LlmRole.MAIN_AGENT, route),
                 callCounter, callLogger, retryPolicy(),
-                new LlmBulkhead(new LlmGatewayProperties.Bulkhead()), circuitBreakers);
+                new LlmBulkhead(new LlmGatewayProperties.Bulkhead()), circuitBreakers,
+                new LlmMetrics(new SimpleMeterRegistry()));
     }
 
     private static LlmRetryPolicy retryPolicy() {

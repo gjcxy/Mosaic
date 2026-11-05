@@ -60,6 +60,11 @@ spring:
         tavilysearch:
           # 空默认值：未配置 TAVILY_API_KEY 时自动配置跳过，不阻塞启动/测试
           api-key: ${TAVILY_API_KEY:}
+    chat:
+      observations:
+        # 让 Spring AI 记录 prompt/completion，供 Langfuse content filter 写入 gen_ai.* 属性
+        log-prompt: true
+        log-completion: true
 
 # ========== 提示词加载路径 ==========
 prompt:
@@ -68,6 +73,26 @@ prompt:
 file:
   base: D:\\tmp\\my-manus\\
   domain: http://localhost:8090
+
+# ========== Langfuse 可观测（OTLP HTTP） ==========
+langfuse:
+  enabled: ${LANGFUSE_ENABLED:true}
+  host: ${LANGFUSE_HOST:https://cloud.langfuse.com}   # 自建实例换成自己的 host
+  public-key: ${LANGFUSE_PUBLIC_KEY:}
+  secret-key: ${LANGFUSE_KEY:}                        # LANGFUSE_KEY = secret key
+  capture-content: ${LANGFUSE_CAPTURE_CONTENT:true}   # false 时只发元数据与 token usage
+
+management:
+  tracing:
+    sampling:
+      probability: ${LANGFUSE_SAMPLING:1.0}   # 开发 1.0；生产建议 0.1~0.2
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,info
+  endpoint:
+    health:
+      show-details: always   # 本地/演示；有安全框架后改 when_authorized
 
 
 # ========== 模型配置 ==========

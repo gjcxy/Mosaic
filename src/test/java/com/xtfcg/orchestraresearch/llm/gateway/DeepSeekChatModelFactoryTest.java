@@ -1,5 +1,6 @@
 package com.xtfcg.orchestraresearch.llm.gateway;
 
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.deepseek.DeepSeekChatModel;
 
@@ -10,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DeepSeekChatModelFactoryTest {
 
-    private final DeepSeekChatModelFactory factory = new DeepSeekChatModelFactory();
+    private final DeepSeekChatModelFactory factory = new DeepSeekChatModelFactory(ObservationRegistry.NOOP);
 
     @Test
     void buildsModelWithConfiguredOptions() {

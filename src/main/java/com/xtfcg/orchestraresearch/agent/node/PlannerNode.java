@@ -14,6 +14,7 @@ import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.enums.AgentTypeEnum;
+import com.xtfcg.orchestraresearch.llm.gateway.LlmCallContextHolder;
 import com.xtfcg.orchestraresearch.memory.api.PartialTaskState;
 import com.xtfcg.orchestraresearch.memory.api.PartitionStartRequest;
 import com.xtfcg.orchestraresearch.memory.api.PartitionWrite;
@@ -203,7 +204,8 @@ public class PlannerNode extends ReActBaseAgent {
         if (batchSize > 1) {
             this.pushStatus(StrUtil.format("开始并行采集 {} 个子任务", batchSize));
             var futures = batch.stream()
-                    .map(node -> CompletableFuture.runAsync(() -> this.executeNode(node), this.parallelExecutor()))
+                    .map(node -> CompletableFuture.runAsync(
+                            LlmCallContextHolder.wrap(() -> this.executeNode(node)), this.parallelExecutor()))
                     .toList();
             CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
             this.pushStatus(StrUtil.format("{} 项子任务采集完成", batchSize));

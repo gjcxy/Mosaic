@@ -8,6 +8,8 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 
 import java.util.List;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import java.util.Map;
 
 import static com.xtfcg.orchestraresearch.llm.gateway.LlmCircuitBreaker.State.OPEN;
@@ -124,7 +126,8 @@ class LlmFallbackTest {
                         new LlmCandidate("ark-main-fallback", fallback, false, false)),
                 terminal);
         return new DefaultLlmGateway(Map.of(LlmRole.MAIN_AGENT, route),
-                callCounter, callLogger, retryPolicy(), bulkhead, circuitBreakers);
+                callCounter, callLogger, retryPolicy(), bulkhead, circuitBreakers,
+                new LlmMetrics(new SimpleMeterRegistry()));
     }
 
     private static LlmRetryPolicy retryPolicy() {

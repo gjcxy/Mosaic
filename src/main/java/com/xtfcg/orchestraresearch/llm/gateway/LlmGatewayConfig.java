@@ -3,6 +3,7 @@ package com.xtfcg.orchestraresearch.llm.gateway;
 import cn.hutool.core.util.StrUtil;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.llm.LlmRole;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -57,13 +58,29 @@ public class LlmGatewayConfig {
 
     @Bean
     @ConditionalOnProperty(prefix = "xtfcg.ai.gateway", name = "enabled", havingValue = "true")
+    public LlmMetrics llmMetrics(MeterRegistry meterRegistry) {
+        return new LlmMetrics(meterRegistry);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "xtfcg.ai.gateway", name = "enabled", havingValue = "true")
     public LlmGateway llmGateway(@Qualifier("llmRoutes") Map<LlmRole, LlmRoute> routes,
                                  LlmCallCounter callCounter,
                                  LlmCallLogger callLogger,
                                  LlmRetryPolicy retryPolicy,
                                  LlmBulkhead bulkhead,
-                                 LlmCircuitBreakerRegistry circuitBreakers) {
-        return new DefaultLlmGateway(routes, callCounter, callLogger, retryPolicy, bulkhead, circuitBreakers);
+                                 LlmCircuitBreakerRegistry circuitBreakers,
+                                 LlmMetrics metrics) {
+        return new DefaultLlmGateway(routes, callCounter, callLogger, retryPolicy, bulkhead,
+                circuitBreakers, metrics);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "xtfcg.ai.gateway", name = "enabled", havingValue = "true")
+    public LlmGatewayHealthIndicator llmGatewayHealthIndicator(
+            @Qualifier("llmRoutes") Map<LlmRole, LlmRoute> routes,
+            LlmCircuitBreakerRegistry circuitBreakers) {
+        return new LlmGatewayHealthIndicator(routes, circuitBreakers);
     }
 
     private static LlmRoute buildRoute(LlmRole role,

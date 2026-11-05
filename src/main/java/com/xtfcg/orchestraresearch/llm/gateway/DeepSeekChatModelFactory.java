@@ -1,6 +1,7 @@
 package com.xtfcg.orchestraresearch.llm.gateway;
 
 import cn.hutool.core.util.StrUtil;
+import io.micrometer.observation.ObservationRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.deepseek.DeepSeekChatModel;
@@ -24,6 +25,12 @@ public class DeepSeekChatModelFactory implements ChatModelFactory {
     private static final RetryTemplate NO_RETRY = RetryTemplate.builder()
             .maxAttempts(1)
             .build();
+
+    private final ObservationRegistry observationRegistry;
+
+    public DeepSeekChatModelFactory(ObservationRegistry observationRegistry) {
+        this.observationRegistry = observationRegistry;
+    }
 
     @Override
     public Optional<ChatModel> create(LlmCandidateProperties candidate) {
@@ -53,6 +60,7 @@ public class DeepSeekChatModelFactory implements ChatModelFactory {
                 .deepSeekApi(apiBuilder.build())
                 .defaultOptions(options)
                 .retryTemplate(NO_RETRY)
+                .observationRegistry(observationRegistry)
                 .build();
     }
 }
