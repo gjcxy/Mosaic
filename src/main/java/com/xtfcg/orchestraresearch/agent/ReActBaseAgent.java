@@ -317,46 +317,45 @@ public abstract class ReActBaseAgent extends BaseAgent{
     }
 
     /**
-     * 调用 LLM（限流 429 自动退避重试，见 {@link LLMCallRetry}）
+     * 调用 LLM；重试、熔断与并发闸门由 LLM 网关统一处理。
      */
     private void callingLLM(List<Message> inputList, AtomicLong tokenCount) {
-        ChatResponse chatResponse = LLMCallRetry.executeWithRetry(getClass().getSimpleName(), ctx -> {
-            try {
-                DeepSeekChatOptions chatOptions = DeepSeekChatOptions.builder()
-                        .internalToolExecutionEnabled(false)
-                        // 强制模型输出 AgentOutput 工具调用。
-                        // OpenAI 协议下 tool_choice 必须是标准对象结构（字符串仅支持 none/auto/required），
-                        // 传 JSON 字符串会被 ARK 等网关拒绝
-                        .toolChoice(DeepSeekApi.ChatCompletionRequest.ToolChoiceBuilder.FUNCTION(AGENT_OUTPUT_METHOD))
-                        // 放宽单次输出上限，避免 AgentOutput 的长 JSON 参数被截断（finish_reason=length）
-                        .maxTokens(this.reActConfig.getMaxTokens())
-                        .build();
+        ChatResponse chatResponse;
+        try {
+            DeepSeekChatOptions chatOptions = DeepSeekChatOptions.builder()
+                    .internalToolExecutionEnabled(false)
+                    // 强制模型输出 AgentOutput 工具调用。
+                    // OpenAI 协议下 tool_choice 必须是标准对象结构（字符串仅支持 none/auto/required），
+                    // 传 JSON 字符串会被 ARK 等网关拒绝
+                    .toolChoice(DeepSeekApi.ChatCompletionRequest.ToolChoiceBuilder.FUNCTION(AGENT_OUTPUT_METHOD))
+                    // 放宽单次输出上限，避免 AgentOutput 的长 JSON 参数被截断（finish_reason=length）
+                    .maxTokens(this.reActConfig.getMaxTokens())
+                    .build();
 
-                if (modelConfig.isStream()) {
-                    // 流式调用：收集所有 chunk 后聚合成一个完整响应（可取消订阅——
-                    // 取消请求到达时中断 HTTP 流并抛 TaskCancelledException，由 reActSolve 收尾）
-                    var chunks = CancellableStreamCollector.collect(
-                            this.chatClient().prompt()
-                                    .messages(inputList)
-                                    .toolCallbacks(this.getToolCallbacks())
-                                    .options(chatOptions)
-                                    .stream()
-                                    .chatResponse(),
-                            this::sessionCancelled);
-                    return this.mergeStreamingChunks(chunks);
-                }
-                // 非流式调用
-                return this.chatClient().prompt()
+            if (modelConfig.isStream()) {
+                // 流式调用：收集所有 chunk 后聚合成一个完整响应（可取消订阅——
+                // 取消请求到达时中断 HTTP 流并抛 TaskCancelledException，由 reActSolve 收尾）
+                var chunks = CancellableStreamCollector.collect(
+                        this.chatClient().prompt()
+                                .messages(inputList)
+                                .toolCallbacks(this.getToolCallbacks())
+                                .options(chatOptions)
+                                .stream()
+                                .chatResponse(),
+                        this::sessionCancelled);
+                chatResponse = this.mergeStreamingChunks(chunks);
+            } else {
+                chatResponse = this.chatClient().prompt()
                         .messages(inputList)
                         .toolCallbacks(this.getToolCallbacks())
                         .options(chatOptions)
                         .call()
                         .chatResponse();
-            } catch (Exception e) {
-                log.error("调用AI大模型时出错！", e);
-                throw e instanceof RuntimeException re ? re : new RuntimeException(e);
             }
-        });
+        } catch (Exception e) {
+            log.error("调用AI大模型时出错！", e);
+            throw e instanceof RuntimeException re ? re : new RuntimeException(e);
+        }
 
         // 统计 token 使用量
         Optional.of(chatResponse)

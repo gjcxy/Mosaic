@@ -5,7 +5,6 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.HtmlUtil;
 import cn.hutool.json.JSONObject;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
-import com.xtfcg.orchestraresearch.agent.LLMCallRetry;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.constants.Constant;
@@ -89,13 +88,13 @@ public class ReviewerNode extends GenerationBaseAgent {
             var system = this.promptManagement.getPrompt(Constant.Prompts.MACHINE_EVALUATION);
             var user = StrUtil.format(this.promptManagement.getPrompt(Constant.Prompts.MACHINE_EVALUATION_USER_TASK),
                     Map.of(Constant.TASK, task, "reportContent", reportText));
-            var raw = LLMCallRetry.executeWithRetry(name() + "-judge", ctx -> this.planChatClient.prompt()
+            var raw = this.planChatClient.prompt()
                     .system(system)
                     .user(user)
                     // 显式设输出上限（与下方判定调用同一契约）：审核输出一律不落服务端默认值
                     .options(DeepSeekChatOptions.builder().maxTokens(this.maxTokens()).build())
                     .call()
-                    .content());
+                    .content();
 
             var json = OutputParser.extractJsonObject(raw);
             if (json == null) {
@@ -132,14 +131,14 @@ public class ReviewerNode extends GenerationBaseAgent {
                         Constant.TASK, task,
                         "reportContent", reportText,
                         "machineScores", machineScores));
-        return LLMCallRetry.executeWithRetry(name() + "-review", ctx -> this.planChatClient.prompt()
+        return this.planChatClient.prompt()
                 .system(system)
                 .user(user)
                 // 显式设输出上限：判定 JSON 随报告长度与问题数增长，不设会落到服务端默认 4096，
                 // 截断后 Planner 读不到 quality_check.passed，审核-返修闭环失灵
                 .options(DeepSeekChatOptions.builder().maxTokens(this.maxTokens()).build())
                 .call()
-                .content());
+                .content();
     }
 
     /**

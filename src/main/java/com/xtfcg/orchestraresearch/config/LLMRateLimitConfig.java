@@ -1,32 +1,30 @@
 package com.xtfcg.orchestraresearch.config;
 
-import com.xtfcg.orchestraresearch.agent.LLMCallRetry;
+import cn.hutool.core.util.StrUtil;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * LLM 调用全局限流闸门配置：
- * LLMCallRetry 是静态工具类（非 bean，无法 @Value 注入），此处把 yaml 的
- * xtfcg.ai.llm.max-concurrency 与 retry.transient-max-attempts 在启动期灌入其静态配置。
+ * 旧限流/重试配置（xtfcg.ai.llm.*）的兼容读取。
+ * 配置能力已迁入 LLM 网关（xtfcg.ai.gateway.*），旧值不再生效，仅提示迁移。
  */
 @Slf4j
 @Configuration
 public class LLMRateLimitConfig {
 
-    @Value("${xtfcg.ai.llm.max-concurrency:2}")
-    private int maxConcurrency;
+    @Value("${xtfcg.ai.llm.max-concurrency:}")
+    private String legacyMaxConcurrency;
 
-    /** 瞬时错误（5xx）重试上限：1 次初始 + 该值次重试（限流重试次数不受此配置影响） */
-    @Value("${xtfcg.ai.llm.retry.transient-max-attempts:2}")
-    private int transientMaxAttempts;
+    @Value("${xtfcg.ai.llm.retry.transient-max-attempts:}")
+    private String legacyTransientMaxAttempts;
 
     @PostConstruct
-    public void configureGate() {
-        LLMCallRetry.configureMaxConcurrency(this.maxConcurrency);
-        LLMCallRetry.configureTransientMaxAttempts(this.transientMaxAttempts);
-        log.info("LLM 调用全局并发闸门已配置: {} 个并发许可；瞬时错误(5xx)重试上限: {} 次",
-                this.maxConcurrency, this.transientMaxAttempts);
+    public void warnLegacyConfig() {
+        if (StrUtil.isNotBlank(legacyMaxConcurrency) || StrUtil.isNotBlank(legacyTransientMaxAttempts)) {
+            log.warn("xtfcg.ai.llm.* 已废弃且不再生效，请迁移到 "
+                    + "xtfcg.ai.gateway.bulkhead.max-concurrent-calls / xtfcg.ai.gateway.retry.*");
+        }
     }
 }

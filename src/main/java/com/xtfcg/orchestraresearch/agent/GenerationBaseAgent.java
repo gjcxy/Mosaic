@@ -58,17 +58,17 @@ public abstract class GenerationBaseAgent extends BaseAgent {
         if (this.modelConfig.isStream()) {
             return this.solveStreaming(task);
         }
-        // 非流式：限流 429 自动退避重试（免费模型并发受限，见 LLMCallRetry）
-        var content = LLMCallRetry.executeWithRetry(name(), ctx -> chatClient.prompt()
+        // 重试/限流由 LLM 网关统一处理，调用点不再自行包装
+        var content = chatClient.prompt()
                 .system(this.systemPrompt(task))
                 .user(this.userPrompt(task))
                 // 显式设置输出上限：不设置时落到服务端默认值（GLM 默认 4096），
-                // 长输出（如整篇 HTML 报告）会被隐性截断且无重试兜底
+                // 长输出（如整篇 HTML 报告）会被隐性截断
                 .options(DeepSeekChatOptions.builder()
                         .maxTokens(this.maxTokens())
                         .build())
                 .call()
-                .content());
+                .content();
         // 取消恰在非流式调用期间抵达：结果不再交付（软停止边界——调用不可中断，但结果不落盘/不下发）
         if (this.sessionCancelled()) {
             throw new TaskCancelledException();

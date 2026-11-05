@@ -2,7 +2,6 @@ package com.xtfcg.orchestraresearch.memory;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
-import com.xtfcg.orchestraresearch.agent.LLMCallRetry;
 import com.xtfcg.orchestraresearch.agent.prompt.PromptManagement;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.constants.Constant;
@@ -57,14 +56,14 @@ public class MemorySummarizer {
                 return null;
             }
             var prompt = promptManagement.getPrompt(Constant.Prompts.MEMORY_CONSOLIDATION);
-            // 429 限流自动退避重试（与全项目 LLM 调用同一闸门）
-            var raw = LLMCallRetry.executeWithRetry("MemorySummarizer", ctx -> this.chatClient.prompt()
+            // 重试/限流由 LLM 网关统一处理
+            var raw = this.chatClient.prompt()
                     .system(prompt)
                     .user(source)
                     // 显式设输出上限：不设会落到服务端默认值（GLM 默认 4096），长摘要被隐性截断
                     .options(DeepSeekChatOptions.builder().maxTokens(MAX_TOKENS).build())
                     .call()
-                    .content());
+                    .content();
             var summary = StrUtil.trim(raw);
             if (StrUtil.isBlank(summary)) {
                 log.warn("摘要模型返回空内容，保留原消息");

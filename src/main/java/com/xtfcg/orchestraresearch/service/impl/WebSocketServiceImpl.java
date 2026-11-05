@@ -2,11 +2,11 @@ package com.xtfcg.orchestraresearch.service.impl;
 
 import cn.hutool.core.util.StrUtil;
 import com.xtfcg.orchestraresearch.agent.AgentFactory;
-import com.xtfcg.orchestraresearch.agent.LLMCallRetry;
 import com.xtfcg.orchestraresearch.agent.TaskCancelledException;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.enums.AgentTypeEnum;
 import com.xtfcg.orchestraresearch.llm.gateway.LlmCallContextHolder;
+import com.xtfcg.orchestraresearch.llm.gateway.LlmCallCounter;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import com.xtfcg.orchestraresearch.message.WSSessionManagement;
 import com.xtfcg.orchestraresearch.service.WebSocketService;
@@ -27,6 +27,7 @@ public class WebSocketServiceImpl implements WebSocketService {
 
     private final WSSessionManagement wsSessionManagement;
     private final ObservationRegistry observationRegistry;
+    private final LlmCallCounter llmCallCounter;
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     @Override
@@ -99,9 +100,9 @@ public class WebSocketServiceImpl implements WebSocketService {
                     log.info("任务已取消（{}）", e.getMessage());
                     pushCancelled(wsSession);
                 } finally {
-                    // 任务耗时与 LLM 调用量埋点（LLMCallRetry 全局计数增量）
+                    // 任务耗时与 LLM 调用量埋点（网关注入的进程级计数增量）
                     var costMs = System.currentTimeMillis() - start;
-                    log.info("任务完成 耗时:{}s LLM调用次数:{}", costMs / 1000.0, LLMCallRetry.drainCallCount());
+                    log.info("任务完成 耗时:{}s LLM调用次数:{}", costMs / 1000.0, llmCallCounter.drain());
                     wsSession.endTask();
                     wsSessionManagement.clean(sessionId);
                 }

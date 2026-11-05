@@ -190,14 +190,6 @@ xtfcg:
       core: 2
       max: 4
       queue: 8
-    llm:
-      # LLM 调用全局并发闸门许可数：进程内同时最多发出的请求数（事前节流，防并行采集撞免费模型限流）。
-      # 并行批的多个 Researcher 在此排队错峰；配合 LLMCallRetry 的抖动退避重试，429 基本消失
-      max-concurrency: 2
-      retry:
-        # 瞬时错误（网关 5xx：Internal Server Error/Bad Gateway/…）的重试次数：1 次初始 + N 次重试。
-        # 与限流（429，固定 6 次）分开：5xx 多伴随机体性故障，重试过多会烧掉任务步数预算
-        transient-max-attempts: 2
     gateway:
       # 轻量 LLM 网关：统一重试/熔断/降级。灰度期默认关闭，false 时回退 DefaultLlmProvider + LLMCallRetry
       enabled: false
