@@ -21,6 +21,7 @@ flowchart LR
     R -->|SearchTool| NET[网络搜索 Tavily]
 ```
 
+- **LLM 网关**：`chatClient` / `planChatClient` 绑定 `GatewayChatModel`，按角色走「主模型 → ARK 备用」候选链，统一重试、熔断、降级与 Langfuse 观测（详见下文）。
 - **ReAct 循环**：PlannerNode 通过 `generateNext` 工具在规划循环中交错执行子 Agent（Researcher → Analyst → Writer → Reviewer），子任务产出作为中间结果注入后续上下文。
 - **审核返修闭环**：ReviewerNode 对成稿评审（双模型 judge），不通过时携带意见回到 Planner 进入返修轮次，直至通过或达到轮次上限。
 - **双模型**：`agent-model`（执行/采集/写作）+ `plan-model`（规划/评审），角色分离，可分别切换供应商。
@@ -40,6 +41,7 @@ flowchart LR
 | 会话记忆 | Redis（:6379, db=2） | 多轮对话上下文 |
 | 嵌入模型 | 智谱 embedding-3（1024 维） | 知识文档向量化 |
 | 数据库迁移 | Flyway 11.7.2 | 仅记忆表 `memory_record` / `user_preference` |
+| 可观测 | Actuator · Micrometer · OpenTelemetry OTLP | 指标与健康检查；trace/generation 上报 Langfuse |
 | 其他 | MyBatis-Plus · Hutool · STOMP WebSocket | — |
 
 ## 快速启动
@@ -61,9 +63,11 @@ docker compose up -d
 | 变量 | 必填 | 默认值 | 说明 |
 |---|---|---|---|
 | `ZHIPU_API_KEY` | ✅ | — | 智谱开放平台 Key（开发期模型 + embedding 共用） |
-| `AGENT_API_KEY` | 生产 | — | 火山 ARK Key（切换生产模型配置时使用） |
+| `AGENT_API_KEY` | 可选 | 空 | 火山 ARK Key：网关备用候选；未配置时备用候选告警跳过 |
 | `TAVILY_API_KEY` | 可选 | 空 | 网络搜索；未配置时 SearchTool 自动跳过 |
 | `DB_USERNAME` / `DB_PASSWORD` | 可选 | `postgres` / `password` | pgvector 连接凭据（与 compose 一致） |
+| `LLM_GATEWAY_ENABLED` | 可选 | `true` | LLM 网关开关；`false` 为 kill switch |
+| `LANGFUSE_HOST` / `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_KEY` | 可选 | — | Langfuse 追踪；缺任一 key 时 exporter 关闭，应用照常启动 |
 
 ### 3. 运行
 
@@ -82,6 +86,9 @@ curl "http://localhost:8090/knowledge/search?q=rag&topK=3"
 
 # 上传知识文档（docx/txt/md，≤20MB），触发导入流水线
 curl -X POST http://localhost:8090/knowledge/upload -F "file=@你的文档.docx"
+
+# 健康检查（含 LLM 熔断状态：UP / DEGRADED / DOWN）
+curl http://localhost:8090/actuator/health
 
 # 测试
 mvn test   # 各阶段定向测试；记忆模块 Stage 1-7 见 docs/superpowers/plans/
@@ -110,6 +117,7 @@ src/main/java/com/xtfcg/orchestraresearch/
 ├── tool/           # 智能体工具：SearchTool(网络) · RagTool(知识检索) · ReportTool
 ├── memory/         # 记忆模块：api / config / working / shortterm / longterm / promotion
 │                   # context / lifecycle / storage（短期窗口、长期记忆、上下文装配、旧键迁移）
+├── llm/            # LLM 接缝与网关：角色路由、重试、熔断、降级、Langfuse 观测
 ├── message/        # 消息模型
 └── controller/     # WebSocketController(对话) · KnowledgeController(知识库) · ContentController(文件)
 ```
@@ -174,6 +182,35 @@ src/main/java/com/xtfcg/orchestraresearch/
 
 **调试/演示 REST**（`xtfcg.ai.memory.debug-api.enabled=true`，默认关闭）：`/api/memory/sessions`、`/tasks`、`/long-term`、`/preferences` 提供会话/任务/分区/长期记忆/偏好的查询、审计与删除；`/api/memory/demo/{merge,promotion,conflict}` 为纯内存、确定性演示，不写库、不调用 LLM。
 
+## LLM 网关
+
+`LlmProvider` 接缝后挂一层进程内网关：`AiConfig`、Agent、提示词均不感知，所有 `ChatClient` 调用自动经过统一策略。
+
+- **开关**：`xtfcg.ai.gateway.enabled`（默认 `true`，`LLM_GATEWAY_ENABLED=false` 一键回退 `DefaultLlmProvider`）。调用点已不自行重试，关闭网关即失去重试/熔断保护。
+- **角色与候选**：`main-agent`（执行/采集/写作）、`plan-agent`（规划/评审）。`primary` 复用 `agent-model` / `plan-model`；备用候选在 `xtfcg.ai.gateway.roles.*` 中配置，默认指向火山 ARK，缺 `AGENT_API_KEY` 时告警跳过，不阻断启动。
+- **错误分类与重试**：优先级 `CANCELLED → TIMEOUT → RATE_LIMIT → TRANSIENT → AUTH → BAD_REQUEST → UNKNOWN`；429 最多 6 次尝试、5xx/超时 3 次、未知 2 次，4xx/取消/闸门超时不重试。退避 1s→2s→4s…封顶 20s，带抖动，优先 `Retry-After`；按 `(角色, 候选)` 令牌桶限制重试预算（默认 60 次/分钟）。
+- **熔断**：每个 `(角色, 候选)` 独立滑动窗口（默认 20 次、至少 5 次、失败率 ≥ 50%），打开 30s 后半开放 1 个试探请求；取消、参数错误、闸门超时不计失败。
+- **降级**：重试耗尽 / 熔断 / 鉴权失败 → 下一候选；全部失败按角色终结降级 `FAIL`（抛 `LlmGatewayException`）或 `EMPTY`（空响应）。取消与闸门超时不降级。
+- **流式边界**：首块前可重试、可降级；首块后错误直接传播，避免重放重复文本；非流式备用候选退化为单块输出；`GenerationBaseAgent` 收到重试回调时清空累积文本并推送「生成中断，正在重试…」。
+- **并发闸门**：默认 2 个许可、等待 30s；重试退避期间不占许可。
+
+### 可观测（Langfuse）
+
+链路：Spring AI Observation → Micrometer → OpenTelemetry → OTLP HTTP → Langfuse（只用 HTTP/protobuf）。
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `LANGFUSE_HOST` | `https://cloud.langfuse.com` | Cloud 或自建实例地址 |
+| `LANGFUSE_PUBLIC_KEY` | 空 | Langfuse public key |
+| `LANGFUSE_KEY` | 空 | Langfuse secret key（Basic Auth 的另一半） |
+| `LANGFUSE_SAMPLING` | `1.0` | 采样率，生产建议 0.1~0.2 |
+| `LANGFUSE_CAPTURE_CONTENT` | `true` | 是否上报 prompt/completion 正文；敏感场景设 `false` 只留元数据与 token |
+
+缺任一 key 时 exporter 不创建、启动只 WARN 一次。任务 trace 名为 `research-task`，带 `sessionId`/`userId`；每次候选尝试一条 generation（`gen_ai.prompt/completion`、token usage），重试/降级/熔断元数据写入 `llm.gateway.*` 属性。
+
+本地指标（低基数，不含 taskId/userId/prompt）：`llm.gateway.calls`、`llm.gateway.retries`、`llm.gateway.fallbacks`、`llm.gateway.circuit.state`（0=CLOSED、1=HALF_OPEN、2=OPEN）。
+健康检查 `GET /actuator/health`：全部候选 CLOSED → `UP`；存在 OPEN 但角色仍有可用候选 → `DEGRADED`；某角色全部 OPEN → `DOWN`。
+
 ## 已知约束
 
 - **ES 索引名 `knowledge`**（`xtfcg.rag.index-name`）：查询与写入共用，勿单独修改一侧；索引不存在时写入侧自动创建。
@@ -185,3 +222,6 @@ src/main/java/com/xtfcg/orchestraresearch/
 - **conversationId 由客户端提供**：入站消息体可带 `conversationId`（如 `{"type":"client","text":"研究任务","conversationId":"tab-abc123"}`，允许字母/数字/下划线/连字符、长度 ≤128），它决定记忆键——**同一个 ID 跨多次连接复用同一份记忆**（刷新页面不丢对话），不传或非法时回退到本次 WebSocket 连接 ID（即改动前的行为，老客户端不受影响）。建议一个标签页一个 ID 并存 sessionStorage：两个标签页共用一个 ID 会并发写同一个记忆键、互相覆盖。
 - **userId 可选**：入站消息可带 `{"userId":"user-1"}`（字母/数字/下划线/连字符、≤128）；非法或未传按无 userId 处理。GLOBAL 偏好的读取与写入归属都优先 `userId`，否则 `default-owner`，未配置回退 `conversationId`。
 - **端口占用**：5432 为本机原生 PG17，pgvector 容器固定映射 5433。
+- **网关为单实例策略**：熔断、并发闸门、重试预算均在单 JVM 内生效，多实例部署时各实例独立统计；重启后熔断状态清零。
+- **备用模型只保证传输层可用**：ARK 备用候选是否支持同样的 `tool_choice` / JSON Schema / 流式协议需用真实提示词 canary；关键角色默认 `FAIL`，不强行用备用模型产出。
+- **Langfuse 内容隐私**：`LANGFUSE_CAPTURE_CONTENT=true` 会把 prompt/completion 发往 Langfuse；敏感场景关闭内容采集或只采样元数据，并确认数据出境策略。

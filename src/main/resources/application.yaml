@@ -191,8 +191,8 @@ xtfcg:
       max: 4
       queue: 8
     gateway:
-      # 轻量 LLM 网关：统一重试/熔断/降级。灰度期默认关闭，false 时回退 DefaultLlmProvider + LLMCallRetry
-      enabled: false
+      # 轻量 LLM 网关：统一重试/熔断/降级。false 为 kill switch（回退 DefaultLlmProvider）
+      enabled: ${LLM_GATEWAY_ENABLED:true}
       bulkhead:
         max-concurrent-calls: 2      # 全局并发闸门（替代 LLMCallRetry 的静态 Semaphore）
         acquire-timeout-ms: 30000
