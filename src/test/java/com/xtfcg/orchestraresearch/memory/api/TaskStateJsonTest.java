@@ -1,5 +1,15 @@
 package com.xtfcg.orchestraresearch.memory.api;
 
+import com.xtfcg.orchestraresearch.memory.api.shared.EvidenceKind;
+import com.xtfcg.orchestraresearch.memory.api.shared.EvidenceRef;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySchemaVersion;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySource;
+import com.xtfcg.orchestraresearch.memory.api.shared.TaskStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.EntityType;
+import com.xtfcg.orchestraresearch.memory.api.working.PlanItemStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskIdentity;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
+import com.xtfcg.orchestraresearch.memory.api.working.TodoStatus;
 import cn.hutool.json.JSONUtil;
 import org.junit.jupiter.api.Test;
 

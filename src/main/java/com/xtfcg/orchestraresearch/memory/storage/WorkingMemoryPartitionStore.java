@@ -2,9 +2,9 @@ package com.xtfcg.orchestraresearch.memory.storage;
 
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
-import com.xtfcg.orchestraresearch.memory.api.GroupPartition;
-import com.xtfcg.orchestraresearch.memory.api.PartitionKey;
-import com.xtfcg.orchestraresearch.memory.api.PartitionWrite;
+import com.xtfcg.orchestraresearch.memory.api.working.GroupPartition;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionKey;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionWrite;
 import com.xtfcg.orchestraresearch.memory.config.WorkingMemoryProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;

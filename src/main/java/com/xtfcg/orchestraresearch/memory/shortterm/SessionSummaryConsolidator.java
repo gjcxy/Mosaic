@@ -2,8 +2,8 @@ package com.xtfcg.orchestraresearch.memory.shortterm;
 
 import cn.hutool.core.util.StrUtil;
 import com.xtfcg.orchestraresearch.memory.MemorySummarizer;
-import com.xtfcg.orchestraresearch.memory.api.MessageRole;
-import com.xtfcg.orchestraresearch.memory.api.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.MessageRole;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
 import com.xtfcg.orchestraresearch.memory.config.SessionMemoryProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;

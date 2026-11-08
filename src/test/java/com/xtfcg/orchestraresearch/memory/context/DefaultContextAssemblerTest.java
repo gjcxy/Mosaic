@@ -1,6 +1,24 @@
 package com.xtfcg.orchestraresearch.memory.context;
 
-import com.xtfcg.orchestraresearch.memory.api.*;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextBlock;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextRequest;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextSection;
+import com.xtfcg.orchestraresearch.memory.api.longterm.RecallHit;
+import com.xtfcg.orchestraresearch.memory.api.longterm.RecallQuery;
+import com.xtfcg.orchestraresearch.memory.api.longterm.RecallResult;
+import com.xtfcg.orchestraresearch.memory.api.preference.PreferenceLoadRequest;
+import com.xtfcg.orchestraresearch.memory.api.preference.UserPreference;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryScope;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySource;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryStatus;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryType;
+import com.xtfcg.orchestraresearch.memory.api.shared.TaskStatus;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.MessageRole;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.PlanItemStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.ResumeView;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import com.xtfcg.orchestraresearch.memory.config.ContextProperties;
 import com.xtfcg.orchestraresearch.memory.longterm.LongTermMemoryService;
 import com.xtfcg.orchestraresearch.memory.longterm.PreferenceService;

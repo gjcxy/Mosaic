@@ -2,8 +2,8 @@ package com.xtfcg.orchestraresearch.memory.lifecycle;
 
 import com.xtfcg.orchestraresearch.memory.TaskCheckpoint;
 import com.xtfcg.orchestraresearch.memory.TaskCheckpointStore;
-import com.xtfcg.orchestraresearch.memory.api.PartitionStatus;
-import com.xtfcg.orchestraresearch.memory.api.ResumeView;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.ResumeView;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;

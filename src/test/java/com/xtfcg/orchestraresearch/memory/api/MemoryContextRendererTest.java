@@ -1,4 +1,8 @@
 package com.xtfcg.orchestraresearch.memory.api;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextBlock;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextBundle;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextSection;
+import com.xtfcg.orchestraresearch.memory.api.context.MemoryContextRenderer;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

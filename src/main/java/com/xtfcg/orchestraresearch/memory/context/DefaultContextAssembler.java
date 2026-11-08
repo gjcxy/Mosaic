@@ -1,8 +1,21 @@
 package com.xtfcg.orchestraresearch.memory.context;
 
+import com.xtfcg.orchestraresearch.memory.api.context.ContextAssembler;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextBlock;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextBundle;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextRequest;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextSection;
+import com.xtfcg.orchestraresearch.memory.api.longterm.RecallHit;
+import com.xtfcg.orchestraresearch.memory.api.longterm.RecallQuery;
+import com.xtfcg.orchestraresearch.memory.api.preference.PreferenceLoadRequest;
+import com.xtfcg.orchestraresearch.memory.api.preference.UserPreference;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryType;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.MessageRole;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.working.ResumeView;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import cn.hutool.core.util.StrUtil;
 import com.xtfcg.orchestraresearch.memory.TokenEstimator;
-import com.xtfcg.orchestraresearch.memory.api.*;
 import com.xtfcg.orchestraresearch.memory.config.ContextProperties;
 import com.xtfcg.orchestraresearch.memory.longterm.LongTermMemoryService;
 import com.xtfcg.orchestraresearch.memory.longterm.PreferenceService;

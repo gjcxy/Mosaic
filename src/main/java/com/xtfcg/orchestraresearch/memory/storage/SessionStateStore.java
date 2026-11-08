@@ -2,8 +2,8 @@ package com.xtfcg.orchestraresearch.memory.storage;
 
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
-import com.xtfcg.orchestraresearch.memory.api.MemorySchemaVersion;
-import com.xtfcg.orchestraresearch.memory.api.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySchemaVersion;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
 import com.xtfcg.orchestraresearch.memory.config.SessionMemoryProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;

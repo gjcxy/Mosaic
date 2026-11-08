@@ -1,6 +1,6 @@
 package com.xtfcg.orchestraresearch.memory.longterm;
 
-import com.xtfcg.orchestraresearch.memory.api.CleanupReport;
+import com.xtfcg.orchestraresearch.memory.api.shared.CleanupReport;
 import com.xtfcg.orchestraresearch.memory.config.LongTermMemoryProperties;
 import com.xtfcg.orchestraresearch.memory.storage.LongTermMemoryStore;
 import lombok.extern.slf4j.Slf4j;

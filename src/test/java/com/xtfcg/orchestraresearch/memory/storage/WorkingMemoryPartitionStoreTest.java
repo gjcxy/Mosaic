@@ -1,11 +1,11 @@
 package com.xtfcg.orchestraresearch.memory.storage;
 
 import cn.hutool.json.JSONUtil;
-import com.xtfcg.orchestraresearch.memory.api.GroupPartition;
-import com.xtfcg.orchestraresearch.memory.api.PartialTaskState;
-import com.xtfcg.orchestraresearch.memory.api.PartitionKey;
-import com.xtfcg.orchestraresearch.memory.api.PartitionStatus;
-import com.xtfcg.orchestraresearch.memory.api.PartitionWrite;
+import com.xtfcg.orchestraresearch.memory.api.working.GroupPartition;
+import com.xtfcg.orchestraresearch.memory.api.working.PartialTaskState;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionKey;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionWrite;
 import com.xtfcg.orchestraresearch.memory.config.WorkingMemoryProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -1,7 +1,16 @@
 package com.xtfcg.orchestraresearch.memory.longterm;
 
-import com.xtfcg.orchestraresearch.memory.api.*;
 
+import com.xtfcg.orchestraresearch.memory.api.audit.AuditAction;
+import com.xtfcg.orchestraresearch.memory.api.audit.AuditChange;
+import com.xtfcg.orchestraresearch.memory.api.audit.AuditEntry;
+import com.xtfcg.orchestraresearch.memory.api.longterm.MemoryRecord;
+import com.xtfcg.orchestraresearch.memory.api.longterm.MemoryRecordType;
+import com.xtfcg.orchestraresearch.memory.api.preference.UserPreference;
+import com.xtfcg.orchestraresearch.memory.api.promotion.MemoryCandidate;
+import com.xtfcg.orchestraresearch.memory.api.shared.EvidenceRef;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySource;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryType;
 import java.util.List;
 
 /**

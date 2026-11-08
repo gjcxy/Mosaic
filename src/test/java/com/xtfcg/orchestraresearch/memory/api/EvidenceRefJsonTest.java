@@ -1,5 +1,7 @@
 package com.xtfcg.orchestraresearch.memory.api;
 
+import com.xtfcg.orchestraresearch.memory.api.shared.EvidenceKind;
+import com.xtfcg.orchestraresearch.memory.api.shared.EvidenceRef;
 import cn.hutool.json.JSONUtil;
 import org.junit.jupiter.api.Test;
 

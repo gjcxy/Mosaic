@@ -1,8 +1,18 @@
 package com.xtfcg.orchestraresearch.memory.storage;
 
+import com.xtfcg.orchestraresearch.memory.api.audit.AuditAction;
+import com.xtfcg.orchestraresearch.memory.api.audit.AuditEntry;
+import com.xtfcg.orchestraresearch.memory.api.preference.PreferenceKey;
+import com.xtfcg.orchestraresearch.memory.api.preference.PreferenceOwners;
+import com.xtfcg.orchestraresearch.memory.api.preference.PreferenceQuery;
+import com.xtfcg.orchestraresearch.memory.api.preference.UserPreference;
+import com.xtfcg.orchestraresearch.memory.api.shared.EvidenceRef;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryScope;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySource;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryStatus;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryType;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
-import com.xtfcg.orchestraresearch.memory.api.*;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;

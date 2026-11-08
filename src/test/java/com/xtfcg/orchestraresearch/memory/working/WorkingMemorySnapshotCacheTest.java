@@ -1,6 +1,6 @@
 package com.xtfcg.orchestraresearch.memory.working;
 
-import com.xtfcg.orchestraresearch.memory.api.TaskState;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

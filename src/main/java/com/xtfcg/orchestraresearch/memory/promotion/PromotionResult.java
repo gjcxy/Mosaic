@@ -1,7 +1,7 @@
 package com.xtfcg.orchestraresearch.memory.promotion;
 
-import com.xtfcg.orchestraresearch.memory.api.AdmissionDecision;
-import com.xtfcg.orchestraresearch.memory.api.MemoryCandidate;
+import com.xtfcg.orchestraresearch.memory.api.promotion.AdmissionDecision;
+import com.xtfcg.orchestraresearch.memory.api.promotion.MemoryCandidate;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

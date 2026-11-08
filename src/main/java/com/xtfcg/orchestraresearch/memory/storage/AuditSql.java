@@ -1,7 +1,7 @@
 package com.xtfcg.orchestraresearch.memory.storage;
 
 import cn.hutool.json.JSONUtil;
-import com.xtfcg.orchestraresearch.memory.api.AuditEntry;
+import com.xtfcg.orchestraresearch.memory.api.audit.AuditEntry;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.sql.Timestamp;

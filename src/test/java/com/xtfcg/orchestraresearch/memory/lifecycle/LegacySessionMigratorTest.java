@@ -1,7 +1,7 @@
 package com.xtfcg.orchestraresearch.memory.lifecycle;
 
 import com.xtfcg.orchestraresearch.memory.MessageUtil;
-import com.xtfcg.orchestraresearch.memory.api.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
 import com.xtfcg.orchestraresearch.memory.shortterm.SessionMemoryService;
 import com.xtfcg.orchestraresearch.memory.storage.SessionStateStore;
 import org.junit.jupiter.api.BeforeEach;

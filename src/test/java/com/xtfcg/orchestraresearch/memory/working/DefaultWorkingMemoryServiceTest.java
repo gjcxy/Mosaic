@@ -1,6 +1,17 @@
 package com.xtfcg.orchestraresearch.memory.working;
 
-import com.xtfcg.orchestraresearch.memory.api.*;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySource;
+import com.xtfcg.orchestraresearch.memory.api.shared.TaskStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.GroupPartition;
+import com.xtfcg.orchestraresearch.memory.api.working.PartialTaskState;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionKey;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionStartRequest;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionWrite;
+import com.xtfcg.orchestraresearch.memory.api.working.PlanItemStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskIdentity;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskOutcome;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import com.xtfcg.orchestraresearch.memory.config.WorkingMemoryProperties;
 import com.xtfcg.orchestraresearch.memory.storage.AppendResult;
 import com.xtfcg.orchestraresearch.memory.storage.WorkingMemoryPartitionStore;

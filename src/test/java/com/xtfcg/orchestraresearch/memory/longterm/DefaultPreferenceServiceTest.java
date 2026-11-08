@@ -1,6 +1,24 @@
 package com.xtfcg.orchestraresearch.memory.longterm;
 
-import com.xtfcg.orchestraresearch.memory.api.*;
+import com.xtfcg.orchestraresearch.memory.api.audit.AuditAction;
+import com.xtfcg.orchestraresearch.memory.api.audit.AuditEntry;
+import com.xtfcg.orchestraresearch.memory.api.longterm.DeleteOutcome;
+import com.xtfcg.orchestraresearch.memory.api.longterm.DeleteRequest;
+import com.xtfcg.orchestraresearch.memory.api.longterm.WriteOutcome;
+import com.xtfcg.orchestraresearch.memory.api.preference.PreferenceKey;
+import com.xtfcg.orchestraresearch.memory.api.preference.PreferenceLoadRequest;
+import com.xtfcg.orchestraresearch.memory.api.preference.PreferenceOwners;
+import com.xtfcg.orchestraresearch.memory.api.preference.PreferenceQuery;
+import com.xtfcg.orchestraresearch.memory.api.preference.UserPreference;
+import com.xtfcg.orchestraresearch.memory.api.promotion.AdmissionDecision;
+import com.xtfcg.orchestraresearch.memory.api.promotion.AdmissionOutcome;
+import com.xtfcg.orchestraresearch.memory.api.promotion.MemoryCandidate;
+import com.xtfcg.orchestraresearch.memory.api.shared.EvidenceKind;
+import com.xtfcg.orchestraresearch.memory.api.shared.EvidenceRef;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryScope;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySource;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryStatus;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryType;
 import com.xtfcg.orchestraresearch.memory.config.PreferenceProperties;
 import com.xtfcg.orchestraresearch.memory.storage.PreferenceStore;
 import org.junit.jupiter.api.BeforeEach;

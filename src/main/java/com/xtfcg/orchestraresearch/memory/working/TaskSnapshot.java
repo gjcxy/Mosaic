@@ -1,7 +1,7 @@
 package com.xtfcg.orchestraresearch.memory.working;
 
-import com.xtfcg.orchestraresearch.memory.api.MemorySchemaVersion;
-import com.xtfcg.orchestraresearch.memory.api.TaskState;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySchemaVersion;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

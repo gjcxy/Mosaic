@@ -1,13 +1,13 @@
 package com.xtfcg.orchestraresearch.memory.promotion;
 
 import cn.hutool.core.util.StrUtil;
-import com.xtfcg.orchestraresearch.memory.api.AdmissionDecision;
-import com.xtfcg.orchestraresearch.memory.api.AdmissionOutcome;
-import com.xtfcg.orchestraresearch.memory.api.MemoryCandidate;
-import com.xtfcg.orchestraresearch.memory.api.MemoryScope;
-import com.xtfcg.orchestraresearch.memory.api.MemorySource;
-import com.xtfcg.orchestraresearch.memory.api.MemoryType;
-import com.xtfcg.orchestraresearch.memory.api.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.promotion.AdmissionDecision;
+import com.xtfcg.orchestraresearch.memory.api.promotion.AdmissionOutcome;
+import com.xtfcg.orchestraresearch.memory.api.promotion.MemoryCandidate;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryScope;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySource;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryType;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
 import com.xtfcg.orchestraresearch.memory.config.PromotionProperties;
 import org.springframework.stereotype.Service;
 

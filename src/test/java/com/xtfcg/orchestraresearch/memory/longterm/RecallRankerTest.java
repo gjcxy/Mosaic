@@ -1,6 +1,6 @@
 package com.xtfcg.orchestraresearch.memory.longterm;
 
-import com.xtfcg.orchestraresearch.memory.api.RecallHit;
+import com.xtfcg.orchestraresearch.memory.api.longterm.RecallHit;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

@@ -1,8 +1,8 @@
 package com.xtfcg.orchestraresearch.memory.promotion;
 
-import com.xtfcg.orchestraresearch.memory.api.SessionState;
-import com.xtfcg.orchestraresearch.memory.api.TaskOutcome;
-import com.xtfcg.orchestraresearch.memory.api.TaskState;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskOutcome;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import com.xtfcg.orchestraresearch.memory.config.PromotionProperties;
 import org.springframework.stereotype.Service;
 

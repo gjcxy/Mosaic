@@ -1,5 +1,11 @@
 package com.xtfcg.orchestraresearch.memory.api;
 
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySchemaVersion;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySource;
+import com.xtfcg.orchestraresearch.memory.api.shared.TaskStatus;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.MessageRole;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import cn.hutool.json.JSONUtil;
 import org.junit.jupiter.api.Test;
 

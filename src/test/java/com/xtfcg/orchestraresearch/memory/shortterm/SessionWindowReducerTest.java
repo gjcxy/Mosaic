@@ -1,7 +1,7 @@
 package com.xtfcg.orchestraresearch.memory.shortterm;
 
-import com.xtfcg.orchestraresearch.memory.api.MessageRole;
-import com.xtfcg.orchestraresearch.memory.api.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.MessageRole;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;

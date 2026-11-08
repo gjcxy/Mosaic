@@ -1,6 +1,14 @@
 package com.xtfcg.orchestraresearch.memory.admin;
 
-import com.xtfcg.orchestraresearch.memory.api.*;
+import com.xtfcg.orchestraresearch.memory.api.longterm.DeleteOutcome;
+import com.xtfcg.orchestraresearch.memory.api.longterm.DeleteRequest;
+import com.xtfcg.orchestraresearch.memory.api.longterm.DeleteResult;
+import com.xtfcg.orchestraresearch.memory.api.longterm.MemoryQuery;
+import com.xtfcg.orchestraresearch.memory.api.longterm.MemoryRef;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryScope;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryType;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import com.xtfcg.orchestraresearch.memory.promotion.PromotionResult;
 import com.xtfcg.orchestraresearch.memory.working.WorkingMemoryMergeResult;
 import org.junit.jupiter.api.BeforeEach;

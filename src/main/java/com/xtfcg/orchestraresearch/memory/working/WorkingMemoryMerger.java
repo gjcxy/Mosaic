@@ -1,7 +1,15 @@
 package com.xtfcg.orchestraresearch.memory.working;
 
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySchemaVersion;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySource;
+import com.xtfcg.orchestraresearch.memory.api.shared.TaskStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.GroupPartition;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.PlanItemStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskIdentity;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
+import com.xtfcg.orchestraresearch.memory.api.working.TodoStatus;
 import cn.hutool.core.util.StrUtil;
-import com.xtfcg.orchestraresearch.memory.api.*;
 import com.xtfcg.orchestraresearch.memory.config.WorkingMemoryProperties;
 import org.springframework.stereotype.Component;
 

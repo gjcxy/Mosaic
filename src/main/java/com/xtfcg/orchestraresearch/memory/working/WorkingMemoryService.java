@@ -1,7 +1,15 @@
 package com.xtfcg.orchestraresearch.memory.working;
 
-import com.xtfcg.orchestraresearch.memory.api.*;
 
+import com.xtfcg.orchestraresearch.memory.api.shared.TaskStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.GroupPartition;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionKey;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionStartRequest;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionWrite;
+import com.xtfcg.orchestraresearch.memory.api.working.ResumeView;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskIdentity;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskOutcome;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import java.util.List;
 import java.util.Optional;
 

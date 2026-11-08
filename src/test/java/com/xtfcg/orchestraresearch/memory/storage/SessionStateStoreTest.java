@@ -1,7 +1,7 @@
 package com.xtfcg.orchestraresearch.memory.storage;
 
 import cn.hutool.json.JSONUtil;
-import com.xtfcg.orchestraresearch.memory.api.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
 import com.xtfcg.orchestraresearch.memory.config.SessionMemoryProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

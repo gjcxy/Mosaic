@@ -1,7 +1,7 @@
 package com.xtfcg.orchestraresearch.memory.shortterm;
 
 import cn.hutool.core.util.StrUtil;
-import com.xtfcg.orchestraresearch.memory.api.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
 
 import java.util.ArrayList;
 import java.util.List;

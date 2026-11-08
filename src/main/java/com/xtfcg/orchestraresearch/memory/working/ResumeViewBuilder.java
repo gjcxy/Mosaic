@@ -1,7 +1,11 @@
 package com.xtfcg.orchestraresearch.memory.working;
 
-import com.xtfcg.orchestraresearch.memory.api.*;
 
+import com.xtfcg.orchestraresearch.memory.api.shared.TaskStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.PlanItemStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.ResumeView;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;

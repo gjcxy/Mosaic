@@ -1,11 +1,11 @@
 package com.xtfcg.orchestraresearch.memory.shortterm;
 
 import com.xtfcg.orchestraresearch.memory.MemorySummarizer;
-import com.xtfcg.orchestraresearch.memory.api.MemorySchemaVersion;
-import com.xtfcg.orchestraresearch.memory.api.MessageRole;
-import com.xtfcg.orchestraresearch.memory.api.SessionState;
-import com.xtfcg.orchestraresearch.memory.api.TaskStatus;
-import com.xtfcg.orchestraresearch.memory.api.TaskSummary;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySchemaVersion;
+import com.xtfcg.orchestraresearch.memory.api.shared.TaskStatus;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.MessageRole;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.TaskSummary;
 import com.xtfcg.orchestraresearch.memory.config.SessionMemoryProperties;
 import com.xtfcg.orchestraresearch.memory.storage.SessionStateStore;
 import org.junit.jupiter.api.BeforeEach;

@@ -1,6 +1,9 @@
 package com.xtfcg.orchestraresearch.memory.longterm;
 
-import com.xtfcg.orchestraresearch.memory.api.*;
+import com.xtfcg.orchestraresearch.memory.api.longterm.RecallHit;
+import com.xtfcg.orchestraresearch.memory.api.longterm.RecallQuery;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySource;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryType;
 import com.xtfcg.orchestraresearch.memory.config.LongTermMemoryProperties;
 import com.xtfcg.orchestraresearch.memory.storage.LongTermMemoryStore;
 import org.junit.jupiter.api.BeforeEach;

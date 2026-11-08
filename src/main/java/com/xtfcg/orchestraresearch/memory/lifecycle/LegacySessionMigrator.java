@@ -2,8 +2,8 @@ package com.xtfcg.orchestraresearch.memory.lifecycle;
 
 import cn.hutool.core.util.StrUtil;
 import com.xtfcg.orchestraresearch.memory.MessageUtil;
-import com.xtfcg.orchestraresearch.memory.api.MessageRole;
-import com.xtfcg.orchestraresearch.memory.api.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.MessageRole;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
 import com.xtfcg.orchestraresearch.memory.shortterm.SessionMemoryService;
 import com.xtfcg.orchestraresearch.memory.storage.SessionStateStore;
 import lombok.extern.slf4j.Slf4j;

@@ -1,5 +1,13 @@
 package com.xtfcg.orchestraresearch.agent;
 
+import com.xtfcg.orchestraresearch.memory.api.context.MemoryContextRenderer;
+import com.xtfcg.orchestraresearch.memory.api.lifecycle.MemorySession;
+import com.xtfcg.orchestraresearch.memory.api.lifecycle.SessionStartRequest;
+import com.xtfcg.orchestraresearch.memory.api.lifecycle.TaskMemoryCoordinator;
+import com.xtfcg.orchestraresearch.memory.api.shared.TaskStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionStartRequest;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionWrite;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskOutcome;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.resource.ResourceUtil;
@@ -12,7 +20,6 @@ import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.config.ReActConfig;
 import com.xtfcg.orchestraresearch.llm.gateway.LlmCallContextHolder;
-import com.xtfcg.orchestraresearch.memory.api.*;
 import com.xtfcg.orchestraresearch.memory.config.ContextProperties;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;

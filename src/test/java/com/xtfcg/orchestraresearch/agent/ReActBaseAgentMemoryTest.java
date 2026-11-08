@@ -1,6 +1,13 @@
 package com.xtfcg.orchestraresearch.agent;
 
-import com.xtfcg.orchestraresearch.memory.api.*;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextBlock;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextBundle;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextSection;
+import com.xtfcg.orchestraresearch.memory.api.lifecycle.MemorySession;
+import com.xtfcg.orchestraresearch.memory.api.lifecycle.SessionStartRequest;
+import com.xtfcg.orchestraresearch.memory.api.lifecycle.TaskMemoryCoordinator;
+import com.xtfcg.orchestraresearch.memory.api.shared.TaskStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskOutcome;
 import com.xtfcg.orchestraresearch.memory.config.ContextProperties;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import org.junit.jupiter.api.BeforeEach;

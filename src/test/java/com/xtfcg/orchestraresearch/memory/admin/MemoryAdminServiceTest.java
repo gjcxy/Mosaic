@@ -1,6 +1,21 @@
 package com.xtfcg.orchestraresearch.memory.admin;
 
-import com.xtfcg.orchestraresearch.memory.api.*;
+import com.xtfcg.orchestraresearch.memory.api.audit.AuditEntry;
+import com.xtfcg.orchestraresearch.memory.api.longterm.DeleteOutcome;
+import com.xtfcg.orchestraresearch.memory.api.longterm.DeleteRequest;
+import com.xtfcg.orchestraresearch.memory.api.longterm.DeleteResult;
+import com.xtfcg.orchestraresearch.memory.api.longterm.MemoryQuery;
+import com.xtfcg.orchestraresearch.memory.api.longterm.MemoryRecord;
+import com.xtfcg.orchestraresearch.memory.api.longterm.MemoryRef;
+import com.xtfcg.orchestraresearch.memory.api.preference.PreferenceQuery;
+import com.xtfcg.orchestraresearch.memory.api.preference.UserPreference;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryScope;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryType;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.working.GroupPartition;
+import com.xtfcg.orchestraresearch.memory.api.working.PartialTaskState;
+import com.xtfcg.orchestraresearch.memory.api.working.PartitionStatus;
+import com.xtfcg.orchestraresearch.memory.api.working.ResumeView;
 import com.xtfcg.orchestraresearch.memory.config.WorkingMemoryProperties;
 import com.xtfcg.orchestraresearch.memory.longterm.LongTermMemoryService;
 import com.xtfcg.orchestraresearch.memory.longterm.PreferenceService;

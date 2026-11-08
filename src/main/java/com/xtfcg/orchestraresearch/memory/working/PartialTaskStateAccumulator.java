@@ -1,8 +1,8 @@
 package com.xtfcg.orchestraresearch.memory.working;
 
 import cn.hutool.core.util.StrUtil;
-import com.xtfcg.orchestraresearch.memory.api.PartialTaskState;
-import com.xtfcg.orchestraresearch.memory.api.TaskState;
+import com.xtfcg.orchestraresearch.memory.api.working.PartialTaskState;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import com.xtfcg.orchestraresearch.memory.config.WorkingMemoryProperties;
 
 import java.util.ArrayList;

@@ -1,5 +1,18 @@
 package com.xtfcg.orchestraresearch.memory.api;
 
+import com.xtfcg.orchestraresearch.memory.api.longterm.DeleteOutcome;
+import com.xtfcg.orchestraresearch.memory.api.longterm.DeleteResult;
+import com.xtfcg.orchestraresearch.memory.api.longterm.MemoryQuery;
+import com.xtfcg.orchestraresearch.memory.api.longterm.RecallHit;
+import com.xtfcg.orchestraresearch.memory.api.longterm.RecallQuery;
+import com.xtfcg.orchestraresearch.memory.api.longterm.RecallResult;
+import com.xtfcg.orchestraresearch.memory.api.longterm.WriteOutcome;
+import com.xtfcg.orchestraresearch.memory.api.longterm.WriteResult;
+import com.xtfcg.orchestraresearch.memory.api.shared.EvidenceKind;
+import com.xtfcg.orchestraresearch.memory.api.shared.EvidenceRef;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryScope;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySource;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryType;
 import cn.hutool.json.JSONUtil;
 import org.junit.jupiter.api.Test;
 

@@ -1,8 +1,8 @@
 package com.xtfcg.orchestraresearch.memory.shortterm;
 
-import com.xtfcg.orchestraresearch.memory.api.CleanupReport;
-import com.xtfcg.orchestraresearch.memory.api.SessionState;
-import com.xtfcg.orchestraresearch.memory.api.TaskSummary;
+import com.xtfcg.orchestraresearch.memory.api.shared.CleanupReport;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.TaskSummary;
 
 public interface SessionMemoryService {
 

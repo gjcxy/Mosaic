@@ -1,5 +1,8 @@
 package com.xtfcg.orchestraresearch.memory.api;
 
+import com.xtfcg.orchestraresearch.memory.api.context.ContextBlock;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextBundle;
+import com.xtfcg.orchestraresearch.memory.api.context.ContextSection;
 import cn.hutool.json.JSONUtil;
 import org.junit.jupiter.api.Test;
 

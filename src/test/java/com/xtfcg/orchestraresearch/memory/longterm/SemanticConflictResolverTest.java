@@ -1,8 +1,8 @@
 package com.xtfcg.orchestraresearch.memory.longterm;
 
-import com.xtfcg.orchestraresearch.memory.api.MemoryCandidate;
-import com.xtfcg.orchestraresearch.memory.api.MemoryRecord;
-import com.xtfcg.orchestraresearch.memory.api.MemorySource;
+import com.xtfcg.orchestraresearch.memory.api.longterm.MemoryRecord;
+import com.xtfcg.orchestraresearch.memory.api.promotion.MemoryCandidate;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySource;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

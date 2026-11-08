@@ -1,6 +1,6 @@
 package com.xtfcg.orchestraresearch.memory.shortterm;
 
-import com.xtfcg.orchestraresearch.memory.api.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
 
 import java.util.List;
 

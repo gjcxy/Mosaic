@@ -1,15 +1,15 @@
 package com.xtfcg.orchestraresearch.memory.promotion;
 
 import cn.hutool.core.util.StrUtil;
-import com.xtfcg.orchestraresearch.memory.api.EvidenceKind;
-import com.xtfcg.orchestraresearch.memory.api.EvidenceRef;
-import com.xtfcg.orchestraresearch.memory.api.MemoryCandidate;
-import com.xtfcg.orchestraresearch.memory.api.MemoryScope;
-import com.xtfcg.orchestraresearch.memory.api.MemorySource;
-import com.xtfcg.orchestraresearch.memory.api.MemoryType;
-import com.xtfcg.orchestraresearch.memory.api.SessionState;
-import com.xtfcg.orchestraresearch.memory.api.TaskOutcome;
-import com.xtfcg.orchestraresearch.memory.api.TaskState;
+import com.xtfcg.orchestraresearch.memory.api.promotion.MemoryCandidate;
+import com.xtfcg.orchestraresearch.memory.api.shared.EvidenceKind;
+import com.xtfcg.orchestraresearch.memory.api.shared.EvidenceRef;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryScope;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemorySource;
+import com.xtfcg.orchestraresearch.memory.api.shared.MemoryType;
+import com.xtfcg.orchestraresearch.memory.api.shortterm.SessionState;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskOutcome;
+import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
