@@ -59,6 +59,20 @@ class PromptManagementTest {
                 .startsWith("[任务历史记忆到此结束]");
     }
 
+    /**
+     * 报告完整性是审核的阻断项：截断/缺章不得因"目录里有"而推定通过。
+     */
+    @Test
+    void reviewerPromptTreatsIncompleteReportAsBlocking() throws Exception {
+        var promptManagement = newPromptManagement();
+        promptManagement.init();
+
+        var prompt = promptManagement.getPrompt(Constant.Prompts.QUALITY_REVIEWER);
+        assertThat(prompt).contains("报告不完整");
+        assertThat(prompt).contains("不得推定完整");
+        assertThat(prompt).contains("截断");
+    }
+
     @Test
     void getPromptThrowsOnUnknownName() throws Exception {
         var promptManagement = newPromptManagement();

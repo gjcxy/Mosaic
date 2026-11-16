@@ -1,0 +1,27 @@
+package com.xtfcg.orchestraresearch.agent.review;
+
+import lombok.Data;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 报告完整性检查配置：{@code xtfcg.ai.report.*}。
+ */
+@Data
+@Component
+@ConfigurationProperties(prefix = "xtfcg.ai.report")
+public class ReportProperties {
+
+    /** 关闭后完整性检查恒通过（仅用于灰度/回退）。 */
+    private boolean enabled = true;
+
+    /** 报告可见文本的最小字符数。 */
+    private int minChars = 1000;
+
+    /** 报告必须包含的章节标题（按可见文本匹配）。 */
+    private List<String> requiredSections = new ArrayList<>(List.of(
+            "研究背景", "核心结论", "关键发现", "不足与风险", "建议"));
+}

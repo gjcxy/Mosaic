@@ -246,6 +246,16 @@ xtfcg:
     revision:
       # 审核-返修闭环最大返修轮数：链上 writerAgent 节点数达 1+max-rounds 后 Planner 拒绝再次派发返修，强制收尾（提示词的代码兜底）
       max-rounds: 2
+    report:
+      # 报告完整性确定性检查（Reviewer 前置 + Planner 收尾）；关闭后恒通过，仅用于灰度/回退
+      enabled: true
+      min-chars: 1000
+      required-sections:
+        - 研究背景
+        - 核心结论
+        - 关键发现
+        - 不足与风险
+        - 建议
   rag:
     # 知识库分块与去重参数
     chunk-size: 800          # 单块最大字符数

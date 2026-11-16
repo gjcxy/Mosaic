@@ -11,6 +11,7 @@ import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
 import com.xtfcg.orchestraresearch.agent.ReActBaseAgent;
 import com.xtfcg.orchestraresearch.agent.TaskCancelledException;
 import com.xtfcg.orchestraresearch.agent.prompt.PromptManagement;
+import com.xtfcg.orchestraresearch.agent.review.ReportCompletenessChecker;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
@@ -24,6 +25,7 @@ import com.xtfcg.orchestraresearch.memory.api.working.PlanItemStatus;
 import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import com.xtfcg.orchestraresearch.memory.working.GroupIdAllocator;
 import com.xtfcg.orchestraresearch.message.MessageSession;
+import com.xtfcg.orchestraresearch.service.FileStorageService;
 import jakarta.annotation.Resource;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -40,6 +42,7 @@ import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.annotation.Value;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -85,6 +88,13 @@ public class PlannerNode extends ReActBaseAgent {
 
     // done.success：决定收尾 TaskStatus；未调用 done（如 maxStep 耗尽）默认按失败收尾
     private boolean doneSuccess = false;
+    // 收尾完整性检查：已拒绝 done 的次数（只拒绝一次，防止模型反复 done 死循环）
+    private int doneCompletenessRejections = 0;
+
+    @Resource
+    private FileStorageService fileStorageService;
+    @Resource
+    private ReportCompletenessChecker completenessChecker;
 
     // ===== 并行采集配置（字段注入：AgentFactory 手动 new，构造器参数不可用）=====
     @Value("${xtfcg.ai.parallel.enabled:true}")
@@ -123,6 +133,7 @@ public class PlannerNode extends ReActBaseAgent {
         this.subTaskChain.clear();
         this.executedIndex = 0;
         this.doneSuccess = false;
+        this.doneCompletenessRejections = 0;
         this.targetTask = task;
         try {
             return super.reActSolve(task);
@@ -529,10 +540,50 @@ public class PlannerNode extends ReActBaseAgent {
                     this.subTaskChain.size() - this.executedIndex, this.subTaskChain.size(), this.executedIndex);
             return "规划未完成：本轮规划的子任务尚未执行，请等待其执行结果后再使用 done";
         }
+        // 交付物确定性检查：报告截断/缺章时拒绝一次；模型仍坚持结束则按失败收尾
+        if (success) {
+            var completeness = this.checkReportCompleteness();
+            if (completeness != null && !completeness.passed()) {
+                if (this.doneCompletenessRejections == 0) {
+                    this.doneCompletenessRejections++;
+                    return "交付物不完整：" + String.join("；", completeness.problems())
+                            + "。请修复后重新 done；若无法修复，请使用 success=false 结束并说明缺失项";
+                }
+                success = false;
+                log.warn("[{}] 交付物仍不完整，按失败收尾：{}", name(), completeness.problems());
+            }
+        }
         this.doneSuccess = success;
         this.finish(text);
         log.info("🏁 规划完成，success:{}", success);
         return "规划已结束";
+    }
+
+    /**
+     * 读取最近一次 writer 子任务的报告文件并做完整性检查；无报告/未注入依赖时跳过。
+     */
+    private ReportCompletenessChecker.Result checkReportCompleteness() {
+        if (fileStorageService == null || completenessChecker == null) {
+            return null;
+        }
+        String uuid = null;
+        for (int i = this.subTaskChain.size() - 1; i >= 0; i--) {
+            var node = this.subTaskChain.get(i);
+            if (AgentTypeEnum.WRITER_AGENT.getAgentName().equals(node.getAgent())) {
+                uuid = ReviewerNode.extractUuid(node.getResult());
+                if (uuid != null) {
+                    break;
+                }
+            }
+        }
+        if (uuid == null) {
+            return null;
+        }
+        var bytes = fileStorageService.getFileBytes(uuid);
+        if (bytes == null) {
+            return new ReportCompletenessChecker.Result(false, List.of("报告文件不存在：" + uuid));
+        }
+        return completenessChecker.check(new String(bytes, StandardCharsets.UTF_8));
     }
 
     @Override

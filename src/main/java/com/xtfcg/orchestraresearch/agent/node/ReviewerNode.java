@@ -3,9 +3,12 @@ package com.xtfcg.orchestraresearch.agent.node;
 import cn.hutool.core.util.ReUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.HtmlUtil;
+import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
+import cn.hutool.json.JSONUtil;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
 import com.xtfcg.orchestraresearch.agent.LlmOutputTruncatedException;
+import com.xtfcg.orchestraresearch.agent.review.ReportCompletenessChecker;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.constants.Constant;
@@ -38,6 +41,9 @@ public class ReviewerNode extends GenerationBaseAgent {
 
     @Resource
     private FileStorageService fileStorageService;
+    // 确定性完整性检查：截断/缺章不交给 LLM 判断
+    @Resource
+    private ReportCompletenessChecker completenessChecker;
     // 计划模型客户端（plan-model，强模型）：机器评估与结构化判定两步审核都走它。
     // 判定产出的 passed 直接决定是否返修（一轮返修 = 一整轮 Writer + Reviewer 的 token 成本），
     // 与评估一样属于"判断"而非"生成"，用弱模型做判定不划算
@@ -62,10 +68,25 @@ public class ReviewerNode extends GenerationBaseAgent {
             log.warn("[{}] 报告文件不存在，uuid:{}", name(), uuid);
             return StrUtil.format("[ReviewerNode] 审核失败：报告文件不存在（{}）", uuid);
         }
-        var reportText = StrUtil.trim(HtmlUtil.cleanHtmlTag(new String(bytes, StandardCharsets.UTF_8)));
+        var html = new String(bytes, StandardCharsets.UTF_8);
+        // 确定性完整性检查：截断/缺章时不调用 LLM，直接把失败结果交回 Planner
+        var completeness = this.completenessChecker == null ? null : this.completenessChecker.check(html);
+        if (completeness != null && !completeness.passed()) {
+            log.warn("[{}] 报告完整性检查未通过：{}", name(), completeness.problems());
+            this.messageSession.sendMessage(DialogMessageDTO.builder()
+                    .type(DialogMessageDTO.TYPE_STATUS)
+                    .agent(this.name())
+                    .text(StrUtil.format("完整性检查未通过：{}", String.join("；", completeness.problems())))
+                    .build());
+            return this.completenessFailure(completeness);
+        }
+        var reportText = StrUtil.trim(HtmlUtil.cleanHtmlTag(html));
 
         // 3. 机器评估（LLM-as-a-Judge，judge 使用 pro 模型）
         var machineScores = this.evaluateByBuiltInEvaluators(task, reportText);
+        if (completeness != null) {
+            machineScores = machineScores + "完整性检查: 通过\n";
+        }
         log.info("[{}] 机器评估完成：\n{}", name(), machineScores);
         this.messageSession.sendMessage(DialogMessageDTO.builder()
                 .type(DialogMessageDTO.TYPE_STATUS)
@@ -146,6 +167,29 @@ public class ReviewerNode extends GenerationBaseAgent {
             throw new LlmOutputTruncatedException(name(), content);
         }
         return content;
+    }
+
+    /**
+     * 完整性检查失败时返回与结构化审核一致的 JSON 契约，供 Planner 进入返修/失败收尾。
+     */
+    private String completenessFailure(ReportCompletenessChecker.Result completeness) {
+        var problems = completeness.problems();
+        var summary = "报告完整性检查未通过：" + String.join("；", problems);
+        var currentState = JSONUtil.createObj()
+                .set("evaluation_previous_goal", "审核不通过，报告不完整")
+                .set("memory", summary)
+                .set("thinking", "确定性检查发现报告缺失或截断，未调用 LLM 审核");
+        var action = new JSONArray();
+        action.add(JSONUtil.createObj().set("quality_check", JSONUtil.createObj()
+                .set("passed", false)
+                .set("overall_score", 0)
+                .set("summary", summary)));
+        action.add(JSONUtil.createObj().set("revision_suggestions",
+                problems.stream().map(p -> "必须修复：" + p).toList()));
+        return JSONUtil.createObj()
+                .set("current_state", currentState)
+                .set("action", action)
+                .toString();
     }
 
     /**
