@@ -11,6 +11,7 @@ import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.deepseek.DeepSeekChatOptions;
 import org.springframework.beans.factory.annotation.Value;
@@ -71,6 +72,7 @@ public abstract class GenerationBaseAgent extends BaseAgent {
                 .call()
                 .chatResponse();
         var content = response.getResult().getOutput().getText();
+        this.logUsage("blocking", response.getMetadata() == null ? null : response.getMetadata().getUsage());
         // finish_reason=length：输出被 max_tokens 砍断，禁止当成完整结果返回
         if (isFinishReasonLength(response)) {
             return this.onTruncated(content);
@@ -96,6 +98,8 @@ public abstract class GenerationBaseAgent extends BaseAgent {
         var pending = new StringBuilder();
         // 流式响应的 finishReason 通常只出现在最后一个 chunk；保留最后一个非空值
         var finishReason = new AtomicReference<String>();
+        // token usage 同样通常只出现在最后一个 chunk
+        var usage = new AtomicReference<Usage>();
         var retryListener = new LlmStreamRetryListener() {
             @Override
             public void onRetry(int attempt, int maxAttempts, LlmErrorKind kind, long backoffMs) {
@@ -123,6 +127,9 @@ public abstract class GenerationBaseAgent extends BaseAgent {
                         && StrUtil.isNotBlank(generation.getMetadata().getFinishReason())) {
                     finishReason.set(generation.getMetadata().getFinishReason());
                 }
+                if (resp.getMetadata() != null && resp.getMetadata().getUsage() != null) {
+                    usage.set(resp.getMetadata().getUsage());
+                }
                 var output = generation == null ? null : generation.getOutput();
                 if (output == null) {
                     return;
@@ -141,6 +148,7 @@ public abstract class GenerationBaseAgent extends BaseAgent {
             if (pending.length() > 0) {
                 this.pushStream(pending.toString());
             }
+            this.logUsage("streaming", usage.get());
             // finish_reason=length：流虽然正常结束，但内容已被 max_tokens 砍断
             if ("length".equalsIgnoreCase(finishReason.get())) {
                 return this.onTruncated(full.toString());
@@ -194,6 +202,17 @@ public abstract class GenerationBaseAgent extends BaseAgent {
                 .agent(this.name())
                 .text(message)
                 .build());
+    }
+
+    /**
+     * 记录单次生成的 token 用量；usage 缺失（部分网关/流式末块）时跳过。
+     */
+    private void logUsage(String mode, Usage usage) {
+        if (usage == null) {
+            return;
+        }
+        log.info("[{}] token usage {}: input={}, output={}, total={}",
+                name(), mode, usage.getPromptTokens(), usage.getCompletionTokens(), usage.getTotalTokens());
     }
 
     /**

@@ -4,6 +4,7 @@ import com.xtfcg.orchestraresearch.llm.LlmRole;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.ai.chat.metadata.Usage;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,6 +38,26 @@ public class LlmMetrics {
                 .tag("error_kind", kind.name())
                 .register(registry)
                 .increment();
+    }
+
+    public void tokens(LlmRole role, String candidate, Usage usage) {
+        if (usage == null) {
+            return;
+        }
+        incrementTokens(role, candidate, "input", usage.getPromptTokens());
+        incrementTokens(role, candidate, "output", usage.getCompletionTokens());
+    }
+
+    private void incrementTokens(LlmRole role, String candidate, String type, Integer value) {
+        if (value == null || value <= 0) {
+            return;
+        }
+        Counter.builder("llm.gateway.tokens")
+                .tag("role", role.configKey())
+                .tag("candidate", candidate)
+                .tag("type", type)
+                .register(registry)
+                .increment(value);
     }
 
     public void fallback(LlmRole role, String from, String to) {

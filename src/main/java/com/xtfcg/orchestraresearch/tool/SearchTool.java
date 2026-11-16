@@ -6,6 +6,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,6 +22,12 @@ public class SearchTool {
 
     @Resource
     private TavilySearchService tavilySearchService;
+    // 单次查询最多返回条数：防止一次搜索把太多结果塞进 ReAct 历史
+    @Value("${xtfcg.ai.tools.search.max-results:5}")
+    private int maxResults = 5;
+    // 单条结果正文的字节上限（与 StrUtil.truncateUtf8 语义一致）
+    @Value("${xtfcg.ai.tools.search.content-bytes:500}")
+    private int contentBytes = 500;
 
     /**
      * 网络搜索：使用 Tavily 搜索引擎检索关键词，返回搜索结果列表（标题、内容摘要、来源URL）
@@ -36,12 +43,16 @@ public class SearchTool {
                 return "未搜索到任何结果，请尝试更换关键词或使用同义词。";
             }
 
+            var results = searchResult.results();
+            int limit = Math.max(1, this.maxResults);
             var sb = new StringBuilder();
-            sb.append(StrUtil.format("搜索关键词[{}]共找到{}条结果:\n", query, searchResult.results().size()));
+            sb.append(StrUtil.format("搜索关键词[{}]共找到{}条结果（最多展示{}条）:\n",
+                    query, results.size(), limit));
             int index = 1;
-            for (var content : searchResult.results()) {
+            for (var content : results.stream().limit(limit).toList()) {
                 sb.append(index++).append(". ").append(content.title()).append('\n')
-                        .append("   内容: ").append(StrUtil.truncateUtf8(content.content(), 500)).append('\n')
+                        .append("   内容: ").append(StrUtil.truncateUtf8(
+                                StrUtil.nullToEmpty(content.content()), Math.max(1, this.contentBytes))).append('\n')
                         .append("   来源: ").append(content.url()).append('\n');
             }
             return sb.toString();

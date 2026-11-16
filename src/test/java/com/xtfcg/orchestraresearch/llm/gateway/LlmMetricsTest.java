@@ -3,8 +3,11 @@ package com.xtfcg.orchestraresearch.llm.gateway;
 import com.xtfcg.orchestraresearch.llm.LlmRole;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.metadata.Usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class LlmMetricsTest {
 
@@ -38,6 +41,22 @@ class LlmMetricsTest {
         breaker.onFailure();
         breaker.onFailure();
         assertThat(gauge("primary")).isEqualTo(2.0);
+    }
+
+    @Test
+    void recordsTokenUsageByType() {
+        var usage = mock(Usage.class);
+        when(usage.getPromptTokens()).thenReturn(10);
+        when(usage.getCompletionTokens()).thenReturn(5);
+
+        metrics.tokens(LlmRole.MAIN_AGENT, "primary", usage);
+
+        assertThat(registry.get("llm.gateway.tokens")
+                .tags("role", "main-agent", "candidate", "primary", "type", "input")
+                .counter().count()).isEqualTo(10.0);
+        assertThat(registry.get("llm.gateway.tokens")
+                .tags("role", "main-agent", "candidate", "primary", "type", "output")
+                .counter().count()).isEqualTo(5.0);
     }
 
     @Test

@@ -20,6 +20,7 @@ import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.config.ReActConfig;
 import com.xtfcg.orchestraresearch.llm.gateway.LlmCallContextHolder;
+import com.xtfcg.orchestraresearch.memory.TokenEstimator;
 import com.xtfcg.orchestraresearch.memory.config.ContextProperties;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import jakarta.annotation.Resource;
@@ -66,6 +67,9 @@ public abstract class ReActBaseAgent extends BaseAgent{
      * 与状态模板首行的"[任务历史记忆到此结束]"成对圈出记忆区，改字需同步两处模板。
      */
     public static final String MEMORY_FENCE_START = "[你的历史记忆从此处开始]";
+    // 历史压缩标记与每条旧观察保留的字符数
+    private static final String COMPACTED_OBSERVATION_MARKER = "[历史观察已压缩";
+    private static final int COMPACTED_OBSERVATION_KEEP_CHARS = 200;
 
     @Resource
     protected ReActConfig reActConfig;
@@ -147,6 +151,7 @@ public abstract class ReActBaseAgent extends BaseAgent{
                 this.buildCurrentParse(inputList);
                 // 每次 LLM 调用前重装配：工作记忆随子任务执行变化
                 this.injectMemoryContext(inputList);
+                this.ensureHistoryBudget(inputList);
                 this.callingLLM(inputList, tokenCount);
                 log.info("step:{},tokenCount:{}", this.currentStep, tokenCount.get());
                 log.info("[{}👆]------------------", getClass().getSimpleName());
@@ -167,6 +172,7 @@ public abstract class ReActBaseAgent extends BaseAgent{
                         """;
                 inputList.add(new UserMessage(text));
                 this.injectMemoryContext(inputList);
+                this.ensureHistoryBudget(inputList);
                 this.callingLLM(inputList, tokenCount);
             }
             // 任务正常结束：统一保存短期记忆、工作记忆终态、晋升与审计
@@ -328,6 +334,58 @@ public abstract class ReActBaseAgent extends BaseAgent{
                 jsonObject.getStr("name"),
                 jsonObject.getStr("description"),
                 jsonObject.getStr("inputSchema"));
+    }
+
+    /**
+     * 历史 token 预算：超预算时压缩旧观察，保留系统/任务/栅栏/状态与最近 N 步原文。
+     */
+    void ensureHistoryBudget(List<Message> inputList) {
+        if (reActConfig == null || inputList == null || inputList.isEmpty()) {
+            return;
+        }
+        int budget = reActConfig.getHistoryTokenBudget();
+        if (budget <= 0) {
+            return;
+        }
+        int before = TokenEstimator.estimate(inputList);
+        if (before <= budget) {
+            return;
+        }
+
+        var observationIndexes = new ArrayList<Integer>();
+        for (int i = 0; i < inputList.size(); i++) {
+            if (isActionObservation(inputList.get(i))) {
+                observationIndexes.add(i);
+            }
+        }
+        int keep = Math.max(1, reActConfig.getKeepRecentSteps());
+        int compressible = Math.max(0, observationIndexes.size() - keep);
+        int after = before;
+        int compressed = 0;
+        for (int i = 0; i < compressible && after > budget; i++) {
+            int index = observationIndexes.get(i);
+            var text = StrUtil.nullToEmpty(inputList.get(index).getText());
+            var compacted = StrUtil.subPre(text, COMPACTED_OBSERVATION_KEEP_CHARS)
+                    + "\n" + COMPACTED_OBSERVATION_MARKER + "：原 " + text.length() + " 字符]";
+            inputList.set(index, new UserMessage(compacted));
+            compressed++;
+            after = TokenEstimator.estimate(inputList);
+        }
+        if (after > budget) {
+            log.warn("[{}] 历史压缩后仍超预算：{} > {}（压缩 {} 条观察）",
+                    name(), after, budget, compressed);
+        } else {
+            log.info("[{}] 历史压缩：{} -> {} tokens（预算 {}，压缩 {} 条观察）",
+                    name(), before, after, budget, compressed);
+        }
+    }
+
+    private static boolean isActionObservation(Message message) {
+        if (!(message instanceof UserMessage)) {
+            return false;
+        }
+        var text = StrUtil.nullToEmpty(message.getText());
+        return text.startsWith("思路'") && text.contains("的行动结果如下:");
     }
 
     /**

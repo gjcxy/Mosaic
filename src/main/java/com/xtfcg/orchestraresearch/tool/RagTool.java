@@ -6,6 +6,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,6 +21,9 @@ public class RagTool {
 
     @Resource
     private RagSearchService ragSearchService;
+    // topK 硬上限：防止模型传入过大值把知识库全文塞进上下文
+    @Value("${xtfcg.ai.tools.rag.max-top-k:5}")
+    private int maxTopK = 5;
 
     /**
      * 知识库检索：检索本地知识库中与关键词相关的文档片段（标题、内容）
@@ -31,7 +35,7 @@ public class RagTool {
     @Tool(description = "检索本地知识库，返回与关键词相关的文档片段（标题+内容），用于补充内部知识")
     public String searchKnowledgeBase(@ToolParam(description = "检索关键词，应具体且包含主题核心要素") String query,
                                       @ToolParam(description = "返回条数，建议1-5") Integer topK) {
-        var top = topK == null || topK <= 0 ? 3 : topK;
+        var top = topK == null || topK <= 0 ? 3 : Math.min(topK, Math.max(1, this.maxTopK));
         log.info("📚 知识库检索 query={} topK={}", query, top);
         var docs = ragSearchService.search(query, top);
         log.info("📚 知识库检索完成 query={} 命中{}条", query, docs.size());

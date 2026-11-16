@@ -256,6 +256,16 @@ xtfcg:
         - 关键发现
         - 不足与风险
         - 建议
+    react:
+      # ReAct 历史 token 预算：超预算压缩旧观察，保留最近 N 步原文
+      history-token-budget: 12000
+      keep-recent-steps: 2
+    tools:
+      search:
+        max-results: 5         # 单次网络搜索最多返回条数
+        content-bytes: 500     # 单条结果正文上限（UTF-8 字节）
+      rag:
+        max-top-k: 5           # 知识库检索 topK 硬上限
   rag:
     # 知识库分块与去重参数
     chunk-size: 800          # 单块最大字符数

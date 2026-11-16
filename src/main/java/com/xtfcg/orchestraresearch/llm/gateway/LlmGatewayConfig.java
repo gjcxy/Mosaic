@@ -70,9 +70,10 @@ public class LlmGatewayConfig {
                                  LlmRetryPolicy retryPolicy,
                                  LlmBulkhead bulkhead,
                                  LlmCircuitBreakerRegistry circuitBreakers,
-                                 LlmMetrics metrics) {
+                                 LlmMetrics metrics,
+                                 LlmTokenCounter tokenCounter) {
         return new DefaultLlmGateway(routes, callCounter, callLogger, retryPolicy, bulkhead,
-                circuitBreakers, metrics);
+                circuitBreakers, metrics, tokenCounter);
     }
 
     @Bean

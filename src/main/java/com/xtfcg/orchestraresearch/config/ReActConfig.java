@@ -1,6 +1,7 @@
 package com.xtfcg.orchestraresearch.config;
 
 import lombok.Data;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Scope;
@@ -20,4 +21,9 @@ public class ReActConfig {
     // 8192 把 JSON 参数砍在 10588 字符处 → 解析失败。16384 约可容纳两万一千字符，覆盖正常采集量。
     // 注意 max_tokens 是上限、不是预扣，抬高不增加费用；GLM-4.7-Flash 支持 1~131072（默认 4096）。
     int maxTokens = 16384;
+    // ReAct 历史 token 预算：超预算时压缩旧观察（保留最近 N 步原文），防止历史随步数平方膨胀。
+    @Value("${xtfcg.ai.react.history-token-budget:12000}")
+    int historyTokenBudget = 12000;
+    @Value("${xtfcg.ai.react.keep-recent-steps:2}")
+    int keepRecentSteps = 2;
 }

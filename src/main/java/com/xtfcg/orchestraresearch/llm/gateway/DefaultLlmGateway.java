@@ -2,6 +2,7 @@ package com.xtfcg.orchestraresearch.llm.gateway;
 
 import com.xtfcg.orchestraresearch.llm.LlmRole;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 默认网关实现：按角色候选链逐级降级，每个候选内先过熔断与并发闸门，
@@ -30,6 +32,7 @@ public class DefaultLlmGateway implements LlmGateway {
     private final LlmBulkhead bulkhead;
     private final LlmCircuitBreakerRegistry circuitBreakers;
     private final LlmMetrics metrics;
+    private final LlmTokenCounter tokenCounter;
 
     public DefaultLlmGateway(Map<LlmRole, LlmRoute> routes,
                              LlmCallCounter callCounter,
@@ -38,6 +41,18 @@ public class DefaultLlmGateway implements LlmGateway {
                              LlmBulkhead bulkhead,
                              LlmCircuitBreakerRegistry circuitBreakers,
                              LlmMetrics metrics) {
+        this(routes, callCounter, callLogger, retryPolicy, bulkhead, circuitBreakers,
+                metrics, new LlmTokenCounter());
+    }
+
+    public DefaultLlmGateway(Map<LlmRole, LlmRoute> routes,
+                             LlmCallCounter callCounter,
+                             LlmCallLogger callLogger,
+                             LlmRetryPolicy retryPolicy,
+                             LlmBulkhead bulkhead,
+                             LlmCircuitBreakerRegistry circuitBreakers,
+                             LlmMetrics metrics,
+                             LlmTokenCounter tokenCounter) {
         this.routes = routes;
         this.callCounter = callCounter;
         this.callLogger = callLogger;
@@ -45,6 +60,7 @@ public class DefaultLlmGateway implements LlmGateway {
         this.bulkhead = bulkhead;
         this.circuitBreakers = circuitBreakers;
         this.metrics = metrics;
+        this.tokenCounter = tokenCounter;
     }
 
     @Override
@@ -177,7 +193,13 @@ public class DefaultLlmGateway implements LlmGateway {
                 bulkhead.release();
                 return Flux.error(e);
             }
+            var usage = new AtomicReference<Usage>();
             return inner
+                    .doOnNext(resp -> {
+                        if (resp.getMetadata() != null && resp.getMetadata().getUsage() != null) {
+                            usage.set(resp.getMetadata().getUsage());
+                        }
+                    })
                     .doOnError(error -> {
                         var kind = LlmErrorClassifier.classify(error);
                         recordBreaker(breaker, kind);
@@ -188,6 +210,7 @@ public class DefaultLlmGateway implements LlmGateway {
                                 true, elapsedMs(startedAt), "error"));
                     })
                     .doOnComplete(() -> {
+                        recordUsage(role, candidate, usage.get());
                         breaker.onSuccess();
                         metrics.call(role, candidate.id(), "success");
                         callLogger.logCall(new LlmCallLog(callId, role, candidate.id(), attempt,
@@ -241,6 +264,7 @@ public class DefaultLlmGateway implements LlmGateway {
                 LlmCallContextHolder.update(ctx -> ctx.withAttempt(role.configKey(), candidate.id(),
                         currentAttempt, 0, currentAttempt - 1, breaker.state().name(), streamMode));
                 var response = candidate.model().call(prompt);
+                recordUsage(role, candidate, response);
                 breaker.onSuccess();
                 metrics.call(role, candidate.id(), "success");
                 callLogger.logCall(new LlmCallLog(
@@ -288,6 +312,20 @@ public class DefaultLlmGateway implements LlmGateway {
 
     private static long elapsedMs(long startedAt) {
         return (System.nanoTime() - startedAt) / 1_000_000;
+    }
+
+    private void recordUsage(LlmRole role, LlmCandidate candidate, ChatResponse response) {
+        var usage = response == null || response.getMetadata() == null
+                ? null : response.getMetadata().getUsage();
+        recordUsage(role, candidate, usage);
+    }
+
+    private void recordUsage(LlmRole role, LlmCandidate candidate, Usage usage) {
+        if (usage == null) {
+            return;
+        }
+        tokenCounter.add(usage);
+        metrics.tokens(role, candidate.id(), usage);
     }
 
     private static void recordBreaker(LlmCircuitBreaker breaker, LlmErrorKind kind) {
