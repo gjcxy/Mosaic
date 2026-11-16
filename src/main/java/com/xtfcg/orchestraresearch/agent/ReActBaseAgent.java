@@ -239,7 +239,7 @@ public abstract class ReActBaseAgent extends BaseAgent{
         try {
             taskMemoryCoordinator.onTaskFinished(taskMemorySession, TaskOutcome.builder()
                     .finalResult(finalResult)
-                    .status(TaskStatus.SUCCEEDED)
+                    .status(taskStatus())
                     .build());
         } catch (Exception e) {
             log.warn("任务记忆收尾失败（不影响结果）: {}", e.getMessage());
@@ -247,6 +247,13 @@ public abstract class ReActBaseAgent extends BaseAgent{
             taskMemorySession = null;
             memoryContextMessage = null;
         }
+    }
+
+    /**
+     * 任务正常返回时的终态：默认成功；Planner 按 done.success 覆盖。
+     */
+    protected TaskStatus taskStatus() {
+        return TaskStatus.SUCCEEDED;
     }
 
     /**

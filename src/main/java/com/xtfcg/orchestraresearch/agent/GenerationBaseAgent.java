@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 import reactor.core.publisher.Flux;
 
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 单轮生成型智能体基类
@@ -59,7 +60,7 @@ public abstract class GenerationBaseAgent extends BaseAgent {
             return this.solveStreaming(task);
         }
         // 重试/限流由 LLM 网关统一处理，调用点不再自行包装
-        var content = chatClient.prompt()
+        var response = chatClient.prompt()
                 .system(this.systemPrompt(task))
                 .user(this.userPrompt(task))
                 // 显式设置输出上限：不设置时落到服务端默认值（GLM 默认 4096），
@@ -68,7 +69,12 @@ public abstract class GenerationBaseAgent extends BaseAgent {
                         .maxTokens(this.maxTokens())
                         .build())
                 .call()
-                .content();
+                .chatResponse();
+        var content = response.getResult().getOutput().getText();
+        // finish_reason=length：输出被 max_tokens 砍断，禁止当成完整结果返回
+        if (isFinishReasonLength(response)) {
+            return this.onTruncated(content);
+        }
         // 取消恰在非流式调用期间抵达：结果不再交付（软停止边界——调用不可中断，但结果不落盘/不下发）
         if (this.sessionCancelled()) {
             throw new TaskCancelledException();
@@ -88,6 +94,8 @@ public abstract class GenerationBaseAgent extends BaseAgent {
         this.streamId = this.name() + "-" + UUID.randomUUID().toString().replace("-", "");
         var full = new StringBuilder();
         var pending = new StringBuilder();
+        // 流式响应的 finishReason 通常只出现在最后一个 chunk；保留最后一个非空值
+        var finishReason = new AtomicReference<String>();
         var retryListener = new LlmStreamRetryListener() {
             @Override
             public void onRetry(int attempt, int maxAttempts, LlmErrorKind kind, long backoffMs) {
@@ -110,7 +118,12 @@ public abstract class GenerationBaseAgent extends BaseAgent {
             // 可取消订阅：chunk 到达即累加/节流推送；取消请求到达时中断订阅并抛 TaskCancelledException，
             // 由 solveTask → 顶层按"任务已取消"收尾（不推 error、不落盘）
             CancellableStreamCollector.consume(flux, resp -> {
-                var output = resp.getResult() == null ? null : resp.getResult().getOutput();
+                var generation = resp.getResult();
+                if (generation != null && generation.getMetadata() != null
+                        && StrUtil.isNotBlank(generation.getMetadata().getFinishReason())) {
+                    finishReason.set(generation.getMetadata().getFinishReason());
+                }
+                var output = generation == null ? null : generation.getOutput();
                 if (output == null) {
                     return;
                 }
@@ -127,6 +140,10 @@ public abstract class GenerationBaseAgent extends BaseAgent {
             }, this::sessionCancelled);
             if (pending.length() > 0) {
                 this.pushStream(pending.toString());
+            }
+            // finish_reason=length：流虽然正常结束，但内容已被 max_tokens 砍断
+            if ("length".equalsIgnoreCase(finishReason.get())) {
+                return this.onTruncated(full.toString());
             }
             return full.toString();
         } catch (TaskCancelledException e) {
@@ -177,6 +194,24 @@ public abstract class GenerationBaseAgent extends BaseAgent {
                 .agent(this.name())
                 .text(message)
                 .build());
+    }
+
+    /**
+     * 判断响应是否被 max_tokens 截断（finish_reason=length）。
+     */
+    protected static boolean isFinishReasonLength(ChatResponse response) {
+        if (response == null || response.getResult() == null || response.getResult().getMetadata() == null) {
+            return false;
+        }
+        return "length".equalsIgnoreCase(response.getResult().getMetadata().getFinishReason());
+    }
+
+    /**
+     * 截断处理钩子：默认抛异常（Writer/Reviewer 不能交付残缺结果）；
+     * 可返回部分文本的 Agent（如 Analyst）覆盖此方法并附加未完成标记。
+     */
+    protected String onTruncated(String partialText) {
+        throw new LlmOutputTruncatedException(name(), partialText);
     }
 
     /**

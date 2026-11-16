@@ -33,4 +33,12 @@ public class AnalystNode extends GenerationBaseAgent {
         return StrUtil.format(this.promptManagement.getPrompt(Constant.Prompts.DATA_ANALYST_USER_TASK),
                 Map.of(Constant.TASK, task));
     }
+
+    /**
+     * 分析输出被截断时保留已生成部分：分析结果可被下游部分使用，但必须显式标注未完成。
+     */
+    @Override
+    protected String onTruncated(String partialText) {
+        return partialText + "\n\n[输出达到上限，分析未完成]";
+    }
 }

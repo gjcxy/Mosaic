@@ -1,10 +1,17 @@
 package com.xtfcg.orchestraresearch.agent.node;
 
+import com.xtfcg.orchestraresearch.agent.AgentFactory;
+import com.xtfcg.orchestraresearch.agent.BaseAgent;
 import com.xtfcg.orchestraresearch.agent.ReActBaseAgent;
+import com.xtfcg.orchestraresearch.agent.prompt.PromptManagement;
 import com.xtfcg.orchestraresearch.config.ReActConfig;
+import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
+import com.xtfcg.orchestraresearch.enums.AgentTypeEnum;
+import com.xtfcg.orchestraresearch.memory.api.working.PlanItemStatus;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Field;
@@ -71,6 +78,19 @@ class PlannerParallelExecutionTest {
         @Override
         public boolean isCancelled() {
             return this.cancelled;
+        }
+    }
+
+    /** 测试替身：solve 直接抛异常，验证 BaseAgent 吞异常后的失败标记 */
+    static class FailingAgent extends BaseAgent {
+        @Override
+        protected String solve(String task) {
+            throw new IllegalStateException("boom");
+        }
+
+        @Override
+        public ChatClient chatClient() {
+            return null;
         }
     }
 
@@ -348,5 +368,32 @@ class PlannerParallelExecutionTest {
         assertThat(executedIndex(planner)).isZero();
         assertThat(planner.order).isEmpty();
         assertThat(chainList(planner).get(0).getResult()).isNull();
+    }
+
+    @Test
+    void agentFailureSetsSubTaskFailed() throws Exception {
+        // 使用真实 executeNode（TestPlanner 覆盖了它，无法验证状态判定）
+        var planner = new PlannerNode(new CapturingSession());
+        ReflectionTestUtils.setField(planner, "targetTask", "目标任务");
+        var prompts = org.mockito.Mockito.mock(PromptManagement.class);
+        org.mockito.Mockito.when(prompts.getPrompt(Constant.Prompts.SUB_TASK_EXECUTOR))
+                .thenReturn("target: {targetTask}\nsub: {subTask}\nctx: {context}");
+        ReflectionTestUtils.setField(planner, "promptManagement", prompts);
+
+        var original = AgentFactory.AGENT_FUNC_MAP.get(AgentTypeEnum.RESEARCHER_AGENT);
+        AgentFactory.AGENT_FUNC_MAP.put(AgentTypeEnum.RESEARCHER_AGENT, session -> new FailingAgent());
+        try {
+            planner.generateNext("researcherAgent", "失败任务", 4, null);
+            planner.executePendingSubTasks();
+        } finally {
+            if (original == null) {
+                AgentFactory.AGENT_FUNC_MAP.remove(AgentTypeEnum.RESEARCHER_AGENT);
+            } else {
+                AgentFactory.AGENT_FUNC_MAP.put(AgentTypeEnum.RESEARCHER_AGENT, original);
+            }
+        }
+
+        assertThat(chainList(planner).get(0).getStatus()).isEqualTo(PlanItemStatus.FAILED);
+        assertThat(chainList(planner).get(0).getResult()).contains("boom");
     }
 }

@@ -5,6 +5,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.HtmlUtil;
 import cn.hutool.json.JSONObject;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
+import com.xtfcg.orchestraresearch.agent.LlmOutputTruncatedException;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.constants.Constant;
@@ -131,14 +132,20 @@ public class ReviewerNode extends GenerationBaseAgent {
                         Constant.TASK, task,
                         "reportContent", reportText,
                         "machineScores", machineScores));
-        return this.planChatClient.prompt()
+        var response = this.planChatClient.prompt()
                 .system(system)
                 .user(user)
                 // 显式设输出上限：判定 JSON 随报告长度与问题数增长，不设会落到服务端默认 4096，
                 // 截断后 Planner 读不到 quality_check.passed，审核-返修闭环失灵
                 .options(DeepSeekChatOptions.builder().maxTokens(this.maxTokens()).build())
                 .call()
-                .content();
+                .chatResponse();
+        var content = response.getResult().getOutput().getText();
+        // 判定 JSON 被 max_tokens 截断：不能把残缺结果返回给 Planner
+        if (isFinishReasonLength(response)) {
+            throw new LlmOutputTruncatedException(name(), content);
+        }
+        return content;
     }
 
     /**

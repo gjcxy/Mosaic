@@ -6,6 +6,7 @@ import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import com.xtfcg.orchestraresearch.agent.Agent;
 import com.xtfcg.orchestraresearch.agent.AgentFactory;
+import com.xtfcg.orchestraresearch.agent.BaseAgent;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
 import com.xtfcg.orchestraresearch.agent.ReActBaseAgent;
 import com.xtfcg.orchestraresearch.agent.TaskCancelledException;
@@ -15,6 +16,7 @@ import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.enums.AgentTypeEnum;
 import com.xtfcg.orchestraresearch.llm.gateway.LlmCallContextHolder;
+import com.xtfcg.orchestraresearch.memory.api.shared.TaskStatus;
 import com.xtfcg.orchestraresearch.memory.api.working.PartialTaskState;
 import com.xtfcg.orchestraresearch.memory.api.working.PartitionStartRequest;
 import com.xtfcg.orchestraresearch.memory.api.working.PartitionWrite;
@@ -81,6 +83,9 @@ public class PlannerNode extends ReActBaseAgent {
     // 作用 2：批执行前先推进游标防重入。
     private int executedIndex = 0;
 
+    // done.success：决定收尾 TaskStatus；未调用 done（如 maxStep 耗尽）默认按失败收尾
+    private boolean doneSuccess = false;
+
     // ===== 并行采集配置（字段注入：AgentFactory 手动 new，构造器参数不可用）=====
     @Value("${xtfcg.ai.parallel.enabled:true}")
     private boolean parallelEnabled;
@@ -117,6 +122,7 @@ public class PlannerNode extends ReActBaseAgent {
     public String reActSolve(String task) {
         this.subTaskChain.clear();
         this.executedIndex = 0;
+        this.doneSuccess = false;
         this.targetTask = task;
         try {
             return super.reActSolve(task);
@@ -255,7 +261,13 @@ public class PlannerNode extends ReActBaseAgent {
                 node.setResultStep(base.getCurrentStep());
             }
             node.setResult(result);
-            node.setStatus(resultStatus(result));
+            // BaseAgent 已把异常吞成 "[Agent]:message" 字符串，必须按失败标记判定，
+            // 否则 Writer/Analyst/Reviewer 的异常结果会被当成 DONE
+            if (agent instanceof BaseAgent base && base.isFailed()) {
+                node.setStatus(PlanItemStatus.FAILED);
+            } else {
+                node.setStatus(resultStatus(result));
+            }
         } catch (TaskCancelledException e) {
             // 取消信号：子任务被取消不算执行失败（不记 error 日志），标记结果后由规划循环下一轮收尾
             log.info("子任务已取消:{}", node.getSubTask());
@@ -517,9 +529,15 @@ public class PlannerNode extends ReActBaseAgent {
                     this.subTaskChain.size() - this.executedIndex, this.subTaskChain.size(), this.executedIndex);
             return "规划未完成：本轮规划的子任务尚未执行，请等待其执行结果后再使用 done";
         }
+        this.doneSuccess = success;
         this.finish(text);
         log.info("🏁 规划完成，success:{}", success);
         return "规划已结束";
+    }
+
+    @Override
+    protected TaskStatus taskStatus() {
+        return doneSuccess ? TaskStatus.SUCCEEDED : TaskStatus.FAILED;
     }
 
     @Override

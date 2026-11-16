@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -73,6 +74,13 @@ class ReviewerNodeModelTest {
                 .build();
     }
 
+    private static ChatResponse response(String text, String finishReason) {
+        return ChatResponse.builder()
+                .generations(List.of(new Generation(new AssistantMessage(text),
+                        ChatGenerationMetadata.builder().finishReason(finishReason).build())))
+                .build();
+    }
+
     @Test
     void bothReviewStepsUsePlanModel() {
         var planModel = mock(ChatModel.class);
@@ -114,5 +122,35 @@ class ReviewerNodeModelTest {
         verify(agentModel, never()).call(any(Prompt.class));
         // 返回的是判定结果本身（不是 judge 的机器分）
         assertThat(result).isEqualTo(REVIEW_JSON);
+    }
+
+    @Test
+    void truncatedReviewJsonFailsInsteadOfReturningPassed() {
+        var planModel = mock(ChatModel.class);
+        // 第 2 次（结构化判定）被 max_tokens 截断：不能把残缺 JSON 返回给 Planner
+        when(planModel.call(any(Prompt.class)))
+                .thenReturn(response(JUDGE_JSON), response(REVIEW_JSON, "length"));
+
+        var fileStorageService = mock(FileStorageService.class);
+        when(fileStorageService.getFileBytes(UUID))
+                .thenReturn("<html><body>报告正文</body></html>".getBytes(StandardCharsets.UTF_8));
+
+        var promptManagement = mock(PromptManagement.class);
+        when(promptManagement.getPrompt(Constant.Prompts.MACHINE_EVALUATION)).thenReturn("judge-system");
+        when(promptManagement.getPrompt(Constant.Prompts.MACHINE_EVALUATION_USER_TASK))
+                .thenReturn("judge-user {task} {reportContent}");
+        when(promptManagement.getPrompt(Constant.Prompts.QUALITY_REVIEWER)).thenReturn("review-system");
+        when(promptManagement.getPrompt(Constant.Prompts.QUALITY_REVIEWER_USER_TASK))
+                .thenReturn("review-user {task} {reportContent} {machineScores}");
+
+        var reviewer = new ReviewerNode(new CapturingSession());
+        ReflectionTestUtils.setField(reviewer, "planChatClient", ChatClient.builder(planModel).build());
+        ReflectionTestUtils.setField(reviewer, "promptManagement", promptManagement);
+        ReflectionTestUtils.setField(reviewer, "fileStorageService", fileStorageService);
+
+        var result = reviewer.solveTask("审核报告\n报告文件ID:" + UUID);
+
+        assertThat(reviewer.isFailed()).isTrue();
+        assertThat(result).contains("max_tokens").contains("截断");
     }
 }
