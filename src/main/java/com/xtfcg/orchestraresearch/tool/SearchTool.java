@@ -38,7 +38,11 @@ public class SearchTool {
     @Tool(description = "使用搜索引擎检索关键词，返回搜索结果列表（标题、摘要、来源URL），用于网络信息采集")
     public String searchWeb(@ToolParam(description = "搜索关键词，应具体且包含主题核心要素") String query) {
         try {
-            var searchResult = tavilySearchService.query(query).getSearchResult();
+            var response = tavilySearchService.query(query);
+            if (response == null) {
+                return "网络搜索无响应，请稍后重试或更换关键词。";
+            }
+            var searchResult = response.getSearchResult();
             if (searchResult == null || searchResult.results() == null || searchResult.results().isEmpty()) {
                 return "未搜索到任何结果，请尝试更换关键词或使用同义词。";
             }

@@ -39,4 +39,16 @@ class SearchToolTest {
         // 单条 content 默认截到 500 字节，不应把 1000 个 x 全带出来
         assertThat(output).doesNotContain("x".repeat(600));
     }
+
+    @Test
+    void nullResponseReturnsFriendlyMessage() {
+        var tavily = mock(TavilySearchService.class);
+        when(tavily.query("q")).thenReturn(null);
+        var tool = new SearchTool();
+        ReflectionTestUtils.setField(tool, "tavilySearchService", tavily);
+
+        var output = tool.searchWeb("q");
+
+        assertThat(output).contains("网络搜索无响应");
+    }
 }

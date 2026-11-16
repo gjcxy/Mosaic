@@ -276,7 +276,7 @@ public class PlannerNode extends ReActBaseAgent {
             String result = agent.solveTask(subTaskWithCtx);
             if (agent instanceof ReActBaseAgent base) {
                 // 记录实际消耗步数，供规划器估算后续子任务 maxStep
-                node.setResultStep(base.getCurrentStep());
+                node.setResultStep(base.consumedSteps());
             }
             node.setResult(result);
             node.setSummary(this.buildSummary(agentType, result));

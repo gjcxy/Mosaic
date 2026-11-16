@@ -95,6 +95,13 @@ public abstract class ReActBaseAgent extends BaseAgent{
     @Getter
     protected int currentStep = 1;
 
+    /**
+     * 实际消耗的 ReAct 步数：currentStep 是下一步指针（done 后为 k+1），至少记 1 步。
+     */
+    public int consumedSteps() {
+        return Math.max(1, currentStep - 1);
+    }
+
     protected MessageSession messageSession;
     // 是否停止标识
     private boolean agentStop = false;
