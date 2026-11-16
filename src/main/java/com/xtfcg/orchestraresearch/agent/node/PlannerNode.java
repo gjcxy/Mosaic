@@ -4,6 +4,8 @@ import cn.hutool.core.convert.Convert;
 import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONArray;
+import cn.hutool.json.JSONObject;
 import com.xtfcg.orchestraresearch.agent.Agent;
 import com.xtfcg.orchestraresearch.agent.AgentFactory;
 import com.xtfcg.orchestraresearch.agent.BaseAgent;
@@ -26,6 +28,7 @@ import com.xtfcg.orchestraresearch.memory.api.working.TaskState;
 import com.xtfcg.orchestraresearch.memory.working.GroupIdAllocator;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import com.xtfcg.orchestraresearch.service.FileStorageService;
+import com.xtfcg.orchestraresearch.util.OutputParser;
 import jakarta.annotation.Resource;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -75,6 +78,10 @@ public class PlannerNode extends ReActBaseAgent {
     private ChatClient chatClient;
     // 注入上下文的硬上限（字符），超限截断并打 WARN 日志
     private static final int MAX_CONTEXT_CHARS = 20000;
+    // 子任务摘要上限：Planner 每轮可见的单个结果
+    private static final int SUMMARY_MAX_CHARS = 1000;
+    // 状态行里单个摘要的展示上限
+    private static final int STATUS_SUMMARY_CHARS = 200;
     // 存放agent，key：agentName，value：功能描述
     private final Map<String, String> agentInfo = new HashMap<>();
     // 目标任务
@@ -272,6 +279,7 @@ public class PlannerNode extends ReActBaseAgent {
                 node.setResultStep(base.getCurrentStep());
             }
             node.setResult(result);
+            node.setSummary(this.buildSummary(agentType, result));
             // BaseAgent 已把异常吞成 "[Agent]:message" 字符串，必须按失败标记判定，
             // 否则 Writer/Analyst/Reviewer 的异常结果会被当成 DONE
             if (agent instanceof BaseAgent base && base.isFailed()) {
@@ -283,20 +291,22 @@ public class PlannerNode extends ReActBaseAgent {
             // 取消信号：子任务被取消不算执行失败（不记 error 日志），标记结果后由规划循环下一轮收尾
             log.info("子任务已取消:{}", node.getSubTask());
             node.setResult("已取消");
+            node.setSummary("已取消");
             node.setStatus(PlanItemStatus.CANCELLED);
         } catch (Exception e) {
             log.error("子任务执行失败:{}", node.getSubTask(), e);
             node.setResult("子任务执行失败: " + e.getMessage());
+            node.setSummary(node.getResult());
             node.setStatus(PlanItemStatus.FAILED);
         }
     }
 
     /**
      * 汇总本轮执行结果注入规划上下文：
-     * 并行批拼接批内各节点结果（每项截断 400 字符）并标注批规模；
-     * 串行/单节点取该节点结果；本轮无执行节点时回退展示链尾节点结果。
+     * 优先使用节点摘要（Reviewer JSON 已提取 passed/建议），并行批拼接并标注批规模；
+     * 串行/单节点取该节点摘要；本轮无执行节点时回退展示链尾节点摘要。
      */
-    private String latestBatchSummary(List<SubTaskNode> batch) {
+    String latestBatchSummary(List<SubTaskNode> batch) {
         List<SubTaskNode> nodes = batch;
         if (nodes == null || nodes.isEmpty()) {
             nodes = subTaskChain.stream().reduce((x, y) -> y).map(List::of).orElse(null);
@@ -305,15 +315,123 @@ public class PlannerNode extends ReActBaseAgent {
             }
         }
         if (nodes.size() == 1) {
-            return StrUtil.truncateUtf8(nodes.get(0).getResult(), 400);
+            return nodeSummary(nodes.get(0));
         }
         var sb = new StringBuilder();
         for (SubTaskNode node : nodes) {
             sb.append('[').append(node.getSubTask()).append("]:\n")
-                    .append(StrUtil.truncateUtf8(node.getResult(), 400)).append('\n');
+                    .append(nodeSummary(node)).append('\n');
         }
         sb.append(StrUtil.format("(共 {} 项并行子任务)", nodes.size()));
         return sb.toString();
+    }
+
+    private static String nodeSummary(SubTaskNode node) {
+        return StrUtil.isNotBlank(node.getSummary()) ? node.getSummary() : StrUtil.nullToEmpty(node.getResult());
+    }
+
+    /**
+     * 为子任务结果生成 Planner 可见摘要；Reviewer JSON 提取关键字段，其余截断到 1000 字符。
+     */
+    String buildSummary(AgentTypeEnum agentType, String result) {
+        var text = StrUtil.nullToEmpty(result);
+        if (StrUtil.isBlank(text)) {
+            return "";
+        }
+        if (agentType == AgentTypeEnum.REVIEWER_AGENT) {
+            var reviewSummary = summarizeReview(text);
+            if (reviewSummary != null) {
+                return reviewSummary;
+            }
+        }
+        return truncateSummary(text);
+    }
+
+    /**
+     * 从审核 JSON 提取 passed / overall_score / summary / 前 2 条 revision_suggestions；
+     * 解析失败返回 null，由调用方回退到文本摘要。
+     */
+    private static String summarizeReview(String text) {
+        var json = OutputParser.extractJsonObject(text);
+        if (json == null) {
+            return null;
+        }
+        Boolean passed = null;
+        Object score = null;
+        String summary = null;
+        var suggestions = new ArrayList<String>();
+
+        JSONArray action = json.getJSONArray("action");
+        if (action != null) {
+            for (Object item : action) {
+                if (!(item instanceof JSONObject obj)) {
+                    continue;
+                }
+                var qualityCheck = obj.getJSONObject("quality_check");
+                if (qualityCheck != null) {
+                    var value = qualityCheck.getBool("passed");
+                    if (value != null) {
+                        passed = value;
+                    }
+                    if (qualityCheck.get("overall_score") != null) {
+                        score = qualityCheck.get("overall_score");
+                    }
+                    if (StrUtil.isNotBlank(qualityCheck.getStr("summary"))) {
+                        summary = qualityCheck.getStr("summary");
+                    }
+                }
+                var revision = obj.getJSONArray("revision_suggestions");
+                if (revision != null) {
+                    for (Object suggestion : revision) {
+                        if (suggestion != null) {
+                            suggestions.add(String.valueOf(suggestion));
+                        }
+                    }
+                }
+            }
+        }
+        // 提示词里的"不通过示例"把 quality_check / revision_suggestions 放在顶层
+        if (passed == null) {
+            var qualityCheck = json.getJSONObject("quality_check");
+            if (qualityCheck != null) {
+                passed = qualityCheck.getBool("passed");
+                score = qualityCheck.get("overall_score");
+                summary = qualityCheck.getStr("summary");
+            }
+            var revision = json.getJSONArray("revision_suggestions");
+            if (revision != null) {
+                for (Object suggestion : revision) {
+                    if (suggestion != null) {
+                        suggestions.add(String.valueOf(suggestion));
+                    }
+                }
+            }
+        }
+        if (passed == null) {
+            return null;
+        }
+
+        var sb = new StringBuilder("审核结果: passed=").append(passed);
+        if (score != null) {
+            sb.append(", score=").append(score);
+        }
+        if (StrUtil.isNotBlank(summary)) {
+            sb.append("; ").append(summary);
+        }
+        if (!suggestions.isEmpty()) {
+            sb.append("; 建议: ").append(String.join("；",
+                    suggestions.subList(0, Math.min(2, suggestions.size()))));
+        }
+        return truncateSummary(sb.toString());
+    }
+
+    private static String truncateSummary(String text) {
+        var value = StrUtil.nullToEmpty(text);
+        if (value.length() <= SUMMARY_MAX_CHARS) {
+            return value;
+        }
+        return StrUtil.subPre(value, SUMMARY_MAX_CHARS)
+                + "\n…[摘要截断：原文 " + value.length() + " 字符]";
     }
 
     /** 向客户端推送进度消息（并行批开始/完成） */
@@ -395,7 +513,7 @@ public class PlannerNode extends ReActBaseAgent {
      * researcher 只看前序 researcher 摘要（防并行后重复采集）；reviewer 按报告文件 UUID 读全文，仅需 writer 结果。
      * 最终受 {@link #MAX_CONTEXT_CHARS} 硬上限约束，超限截断并打 WARN 日志。
      */
-    private String buildContext(AgentTypeEnum targetType) {
+    String buildContext(AgentTypeEnum targetType) {
         var sb = new StringBuilder();
         for (SubTaskNode node : subTaskChain) {
             if (StrUtil.isBlank(node.getResult())) {
@@ -409,17 +527,36 @@ public class PlannerNode extends ReActBaseAgent {
             if (limit < 0) {
                 continue; // 该类型节点不注入目标上下文
             }
-            var content = limit == 0 ? node.getResult() : StrUtil.truncateUtf8(node.getResult(), limit);
+            var content = limit == 0
+                    ? StrUtil.nullToEmpty(node.getResult())
+                    : truncateWithMarker(node.getResult(), limit, node.getAgent(), node.getSubTask());
             sb.append('[').append(node.getAgent()).append(']').append(node.getSubTask()).append(":\n")
                     .append(content).append('\n');
             if (sb.length() > MAX_CONTEXT_CHARS) {
-                log.warn("注入上下文超硬上限({}字符)，已截断: target={}", MAX_CONTEXT_CHARS, targetType);
-                sb.setLength(MAX_CONTEXT_CHARS);
-                sb.append("\n…[上下文已截断]");
+                log.warn("注入上下文超硬上限({}字符)，已截断: target={}, node={}/{}",
+                        MAX_CONTEXT_CHARS, targetType, node.getAgent(), node.getSubTask());
+                var tail = "\n…[上下文达到 " + MAX_CONTEXT_CHARS + " 字符上限："
+                        + node.getAgent() + "「" + node.getSubTask() + "」内容被截断，后续子任务不再注入]";
+                var cut = StrUtil.subPre(sb.toString(), MAX_CONTEXT_CHARS);
+                sb.setLength(0);
+                sb.append(cut).append(tail);
                 break;
             }
         }
         return sb.toString();
+    }
+
+    /**
+     * 按字符截断并附加显式标记：下游能知道是谁、被截了多少。
+     */
+    private static String truncateWithMarker(String content, int maxChars, String agent, String subTask) {
+        var text = StrUtil.nullToEmpty(content);
+        if (maxChars <= 0 || text.length() <= maxChars) {
+            return text;
+        }
+        return StrUtil.subPre(text, maxChars)
+                + "\n…[已省略：" + agent + "「" + subTask + "」超出 " + maxChars
+                + " 字符，原文 " + text.length() + " 字符]";
     }
 
     /**
@@ -680,6 +817,8 @@ public class PlannerNode extends ReActBaseAgent {
         private String subTask;
         private int maxStep;
         private String result;
+        // Planner 状态/最新结果使用的压缩摘要（避免 20/400 字节截断丢关键信息）
+        private String summary;
         private int resultStep = -1;
         // 并行分组标识：同轮规划出的同 groupId 节点作为一个并行批执行；null 表示串行
         private String groupId;
@@ -693,10 +832,13 @@ public class PlannerNode extends ReActBaseAgent {
         private PlanItemStatus status = PlanItemStatus.PENDING;
 
         public String strInStatus() {
+            var value = StrUtil.isNotBlank(summary) ? summary : StrUtil.nullToEmpty(result);
+            var display = value.length() <= STATUS_SUMMARY_CHARS ? value
+                    : StrUtil.subPre(value, STATUS_SUMMARY_CHARS) + "…[已截断]";
             return StrUtil.format("[{},Task:{},Result:{},resultStep:{}]",
                     agent,
                     subTask,
-                    StrUtil.truncateUtf8(result, 20),
+                    display,
                     resultStep);
         }
     }
