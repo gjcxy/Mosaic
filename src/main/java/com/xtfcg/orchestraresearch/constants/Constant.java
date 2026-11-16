@@ -35,6 +35,12 @@ public interface Constant {
         String REPORT_TABLE_GENERATOR = "ReportTableGenerator";   // 对应原 promptTable / promptVisionExtract（表格导出，暂搁置）
         String REPORT_CHART_GENERATOR = "ReportChartGenerator";   // 对应原 promptChart（图表导出，暂搁置）
         String FINAL_REPORT_GENERATOR = "FinalReportGenerator";   // 对应原 promptHtmlDoc
+        // 分章节生成（配置开关 xtfcg.ai.writer.sectioned-enabled）
+        String REPORT_WRITER_OUTLINE_SYSTEM = "ReportWriterOutlineSystem";
+        String REPORT_WRITER_OUTLINE_USER_TASK = "ReportWriterOutlineUserTask";
+        String REPORT_WRITER_SECTION_SYSTEM = "ReportWriterSectionSystem";
+        String REPORT_WRITER_SECTION_USER_TASK = "ReportWriterSectionUserTask";
+        String REPORT_SHELL = "ReportShell";
 
         // ==================== Reviewer Agent（审核智能体） ====================
         String QUALITY_REVIEWER = "QualityReviewerPrompt";             // 审核系统 Prompt（5 维度加权协议）

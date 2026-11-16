@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title><!--REPORT_TITLE--></title>
+<style>
+:root { --bg:#f4f7fb; --card:#ffffff; --text:#1f2937; --muted:#6b7280; --accent:#2563eb; --border:#e5e7eb; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; line-height:1.75; }
+.report { max-width:980px; margin:0 auto; padding:40px 28px; }
+.report-header { background:linear-gradient(135deg,#1d4ed8,#0ea5e9); color:#fff; border-radius:20px; padding:36px 32px; margin-bottom:28px; }
+.report-header h1 { margin:0 0 10px; font-size:30px; line-height:1.3; }
+.report-header p { margin:0; opacity:.85; }
+section { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:26px 28px; margin-bottom:20px; }
+h2 { margin:0 0 14px; font-size:22px; color:#0f172a; border-left:5px solid var(--accent); padding-left:12px; }
+h3 { margin:20px 0 8px; font-size:17px; color:#1e293b; }
+p { margin:8px 0; }
+ul,ol { padding-left:24px; }
+li { margin:4px 0; }
+table { width:100%; border-collapse:collapse; margin:14px 0; font-size:14px; }
+th,td { border:1px solid var(--border); padding:8px 10px; text-align:left; }
+th { background:#eff6ff; }
+blockquote { margin:14px 0; padding:10px 16px; background:#f8fafc; border-left:4px solid var(--accent); color:var(--muted); }
+code { background:#f1f5f9; padding:2px 6px; border-radius:4px; }
+@media (max-width:640px) { .report{padding:20px 12px} .report-header{padding:24px 20px} section{padding:18px} h2{font-size:19px} }
+@media print { body{background:#fff} .report{max-width:none;padding:0} section{border:none;padding:0;margin:0 0 16px} .report-header{background:#fff;color:#000;border:1px solid #ddd} }
+</style>
+</head>
+<body>
+<div class="report">
+<header class="report-header">
+<h1><!--REPORT_TITLE--></h1>
+<p>由 OrchestraResearch 多智能体协同生成</p>
+</header>
+<main>
+<!--REPORT_CONTENT-->
+</main>
+</div>
+</body>
+</html>

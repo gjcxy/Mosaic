@@ -266,6 +266,10 @@ xtfcg:
         content-bytes: 500     # 单条结果正文上限（UTF-8 字节）
       rag:
         max-top-k: 5           # 知识库检索 topK 硬上限
+    writer:
+      # 分章节生成：先大纲、再逐章生成，最后拼进统一 HTML 模板；默认关闭，灰度开启
+      sectioned-enabled: false
+      max-sections: 8          # 大纲最多章节数
   rag:
     # 知识库分块与去重参数
     chunk-size: 800          # 单块最大字符数

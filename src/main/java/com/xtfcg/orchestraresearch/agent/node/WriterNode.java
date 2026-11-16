@@ -1,16 +1,24 @@
 package com.xtfcg.orchestraresearch.agent.node;
 
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.http.HtmlUtil;
+import cn.hutool.json.JSONObject;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import com.xtfcg.orchestraresearch.service.FileStorageService;
+import com.xtfcg.orchestraresearch.util.OutputParser;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * 作家节点
@@ -25,6 +33,12 @@ public class WriterNode extends GenerationBaseAgent {
 
     @Resource
     private FileStorageService fileStorageService;
+    // 分章节生成开关：默认关闭，开启后先大纲再逐章生成，最后拼进统一 HTML 模板
+    @Value("${xtfcg.ai.writer.sectioned-enabled:false}")
+    private boolean sectionedEnabled;
+    // 大纲最多章节数，防止模型规划过多章节
+    @Value("${xtfcg.ai.writer.max-sections:8}")
+    private int maxSections = 8;
 
     public WriterNode(MessageSession messageSession) {
         super(messageSession);
@@ -40,8 +54,8 @@ public class WriterNode extends GenerationBaseAgent {
 
     @Override
     protected String solve(String task) {
-        // 单轮生成 HTML 报告
-        var raw = super.solve(task);
+        // 分章节模式：大纲 → 逐章片段 → 统一模板拼接；默认仍走单次整篇生成
+        var raw = this.sectionedEnabled ? this.solveSectioned(task) : super.solve(task);
         // 清洗输出（剥离 markdown 围栏/前导解释文字），得到纯 HTML
         var html = extractHtml(raw);
         if (StrUtil.isBlank(html)) {
@@ -63,6 +77,102 @@ public class WriterNode extends GenerationBaseAgent {
                 .build());
         // 返回结构化结果：文件ID供 ReviewerNode 读回报告内容，链接供客户端预览
         return formatReportResult(uuid, openUrl);
+    }
+
+    /**
+     * 分章节生成：大纲阻塞调用（不把 JSON 推给客户端），章节流式生成并共享 streamId，
+     * 最后拼进统一 HTML 模板。任一章失败/截断都会抛出，由上层按失败处理，不落盘残缺报告。
+     */
+    private String solveSectioned(String task) {
+        var outline = this.generateOutline(task);
+        var sectionStreamId = this.name() + "-" + UUID.randomUUID().toString().replace("-", "");
+        // 最终 result 消息也要带同一个 streamId，客户端才能清掉章节流缓冲、切到预览
+        this.streamId = sectionStreamId;
+
+        var sectionSystem = this.promptManagement.getPrompt(Constant.Prompts.REPORT_WRITER_SECTION_SYSTEM);
+        var sectionUserTemplate = this.promptManagement.getPrompt(Constant.Prompts.REPORT_WRITER_SECTION_USER_TASK);
+        var chapters = new ArrayList<String>();
+        for (var section : outline.sections()) {
+            var sectionUser = StrUtil.format(sectionUserTemplate, Map.of(
+                    Constant.TASK, task,
+                    "title", outline.title(),
+                    "outline", outline.text(),
+                    "heading", section.heading(),
+                    "focus", section.focus()));
+            var fragment = extractHtml(this.solveWithPrompts(
+                    sectionSystem, sectionUser, this.modelConfig.isStream(), sectionStreamId));
+            if (StrUtil.isBlank(fragment)) {
+                throw new IllegalStateException("章节生成失败：内容为空（" + section.heading() + "）");
+            }
+            var lower = fragment.toLowerCase(Locale.ROOT);
+            if (lower.contains("<html") || lower.contains("<body") || lower.contains("<style")) {
+                throw new IllegalStateException("章节输出包含完整 HTML 外壳（" + section.heading() + "）");
+            }
+            chapters.add("<section>\n" + fragment + "\n</section>");
+        }
+
+        var shell = this.promptManagement.getPrompt(Constant.Prompts.REPORT_SHELL)
+                .replace("<!--REPORT_TITLE-->", HtmlUtil.escape(outline.title()))
+                .replace("<!--REPORT_CONTENT-->", String.join("\n", chapters));
+        log.info("[{}] 分章节报告拼接完成，共 {} 章", name(), chapters.size());
+        return shell;
+    }
+
+    /**
+     * 生成报告大纲：模型只返回 JSON；解析失败直接失败，不静默退化成单次长文生成。
+     */
+    private Outline generateOutline(String task) {
+        var system = this.promptManagement.getPrompt(Constant.Prompts.REPORT_WRITER_OUTLINE_SYSTEM);
+        var user = StrUtil.format(this.promptManagement.getPrompt(Constant.Prompts.REPORT_WRITER_OUTLINE_USER_TASK),
+                Map.of(Constant.TASK, task));
+        // 大纲是内部结构数据，不推送到客户端
+        var raw = this.solveWithPrompts(system, user, false, null);
+        var json = OutputParser.extractJsonObject(raw);
+        if (json == null) {
+            throw new IllegalStateException("报告大纲解析失败：模型未返回合法 JSON");
+        }
+        var title = StrUtil.blankToDefault(json.getStr("title"), "研究报告");
+        var sectionsJson = json.getJSONArray("sections");
+        if (sectionsJson == null || sectionsJson.isEmpty()) {
+            throw new IllegalStateException("报告大纲为空");
+        }
+        var sections = new ArrayList<OutlineSection>();
+        int limit = Math.max(1, this.maxSections);
+        for (Object item : sectionsJson) {
+            if (sections.size() >= limit) {
+                break;
+            }
+            if (!(item instanceof JSONObject obj)) {
+                continue;
+            }
+            var heading = obj.getStr("heading");
+            if (StrUtil.isBlank(heading)) {
+                continue;
+            }
+            sections.add(new OutlineSection(heading, StrUtil.nullToEmpty(obj.getStr("focus"))));
+        }
+        if (sections.isEmpty()) {
+            throw new IllegalStateException("报告大纲为空");
+        }
+        return new Outline(title, List.copyOf(sections), outlineText(sections));
+    }
+
+    private static String outlineText(List<OutlineSection> sections) {
+        var sb = new StringBuilder();
+        for (var section : sections) {
+            sb.append("- ").append(section.heading());
+            if (StrUtil.isNotBlank(section.focus())) {
+                sb.append("：").append(section.focus());
+            }
+            sb.append('\n');
+        }
+        return sb.toString().trim();
+    }
+
+    private record Outline(String title, List<OutlineSection> sections, String text) {
+    }
+
+    private record OutlineSection(String heading, String focus) {
     }
 
     /**

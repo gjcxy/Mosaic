@@ -56,14 +56,26 @@ public abstract class GenerationBaseAgent extends BaseAgent {
 
     @Override
     protected String solve(String task) {
+        return this.solveWithPrompts(this.systemPrompt(task), this.userPrompt(task),
+                this.modelConfig.isStream(), null);
+    }
+
+    /**
+     * 用指定提示词执行一次生成；分章节 Writer 可多次调用并共享 streamId。
+     *
+     * @param stream   是否流式（大纲等内部调用可强制阻塞，避免把中间 JSON 推给客户端）
+     * @param streamId 流式批次标识；为空时自动生成
+     */
+    protected String solveWithPrompts(String systemPrompt, String userPrompt,
+                                      boolean stream, String streamId) {
         log.info("[{}] 开始执行单轮生成任务", name());
-        if (this.modelConfig.isStream()) {
-            return this.solveStreaming(task);
+        if (stream) {
+            return this.solveStreaming(systemPrompt, userPrompt, streamId);
         }
         // 重试/限流由 LLM 网关统一处理，调用点不再自行包装
         var response = chatClient.prompt()
-                .system(this.systemPrompt(task))
-                .user(this.userPrompt(task))
+                .system(systemPrompt)
+                .user(userPrompt)
                 // 显式设置输出上限：不设置时落到服务端默认值（GLM 默认 4096），
                 // 长输出（如整篇 HTML 报告）会被隐性截断
                 .options(DeepSeekChatOptions.builder()
@@ -92,8 +104,10 @@ public abstract class GenerationBaseAgent extends BaseAgent {
      * 收到回调时清空累积文本并推送"生成中断"状态；首块后错误不重试，客户端需按 streamId 覆盖已收缓冲。
      * 最终错误推送 type=error 后原样抛出（由 BaseAgent.solveTask 兜底）。
      */
-    private String solveStreaming(String task) {
-        this.streamId = this.name() + "-" + UUID.randomUUID().toString().replace("-", "");
+    private String solveStreaming(String systemPrompt, String userPrompt, String streamId) {
+        this.streamId = StrUtil.isBlank(streamId)
+                ? this.name() + "-" + UUID.randomUUID().toString().replace("-", "")
+                : streamId;
         var full = new StringBuilder();
         var pending = new StringBuilder();
         // 流式响应的 finishReason 通常只出现在最后一个 chunk；保留最后一个非空值
@@ -111,8 +125,8 @@ public abstract class GenerationBaseAgent extends BaseAgent {
         };
         try {
             Flux<ChatResponse> flux = this.chatClient.prompt()
-                    .system(this.systemPrompt(task))
-                    .user(this.userPrompt(task))
+                    .system(systemPrompt)
+                    .user(userPrompt)
                     .options(DeepSeekChatOptions.builder()
                             .maxTokens(this.maxTokens())
                             .build())
