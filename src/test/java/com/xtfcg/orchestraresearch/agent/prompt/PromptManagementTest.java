@@ -73,6 +73,20 @@ class PromptManagementTest {
         assertThat(prompt).contains("截断");
     }
 
+    /**
+     * done.text 契约：文件引用即完整交付，但必须列出未交付部分；不完整时 success=false。
+     */
+    @Test
+    void plannerPromptDeclaresFileReferenceAsCompleteDelivery() throws Exception {
+        var promptManagement = newPromptManagement();
+        promptManagement.init();
+
+        var prompt = promptManagement.getPrompt(Constant.Prompts.RESEARCH_PLANNER_SYSTEM);
+        assertThat(prompt).contains("文件引用即视为完整交付");
+        assertThat(prompt).contains("未完整交付");
+        assertThat(prompt).contains("success=false");
+    }
+
     @Test
     void getPromptThrowsOnUnknownName() throws Exception {
         var promptManagement = newPromptManagement();

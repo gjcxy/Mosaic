@@ -2,12 +2,12 @@ package com.xtfcg.orchestraresearch.agent.node;
 
 import cn.hutool.core.util.ReUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.http.HtmlUtil;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
 import com.xtfcg.orchestraresearch.agent.LlmOutputTruncatedException;
+import com.xtfcg.orchestraresearch.agent.review.HtmlReportTextExtractor;
 import com.xtfcg.orchestraresearch.agent.review.ReportCompletenessChecker;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
@@ -80,7 +80,7 @@ public class ReviewerNode extends GenerationBaseAgent {
                     .build());
             return this.completenessFailure(completeness);
         }
-        var reportText = StrUtil.trim(HtmlUtil.cleanHtmlTag(html));
+        var reportText = HtmlReportTextExtractor.extract(html);
 
         // 3. 机器评估（LLM-as-a-Judge，judge 使用 pro 模型）
         var machineScores = this.evaluateByBuiltInEvaluators(task, reportText);
