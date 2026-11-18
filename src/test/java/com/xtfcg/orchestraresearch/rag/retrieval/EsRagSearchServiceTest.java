@@ -47,7 +47,8 @@ class EsRagSearchServiceTest {
     private static Hit<Map<String, Object>> hit(String title, String content, Double score) {
         @SuppressWarnings("unchecked")
         Hit<Map<String, Object>> hit = mock(Hit.class);
-        when(hit.source()).thenReturn(Map.of("title", title, "content", content));
+        when(hit.source()).thenReturn(Map.of(
+                "title", title, "content", content, "file_hash", "hash-a", "chunk_index", 2));
         when(hit.score()).thenReturn(score);
         return hit;
     }
@@ -61,6 +62,8 @@ class EsRagSearchServiceTest {
         assertThat(hits).hasSize(2);
         assertThat(hits.get(0).title()).isEqualTo("文档A");
         assertThat(hits.get(0).content()).isEqualTo("内容A");
+        assertThat(hits.get(0).fileHash()).isEqualTo("hash-a");
+        assertThat(hits.get(0).chunkIndex()).isEqualTo(2);
         assertThat(hits.get(0).score()).isEqualTo(0.9);
         // score 为 null 时防御性取 0.0
         assertThat(hits.get(1).score()).isEqualTo(0.0);

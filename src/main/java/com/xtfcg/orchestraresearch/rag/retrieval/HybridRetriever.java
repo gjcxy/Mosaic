@@ -72,11 +72,11 @@ public class HybridRetriever {
         Map<String, RrfEntry> fused = new LinkedHashMap<>();
         for (int i = 0; i < vectorHits.size(); i++) {
             var hit = vectorHits.get(i);
-            merge(fused, hit.fileHash(), hit.text(), hit.sourceName(), i + 1, k);
+            merge(fused, hit.fileHash(), hit.chunkIndex(), hit.text(), hit.sourceName(), i + 1, k);
         }
         for (int i = 0; i < fullTextHits.size(); i++) {
             var hit = fullTextHits.get(i);
-            merge(fused, hit.fileHash(), hit.content(), hit.title(), i + 1, k);
+            merge(fused, hit.fileHash(), hit.chunkIndex(), hit.content(), hit.title(), i + 1, k);
         }
 
         // 4. 确定性排序（融合分降序 → 最小名次升序 → 内容升序）后截断 topK
@@ -85,18 +85,20 @@ public class HybridRetriever {
                         .thenComparingInt(RrfEntry::minRank)
                         .thenComparing(e -> e.content))
                 .limit(topK)
-                .map(e -> new RetrievalHit(e.title, e.fileHash, e.content, e.score))
+                .map(e -> new RetrievalHit(e.title, e.fileHash, e.chunkIndex, e.content, e.score))
                 .toList();
     }
 
     /**
      * 单条命中并入融合表：内容归一化作键，首次出现记录标题与最小名次，同内容再次出现仅累计分。
      */
-    private static void merge(Map<String, RrfEntry> fused, String fileHash, String content, String title, int rank, int k) {
+    private static void merge(Map<String, RrfEntry> fused, String fileHash, int chunkIndex,
+                              String content, String title, int rank, int k) {
         var key = normalize(content);
         var entry = fused.get(key);
         if (entry == null) {
-            fused.put(key, new RrfEntry(title, fileHash, content, 1.0 / (k + rank), rank));
+            fused.put(key, new RrfEntry(title, fileHash, chunkIndex,
+                    content, 1.0 / (k + rank), rank));
         } else {
             // 同内容已存在：各通道 rank 递增，此名次必然 ≥ 已有最小名次，仅累计 RRF 分
             entry.score += 1.0 / (k + rank);
@@ -112,6 +114,13 @@ public class HybridRetriever {
     }
 
     /**
+     * 块级标识：与 ES 文档 _id 一致（fileHash_chunkIndex）。
+     */
+    public static String chunkKey(String fileHash, int chunkIndex) {
+        return fileHash + "_" + chunkIndex;
+    }
+
+    /**
      * 统一输出格式：与全文通道旧格式一致（"[文档] " + 标题 + 换行 + 内容）。
      */
     static String formatHit(String title, String content) {
@@ -124,13 +133,16 @@ public class HybridRetriever {
     private static final class RrfEntry {
         private final String title;
         private final String fileHash;
+        private final int chunkIndex;
         private final String content;
         private double score;
         private final int minRank;
 
-        private RrfEntry(String title, String fileHash, String content, double score, int minRank) {
+        private RrfEntry(String title, String fileHash, int chunkIndex,
+                         String content, double score, int minRank) {
             this.title = title;
             this.fileHash = fileHash;
+            this.chunkIndex = chunkIndex;
             this.content = content;
             this.score = score;
             this.minRank = minRank;
@@ -146,8 +158,14 @@ public class HybridRetriever {
     }
 
     /**
-     * 融合命中：标题 + 来源文件指纹 + 内容 + RRF 融合分
+     * 融合命中：标题 + 来源文件指纹 + 块序号 + 内容 + RRF 融合分。
+     * chunkKey 由文件指纹与块序号派生，避免与 fileHash 相邻的冗余字符串参数。
      */
-    public record RetrievalHit(String title, String fileHash, String content, double score) {
+    public record RetrievalHit(String title, String fileHash, int chunkIndex,
+                               String content, double score) {
+
+        public String chunkKey() {
+            return HybridRetriever.chunkKey(fileHash, chunkIndex);
+        }
     }
 }

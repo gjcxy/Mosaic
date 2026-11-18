@@ -48,11 +48,11 @@ class HybridRetrieverTest {
     }
 
     private static PgVectorRepository.VectorHit vectorHit(String text) {
-        return new PgVectorRepository.VectorHit("向量来源.docx", "hash-v", text, 0.9);
+        return new PgVectorRepository.VectorHit("向量来源.docx", "hash-v", 2, text, 0.9);
     }
 
     private static EsRagSearchService.FullTextHit fullTextHit(String content) {
-        return new EsRagSearchService.FullTextHit("全文标题", "hash-f", content, 8.0);
+        return new EsRagSearchService.FullTextHit("全文标题", "hash-f", 1, content, 8.0);
     }
 
     @Test
@@ -75,6 +75,8 @@ class HybridRetrieverTest {
         verify(esRagSearchService).searchHits(eq("查询"), eq(6));
         // 向量通道标题用 source_name
         assertThat(hits.get(0).title()).isEqualTo("向量来源.docx");
+        // 融合命中保留块标识（首次出现通道：向量）
+        assertThat(hits.get(0).chunkKey()).isEqualTo("hash-v_2");
     }
 
     @Test

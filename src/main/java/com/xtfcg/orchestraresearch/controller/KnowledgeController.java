@@ -102,20 +102,24 @@ public class KnowledgeController {
                     ? pgVectorRepository.searchSimilar(embeddingService.embed(List.of(query)).get(0), top,
                             ragProperties.getHybrid().getVectorMinScore())
                     : List.<PgVectorRepository.VectorHit>of();
-            return hits.stream().map(h -> new BenchmarkHit(h.fileHash(), h.sourceName(), h.text(), h.score())).toList();
+            return hits.stream().map(h -> new BenchmarkHit(h.fileHash(), h.sourceName(), h.text(),
+                    h.score(), HybridRetriever.chunkKey(h.fileHash(), h.chunkIndex()))).toList();
         }
         if ("es".equalsIgnoreCase(strategy)) {
             return esRagSearchService.searchHits(query, top).stream()
-                    .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.content(), h.score())).toList();
+                    .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.content(), h.score(),
+                            HybridRetriever.chunkKey(h.fileHash(), h.chunkIndex()))).toList();
         }
         return hybridRetriever.retrieve(query, top).stream()
-                .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.content(), h.score())).toList();
+                .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.content(), h.score(),
+                        h.chunkKey())).toList();
     }
 
     /**
-     * 评测命中：来源文件指纹 + 标题 + 内容 + 通道得分
+     * 评测命中：来源文件指纹 + 标题 + 内容 + 通道得分 + 块级标识
      */
-    public record BenchmarkHit(String fileHash, String title, String content, double score) {
+    public record BenchmarkHit(String fileHash, String title, String content,
+                               double score, String chunkKey) {
     }
 
     /**

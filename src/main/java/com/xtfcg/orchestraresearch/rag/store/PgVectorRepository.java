@@ -189,14 +189,14 @@ public class PgVectorRepository {
         }
         // 占位符顺序：SELECT 向量(1) / WHERE 向量(2) / WHERE minScore(3) / ORDER 向量(4) / LIMIT(5)
         var sql = StrUtil.format("""
-                SELECT source_name, file_hash, content, 1 - (embedding <=> ?::vector) AS score
+                SELECT source_name, file_hash, chunk_index, content, 1 - (embedding <=> ?::vector) AS score
                 FROM {} WHERE 1 - (embedding <=> ?::vector) >= ?
                 ORDER BY embedding <=> ?::vector LIMIT ?""", TABLE_CHUNKS);
         try {
             var lit = toVectorLiteral(query);
             return jdbcTemplate.query(sql, (rs, i) -> new VectorHit(
                     rs.getString("source_name"), rs.getString("file_hash"),
-                    rs.getString("content"), rs.getDouble("score")),
+                    rs.getInt("chunk_index"), rs.getString("content"), rs.getDouble("score")),
                     lit, lit, minScore, lit, topK);
         } catch (DataAccessException e) {
             log.warn("向量检索失败（降级返回空结果）: {}", e.getMessage());
@@ -325,9 +325,10 @@ public class PgVectorRepository {
     }
 
     /**
-     * 向量检索命中：来源文件名 + 内容 + 余弦相似度
+     * 向量检索命中：来源文件名 + 块序号 + 内容 + 余弦相似度
      */
-    public record VectorHit(String sourceName, String fileHash, String text, double score) {
+    public record VectorHit(String sourceName, String fileHash, int chunkIndex,
+                            String text, double score) {
     }
 
     /**

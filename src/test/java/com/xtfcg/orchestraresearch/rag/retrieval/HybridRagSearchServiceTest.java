@@ -32,7 +32,7 @@ class HybridRagSearchServiceTest {
     @Test
     void searchFormatsHitsAsDocumentText() {
         when(hybridRetriever.retrieve(eq("查询"), eq(3))).thenReturn(
-                List.of(new HybridRetriever.RetrievalHit("来源.docx", "hash-1", "内容块", 0.5)));
+                List.of(new HybridRetriever.RetrievalHit("来源.docx", "hash-1", 0, "内容块", 0.5)));
 
         var results = service.search("查询", 3);
 

@@ -70,8 +70,10 @@ public class EsRagSearchService implements RagSearchService {
                 var title = source.getOrDefault(FIELD_TITLE, "").toString();
                 var content = source.getOrDefault(FIELD_CONTENT, "").toString();
                 var fileHash = source.getOrDefault("file_hash", "").toString();
+                var chunkIndex = chunkIndexOf(source);
                 // score 防御性判空：无 sort 场景理论上有值，null 按 0.0 处理
-                results.add(new FullTextHit(title, fileHash, content, hit.score() == null ? 0.0 : hit.score()));
+                results.add(new FullTextHit(title, fileHash, chunkIndex, content,
+                        hit.score() == null ? 0.0 : hit.score()));
             }
             return results;
         } catch (Exception e) {
@@ -81,8 +83,27 @@ public class EsRagSearchService implements RagSearchService {
     }
 
     /**
-     * 全文检索命中：标题 + 内容 + ES 相关度分
+     * 从 ES 文档源解析块序号；缺失或非法时返回 -1。
      */
-    public record FullTextHit(String title, String fileHash, String content, double score) {
+    private static int chunkIndexOf(Map<String, Object> source) {
+        var raw = source.get("chunk_index");
+        if (raw instanceof Number number) {
+            return number.intValue();
+        }
+        if (raw == null) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(raw.toString());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /**
+     * 全文检索命中：标题 + 块序号 + 内容 + ES 相关度分
+     */
+    public record FullTextHit(String title, String fileHash, int chunkIndex,
+                              String content, double score) {
     }
 }

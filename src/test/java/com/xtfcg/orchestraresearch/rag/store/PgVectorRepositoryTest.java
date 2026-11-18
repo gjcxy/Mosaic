@@ -56,7 +56,7 @@ class PgVectorRepositoryTest {
             var args = inv.getArguments();
             var sql = (String) args[0];
             assertThat(sql)
-                    .contains("SELECT source_name, file_hash, content, 1 - (embedding <=> ?::vector) AS score")
+                    .contains("SELECT source_name, file_hash, chunk_index, content, 1 - (embedding <=> ?::vector) AS score")
                     .contains("WHERE 1 - (embedding <=> ?::vector) >= ?")
                     .contains("ORDER BY embedding <=> ?::vector LIMIT ?");
             // 占位符顺序：SELECT 向量 / WHERE 向量 / WHERE minScore / ORDER 向量 / LIMIT
@@ -71,6 +71,7 @@ class PgVectorRepositoryTest {
             var rs = mock(ResultSet.class);
             when(rs.getString("source_name")).thenReturn("a.docx");
             when(rs.getString("file_hash")).thenReturn("hash-a");
+            when(rs.getInt("chunk_index")).thenReturn(2);
             when(rs.getString("content")).thenReturn("内容块");
             when(rs.getDouble("score")).thenReturn(0.95);
             return List.of(mapper.mapRow(rs, 0));
@@ -81,6 +82,7 @@ class PgVectorRepositoryTest {
         assertThat(hits).hasSize(1);
         assertThat(hits.get(0).sourceName()).isEqualTo("a.docx");
         assertThat(hits.get(0).fileHash()).isEqualTo("hash-a");
+        assertThat(hits.get(0).chunkIndex()).isEqualTo(2);
         assertThat(hits.get(0).text()).isEqualTo("内容块");
         assertThat(hits.get(0).score()).isEqualTo(0.95);
         // 参数顺序：向量字面量、minScore、向量字面量、topK
