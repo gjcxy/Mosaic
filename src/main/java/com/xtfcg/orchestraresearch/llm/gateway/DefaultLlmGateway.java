@@ -194,7 +194,15 @@ public class DefaultLlmGateway implements LlmGateway {
                 return Flux.error(e);
             }
             var usage = new AtomicReference<Usage>();
-            return inner
+            // 流不发射、不完成、不报错时会永久阻塞订阅线程：按块间空闲计时超时。
+            // 必须显式发 LlmGatewayException(TIMEOUT)：Reactor TimeoutException 的消息
+            // 不含 "timeout" 特征串，会被分类成 UNKNOWN，重试/降级策略随之失真。
+            var stream = candidate.timeoutMs() > 0
+                    ? inner.timeout(Duration.ofMillis(candidate.timeoutMs()),
+                            Flux.error(new LlmGatewayException(LlmErrorKind.TIMEOUT,
+                                    "LLM 流式响应空闲超时(" + candidate.timeoutMs() + "ms)")))
+                    : inner;
+            return stream
                     .doOnNext(resp -> {
                         if (resp.getMetadata() != null && resp.getMetadata().getUsage() != null) {
                             usage.set(resp.getMetadata().getUsage());

@@ -7,6 +7,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 
+import java.time.Duration;
 import java.util.List;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
@@ -15,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -84,6 +86,22 @@ class GatewayStreamingTest {
     }
 
     @Test
+    void timesOutStalledStreamBeforeFirstChunk() {
+        when(primary.stream(any(Prompt.class))).thenReturn(Flux.never());
+        when(fallback.stream(any(Prompt.class))).thenReturn(Flux.never());
+
+        var thrown = catchThrowable(() -> gateway(TerminalDegradation.fail(), true, 50L)
+                .stream(LlmRole.MAIN_AGENT, new Prompt("hi"))
+                .collectList()
+                .block(Duration.ofSeconds(2)));
+
+        assertThat(thrown).isInstanceOf(LlmGatewayException.class);
+        assertThat(((LlmGatewayException) thrown).kind()).isEqualTo(LlmErrorKind.TIMEOUT);
+        verify(primary, times(3)).stream(any(Prompt.class));
+        verify(fallback, times(3)).stream(any(Prompt.class));
+    }
+
+    @Test
     void fallsBackToNonStreamingCandidateAsSingleChunk() {
         when(primary.stream(any(Prompt.class)))
                 .thenReturn(Flux.error(new RuntimeException("429 Too Many Requests")));
@@ -116,9 +134,15 @@ class GatewayStreamingTest {
     }
 
     private LlmGateway gateway(TerminalDegradation terminal, boolean fallbackStreamingCapable) {
+        return gateway(terminal, fallbackStreamingCapable, 60_000L);
+    }
+
+    private LlmGateway gateway(TerminalDegradation terminal, boolean fallbackStreamingCapable,
+                               long timeoutMs) {
         var route = new LlmRoute(LlmRole.MAIN_AGENT,
-                List.of(new LlmCandidate("primary", primary, true, true),
-                        new LlmCandidate("ark-main-fallback", fallback, false, fallbackStreamingCapable)),
+                List.of(new LlmCandidate("primary", primary, true, true, timeoutMs),
+                        new LlmCandidate("ark-main-fallback", fallback, false, fallbackStreamingCapable,
+                                timeoutMs)),
                 terminal);
         return new DefaultLlmGateway(Map.of(LlmRole.MAIN_AGENT, route),
                 callCounter, callLogger, retryPolicy(),

@@ -19,5 +19,6 @@ public class LlmCandidateProperties {
     private String completionsPath;
     /** 是否支持流式；false 时流式调用退化为单块响应 */
     private boolean stream;
+    /** 流式调用块间空闲超时；<=0 表示不限制 */
     private long timeoutMs = 60000;
 }

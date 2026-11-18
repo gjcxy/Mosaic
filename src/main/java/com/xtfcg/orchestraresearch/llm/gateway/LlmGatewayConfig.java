@@ -110,10 +110,12 @@ public class LlmGatewayConfig {
                         "LLM 角色 " + role.configKey() + " 的候选 id 重复: " + candidate.getId());
             }
             if (candidate.isPrimary()) {
-                candidates.add(new LlmCandidate(candidate.getId(), primaryModel, true, true));
+                candidates.add(new LlmCandidate(candidate.getId(), primaryModel, true, true,
+                        candidate.getTimeoutMs()));
             } else {
                 chatModelFactory.create(candidate).ifPresent(model ->
-                        candidates.add(new LlmCandidate(candidate.getId(), model, false, candidate.isStream())));
+                        candidates.add(new LlmCandidate(candidate.getId(), model, false, candidate.isStream(),
+                                candidate.getTimeoutMs())));
             }
         }
         if (candidates.isEmpty()) {
