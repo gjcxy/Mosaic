@@ -1,23 +1,13 @@
 # -*- coding: utf-8 -*-
-"""检索层评测脚本：hybrid / vector / es 三策略 × 18 题评测集 → Recall@k + 分题型统计。
-
-用法:
-    python benchmark/run_benchmark.py [base_url] [top_k]
-
-依赖:
-    仅标准库（urllib），无需 pip install。
-
-流程:
-    1. GET /knowledge/imports?size=100 建 fileName↔fileHash 映射（仅 SUCCESS）；
-    2. 逐题 × 三策略调 /knowledge/benchmark?q=&strategy=&topK=；
-    3. 命中判定：任一 top-k 结果的 fileHash 属于该题 gold 文档的 hash 集合；
-    4. 输出总体 Recall@3/@5、分题型 Recall、每题命中明细（markdown，可直接贴 README/简历）。
-"""
+"""检索层评测：hybrid/vector/es × 题库 → Recall/Precision/MRR，分题型与难例。"""
 import json
 import sys
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+from metrics import mrr_at, precision_at, recall_at, mean
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8090"
 TOP_K = int(sys.argv[2]) if len(sys.argv) > 2 else 5
@@ -25,16 +15,22 @@ STRATEGIES = ["hybrid", "vector", "es"]
 BENCH_DIR = Path(__file__).resolve().parent
 QUESTIONS = json.loads((BENCH_DIR / "benchmark_questions.json").read_text(encoding="utf-8"))
 TYPE_LABELS = QUESTIONS["_meta"]["types"]
+HARD_LABELS = QUESTIONS["_meta"]["hard_cases"]
 
 
-def http_get_json(path, params):
+def http_get_json(path, params, retries=3):
     url = f"{BASE}{path}?{urllib.parse.urlencode(params)}"
-    with urllib.request.urlopen(url, timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            if attempt == retries - 1:
+                raise
+            time.sleep(1.5 * (attempt + 1))
 
 
 def fetch_file_hash_map():
-    """/knowledge/imports → {fileName: fileHash}，只取导入成功的文档。"""
     mapping = {}
     for rec in http_get_json("/knowledge/imports", {"size": 100}):
         if rec.get("status", "").upper() == "SUCCESS":
@@ -42,81 +38,137 @@ def fetch_file_hash_map():
     return mapping
 
 
-def hit_file_hashes(strategy, query, top_k):
-    hits = http_get_json("/knowledge/benchmark",
+def fetch_hits(strategy, query, top_k):
+    return http_get_json("/knowledge/benchmark",
                          {"q": query, "strategy": strategy, "topK": top_k})
-    return [h["fileHash"] for h in hits]
+
+
+def metrics_for(qid, strategy, results):
+    hits = results[qid][strategy]
+    keys = [h["chunkKey"] for h in hits]
+    gold = set(results[qid]["goldChunks"])
+    return {
+        "recall3": recall_at(keys, gold, 3),
+        "recall5": recall_at(keys, gold, TOP_K),
+        "precision3": precision_at(keys, gold, 3),
+        "mrr5": mrr_at(keys, gold, 5),
+    }
+
+
+def aggregate(qids, strategy, results):
+    rows = [metrics_for(q, strategy, results) for q in qids]
+    return {k: mean([r[k] for r in rows]) for k in ("recall3", "recall5", "precision3", "mrr5")}
+
+
+def fmt(value):
+    return f"{value:.1%}"
 
 
 def main():
     file_map = fetch_file_hash_map()
     missing = [d for d in QUESTIONS["_meta"]["docs"] if d not in file_map]
     if missing:
-        print(f"[WARN] 以下 gold 文档未在导入记录中找到（hash 映射缺失，对应题目无法判定）: {missing}")
+        print(f"[WARN] gold 文档未导入: {missing}")
         sys.exit(1)
 
-    # qid -> gold hash 集合
-    gold_hashes = {q["id"]: {file_map[d] for d in q["gold"]} for q in QUESTIONS["questions"]}
-
-    # results[qid][strategy] = (hits, gold)
-    results = {q["id"]: {} for q in QUESTIONS["questions"]}
+    results = {}
     for q in QUESTIONS["questions"]:
+        qid = q["id"]
+        results[qid] = {"goldChunks": q["goldChunks"]}
         for s in STRATEGIES:
-            hits = hit_file_hashes(s, q["question"], TOP_K)
-            results[q["id"]][s] = (hits, gold_hashes[q["id"]])
-        print(f"  done {q['id']} {q['type']:<8} {q['question'][:24]}...", flush=True)
+            results[qid][s] = fetch_hits(s, q["question"], TOP_K)
+        print(f"  done {qid} {q['type']:<8} {q['question'][:24]}...", flush=True)
 
-    # ---------- 汇总统计 ----------
-    def recall_at(results_of, strategy, k):
-        hit = miss = 0
-        for q in QUESTIONS["questions"]:
-            hits, gold = results_of[q["id"]][strategy]
-            if set(hits[:k]) & gold:
-                hit += 1
-            else:
-                miss += 1
-        return hit / (hit + miss)
+    qids = [q["id"] for q in QUESTIONS["questions"]]
+    all_metrics = {s: aggregate(qids, s, results) for s in STRATEGIES}
+
+    by_type = {}
+    for t in TYPE_LABELS:
+        tq = [q["id"] for q in QUESTIONS["questions"] if q["type"] == t]
+        by_type[t] = {s: aggregate(tq, s, results) for s in STRATEGIES}
+
+    by_hard = {}
+    for h in HARD_LABELS:
+        hq = [q["id"] for q in QUESTIONS["questions"] if h in (q.get("hardCase") or [])]
+        by_hard[h] = {s: aggregate(hq, s, results) for s in STRATEGIES}
+
+    not_all_hit = 0
+    for q in QUESTIONS["questions"]:
+        hit_flags = [metrics_for(q["id"], s, results)["recall3"] for s in STRATEGIES]
+        if not all(hit_flags):
+            not_all_hit += 1
 
     lines = []
-    lines.append(f"# 检索层评测结果（{len(QUESTIONS['questions'])} 题 × {len(STRATEGIES)} 策略，top-{TOP_K}）\n")
-    lines.append("| 策略 | Recall@3 | Recall@5 |")
-    lines.append("|---|---|---|")
+    lines.append(f"# 检索层评测结果（{len(qids)} 题 × {len(STRATEGIES)} 策略，top-{TOP_K}）\n")
+    lines.append("## 总体（块级 gold）\n")
+    lines.append("| 策略 | Recall@3 | Recall@5 | Precision@3 | MRR@5 |")
+    lines.append("|---|---:|---:|---:|---:|")
     for s in STRATEGIES:
-        lines.append(f"| {s} | {recall_at(results, s, 3):.0%} | {recall_at(results, s, TOP_K):.0%} |")
+        m = all_metrics[s]
+        lines.append(f"| {s} | {fmt(m['recall3'])} | {fmt(m['recall5'])} | "
+                     f"{fmt(m['precision3'])} | {m['mrr5']:.3f} |")
     lines.append("")
-
-    lines.append("## 分题型 Recall@3\n")
-    lines.append("| 题型 | 说明 | hybrid | vector | es |")
-    lines.append("|---|---|---|---|---|")
-    for t, desc in TYPE_LABELS.items():
-        qs = [q for q in QUESTIONS["questions"] if q["type"] == t]
-        row = [f"**{t}**", desc]
-        for s in STRATEGIES:
-            hit = sum(1 for q in qs if set(results[q["id"]][s][0][:3]) & results[q["id"]][s][1])
-            row.append(f"{hit}/{len(qs)}")
-        lines.append("| " + " | ".join(row) + " |")
+    lines.append("## 分题型 Recall@3 / Precision@3 / MRR@5\n")
+    lines.append("| 题型 | hybrid | vector | es |")
+    lines.append("|---|---|---|---|")
+    for t in TYPE_LABELS:
+        cells = [f"{fmt(by_type[t][s]['recall3'])} / {fmt(by_type[t][s]['precision3'])} / "
+                 f"{by_type[t][s]['mrr5']:.3f}" for s in STRATEGIES]
+        lines.append(f"| {t} | " + " | ".join(cells) + " |")
     lines.append("")
-
-    lines.append("## 逐题命中明细（√ = Recall@3 命中，k5 = 仅在 top-5 命中，× = 未命中）\n")
-    lines.append("| 题号 | 题型 | 题目 | hybrid | vector | es |")
-    lines.append("|---|---|---|---|---|---|")
+    lines.append("## 分难例 Recall@3 / Precision@3 / MRR@5\n")
+    lines.append("| 难例 | hybrid | vector | es |")
+    lines.append("|---|---|---|---|")
+    for h in HARD_LABELS:
+        cells = [f"{fmt(by_hard[h][s]['recall3'])} / {fmt(by_hard[h][s]['precision3'])} / "
+                 f"{by_hard[h][s]['mrr5']:.3f}" for s in STRATEGIES]
+        lines.append(f"| {h} | " + " | ".join(cells) + " |")
+    lines.append("")
+    lines.append("## 逐题明细（√=Recall@3 块级命中，k5=仅 top-5 命中，×=未命中）\n")
+    lines.append("| 题号 | 题型 | 难例 | 题目 | hybrid | vector | es |")
+    lines.append("|---|---|---|---|---|---|---|")
     for q in QUESTIONS["questions"]:
         cells = []
         for s in STRATEGIES:
-            hits, gold = results[q["id"]][s]
-            mark = "√" if set(hits[:3]) & gold else ("k5" if set(hits[:TOP_K]) & gold else "×")
-            # 命中的来源文件名（给评估者定位用）
-            names = {h for h in hits[:TOP_K] if h in gold}
-            cells.append(f"{mark} {len(names)}")
-        lines.append(f"| {q['id']} | {q['type']} | {q['question'][:30]} | {cells[0]} | {cells[1]} | {cells[2]} |")
+            m = metrics_for(q["id"], s, results)
+            mark = "√" if m["recall3"] else ("k5" if m["recall5"] else "×")
+            cells.append(f"{mark} P={m['precision3']:.2f} MRR={m['mrr5']:.2f}")
+        hard = ",".join(q.get("hardCase") or []) or "-"
+        lines.append(f"| {q['id']} | {q['type']} | {hard} | {q['question'][:30]} | "
+                     + " | ".join(cells) + " |")
     lines.append("")
+    lines.append(f"非全策略命中题（至少一个策略未 Recall@3 命中）：**{not_all_hit}** 道")
 
-    out = BENCH_DIR / "benchmark_result.md"
-    out.write_text("\n".join(lines), encoding="utf-8")
-    print("\n已写入", out)
-    print("=" * 80)
+    (BENCH_DIR / "benchmark_result.md").write_text("\n".join(lines), encoding="utf-8")
+    snapshot = {
+        "meta": {
+            "questions": len(qids),
+            "top_k": TOP_K,
+            "strategies": STRATEGIES,
+            "kb": file_map,
+            "not_all_hit_questions": not_all_hit,
+        },
+        "overall": all_metrics,
+        "by_type": by_type,
+        "by_hard_case": by_hard,
+        "per_question": {
+            q["id"]: {
+                "type": q["type"],
+                "hardCase": q.get("hardCase") or [],
+                "goldChunks": q["goldChunks"],
+                "hits": {s: [h["chunkKey"] for h in results[q["id"]][s]] for s in STRATEGIES},
+                "metrics": {s: metrics_for(q["id"], s, results) for s in STRATEGIES},
+            } for q in QUESTIONS["questions"]
+        },
+    }
+    (BENCH_DIR / "benchmark_result.json").write_text(
+        json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("\n已写入 benchmark_result.md / benchmark_result.json")
+    print(f"not-all-hit={not_all_hit}")
     for s in STRATEGIES:
-        print(f"{s:<8} Recall@3 = {recall_at(results, s, 3):.0%}   Recall@{TOP_K} = {recall_at(results, s, TOP_K):.0%}")
+        m = all_metrics[s]
+        print(f"{s:<8} Recall@3={fmt(m['recall3'])} Precision@3={fmt(m['precision3'])} "
+              f"MRR@5={m['mrr5']:.3f}")
 
 
 if __name__ == "__main__":
