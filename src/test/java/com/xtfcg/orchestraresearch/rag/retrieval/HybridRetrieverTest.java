@@ -10,12 +10,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -32,6 +34,7 @@ class HybridRetrieverTest {
     private EmbeddingService embeddingService;
     private PgVectorRepository repository;
     private EsRagSearchService esRagSearchService;
+    private RerankService rerankService;
     private RagProperties ragProperties;
     private HybridRetriever retriever;
 
@@ -40,11 +43,14 @@ class HybridRetrieverTest {
         embeddingService = mock(EmbeddingService.class);
         repository = mock(PgVectorRepository.class);
         esRagSearchService = mock(EsRagSearchService.class);
+        rerankService = mock(RerankService.class);
         ragProperties = new RagProperties();
-        retriever = new HybridRetriever(embeddingService, repository, esRagSearchService, ragProperties);
+        retriever = new HybridRetriever(embeddingService, repository, esRagSearchService,
+                rerankService, ragProperties);
         when(repository.isAvailable()).thenReturn(true);
         when(embeddingService.embed(anyList())).thenReturn(List.of(new float[]{0.1f}));
         when(esRagSearchService.searchHits(any(), anyInt())).thenReturn(List.of());
+        when(rerankService.isEnabled()).thenReturn(false);
     }
 
     private static PgVectorRepository.VectorHit vectorHit(String text) {
@@ -135,5 +141,48 @@ class HybridRetrieverTest {
         retriever.retrieve("查询", 3);
 
         verify(repository).searchSimilar(any(), anyInt(), eq(0.3));
+    }
+
+    @Test
+    void rerankReordersFusedCandidates() {
+        when(repository.searchSimilar(any(), anyInt(), anyDouble())).thenReturn(
+                List.of(vectorHit("v1"), vectorHit("v2"), vectorHit("v3"),
+                        vectorHit("v4"), vectorHit("v5")));
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.rank(eq("查询"), anyList())).thenReturn(List.of(2, 0, 1, 3, 4));
+
+        var hits = retriever.retrieve("查询", 3);
+
+        assertThat(hits).extracting(HybridRetriever.RetrievalHit::content)
+                .containsExactly("v3", "v1", "v2");
+        verify(rerankService).rank(eq("查询"), argThat(docs -> docs.size() == 5));
+    }
+
+    @Test
+    void rerankFailureFallsBackToRrfOrder() {
+        when(repository.searchSimilar(any(), anyInt(), anyDouble())).thenReturn(
+                List.of(vectorHit("v1"), vectorHit("v2"), vectorHit("v3")));
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.rank(any(), anyList())).thenThrow(new RerankException("rerank down"));
+
+        var hits = retriever.retrieve("查询", 2);
+
+        assertThat(hits).extracting(HybridRetriever.RetrievalHit::content)
+                .containsExactly("v1", "v2");
+    }
+
+    @Test
+    void rerankReceivesAtMostTopNCandidates() {
+        var hits = IntStream.rangeClosed(1, 25).mapToObj(i -> vectorHit("v" + i)).toList();
+        when(repository.searchSimilar(any(), anyInt(), anyDouble())).thenReturn(hits);
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.rank(any(), anyList())).thenAnswer(invocation -> {
+            List<String> docs = invocation.getArgument(1);
+            return IntStream.range(0, docs.size()).boxed().toList();
+        });
+
+        retriever.retrieve("查询", 3);
+
+        verify(rerankService).rank(eq("查询"), argThat(docs -> docs.size() == 20));
     }
 }

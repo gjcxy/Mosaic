@@ -7,7 +7,9 @@ import cn.hutool.core.util.StrUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,15 +29,18 @@ public class HybridRetriever {
     private final EmbeddingService embeddingService;
     private final PgVectorRepository pgVectorRepository;
     private final EsRagSearchService esRagSearchService;
+    private final RerankService rerankService;
     private final RagProperties ragProperties;
 
     public HybridRetriever(EmbeddingService embeddingService,
                            PgVectorRepository pgVectorRepository,
                            EsRagSearchService esRagSearchService,
+                           RerankService rerankService,
                            RagProperties ragProperties) {
         this.embeddingService = embeddingService;
         this.pgVectorRepository = pgVectorRepository;
         this.esRagSearchService = esRagSearchService;
+        this.rerankService = rerankService;
         this.ragProperties = ragProperties;
     }
 
@@ -80,14 +85,55 @@ public class HybridRetriever {
             merge(fused, hit.fileHash(), hit.chunkIndex(), hit.content(), hit.title(), i + 1, k);
         }
 
-        // 4. 确定性排序（融合分降序 → 最小名次升序 → 内容升序）后截断 topK
-        return fused.values().stream()
+        // 4. 确定性排序（融合分降序 → 最小名次升序 → 内容升序）
+        var ranked = fused.values().stream()
                 .sorted(Comparator.comparingDouble(RrfEntry::score).reversed()
                         .thenComparingInt(RrfEntry::minRank)
                         .thenComparing(e -> e.content))
-                .limit(topK)
+                .toList();
+        // 5. 融合后精排再截断；精排异常/超时回退 RRF 顺序
+        return reorder(query, ranked, topK).stream()
                 .map(e -> new RetrievalHit(e.title, e.fileHash, e.chunkIndex, e.content, e.score))
                 .toList();
+    }
+
+    /**
+     * 融合后精排：取 topN 候选交给 reranker，按精排分重排后截断 topK；
+     * 开关关闭、候选不足或精排失败时保持 RRF 顺序。
+     */
+    private List<RrfEntry> reorder(String query, List<RrfEntry> ranked, int topK) {
+        var config = ragProperties.getHybrid().getRerank();
+        if (!rerankService.isEnabled() || ranked.size() <= topK) {
+            return ranked.stream().limit(topK).toList();
+        }
+        int candidateLimit = Math.min(Math.max(1, config.getTopN()), ranked.size());
+        var candidates = ranked.subList(0, candidateLimit);
+        var documents = candidates.stream()
+                .map(e -> StrUtil.truncateUtf8(e.title + "\n" + e.content,
+                        Math.max(1, config.getMaxDocChars())))
+                .toList();
+        try {
+            var order = rerankService.rank(query, documents);
+            var reordered = new ArrayList<RrfEntry>(candidateLimit);
+            var seen = new HashSet<Integer>();
+            for (int index : order) {
+                if (index >= 0 && index < candidates.size() && seen.add(index)) {
+                    reordered.add(candidates.get(index));
+                }
+            }
+            // 响应缺项时按原顺序补齐，保证输出条数不因精排减少
+            for (int i = 0; i < candidates.size() && reordered.size() < topK; i++) {
+                if (seen.add(i)) {
+                    reordered.add(candidates.get(i));
+                }
+            }
+            log.debug("rerank 精排候选 {} 条，返回 {} 条", candidateLimit,
+                    Math.min(topK, reordered.size()));
+            return reordered.stream().limit(topK).toList();
+        } catch (Exception e) {
+            log.warn("rerank 失败，回退 RRF 顺序: {}", e.getMessage());
+            return ranked.stream().limit(topK).toList();
+        }
     }
 
     /**

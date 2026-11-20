@@ -7,7 +7,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from metrics import mrr_at, precision_at, recall_at, mean
+from metrics import mrr_at, ndcg_at, precision_at, recall_at, mean
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8090"
 TOP_K = int(sys.argv[2]) if len(sys.argv) > 2 else 5
@@ -52,12 +52,14 @@ def metrics_for(qid, strategy, results):
         "recall5": recall_at(keys, gold, TOP_K),
         "precision3": precision_at(keys, gold, 3),
         "mrr5": mrr_at(keys, gold, 5),
+        "ndcg5": ndcg_at(keys, gold, 5),
     }
 
 
 def aggregate(qids, strategy, results):
     rows = [metrics_for(q, strategy, results) for q in qids]
-    return {k: mean([r[k] for r in rows]) for k in ("recall3", "recall5", "precision3", "mrr5")}
+    return {k: mean([r[k] for r in rows])
+            for k in ("recall3", "recall5", "precision3", "mrr5", "ndcg5")}
 
 
 def fmt(value):
@@ -101,27 +103,27 @@ def main():
     lines = []
     lines.append(f"# 检索层评测结果（{len(qids)} 题 × {len(STRATEGIES)} 策略，top-{TOP_K}）\n")
     lines.append("## 总体（块级 gold）\n")
-    lines.append("| 策略 | Recall@3 | Recall@5 | Precision@3 | MRR@5 |")
-    lines.append("|---|---:|---:|---:|---:|")
+    lines.append("| 策略 | Recall@3 | Recall@5 | Precision@3 | MRR@5 | NDCG@5 |")
+    lines.append("|---|---:|---:|---:|---:|---:|")
     for s in STRATEGIES:
         m = all_metrics[s]
         lines.append(f"| {s} | {fmt(m['recall3'])} | {fmt(m['recall5'])} | "
-                     f"{fmt(m['precision3'])} | {m['mrr5']:.3f} |")
+                     f"{fmt(m['precision3'])} | {m['mrr5']:.3f} | {m['ndcg5']:.3f} |")
     lines.append("")
-    lines.append("## 分题型 Recall@3 / Precision@3 / MRR@5\n")
+    lines.append("## 分题型 Recall@3 / Precision@3 / MRR@5 / NDCG@5\n")
     lines.append("| 题型 | hybrid | vector | es |")
     lines.append("|---|---|---|---|")
     for t in TYPE_LABELS:
         cells = [f"{fmt(by_type[t][s]['recall3'])} / {fmt(by_type[t][s]['precision3'])} / "
-                 f"{by_type[t][s]['mrr5']:.3f}" for s in STRATEGIES]
+                 f"{by_type[t][s]['mrr5']:.3f} / {by_type[t][s]['ndcg5']:.3f}" for s in STRATEGIES]
         lines.append(f"| {t} | " + " | ".join(cells) + " |")
     lines.append("")
-    lines.append("## 分难例 Recall@3 / Precision@3 / MRR@5\n")
+    lines.append("## 分难例 Recall@3 / Precision@3 / MRR@5 / NDCG@5\n")
     lines.append("| 难例 | hybrid | vector | es |")
     lines.append("|---|---|---|---|")
     for h in HARD_LABELS:
         cells = [f"{fmt(by_hard[h][s]['recall3'])} / {fmt(by_hard[h][s]['precision3'])} / "
-                 f"{by_hard[h][s]['mrr5']:.3f}" for s in STRATEGIES]
+                 f"{by_hard[h][s]['mrr5']:.3f} / {by_hard[h][s]['ndcg5']:.3f}" for s in STRATEGIES]
         lines.append(f"| {h} | " + " | ".join(cells) + " |")
     lines.append("")
     lines.append("## 逐题明细（√=Recall@3 块级命中，k5=仅 top-5 命中，×=未命中）\n")
@@ -168,7 +170,7 @@ def main():
     for s in STRATEGIES:
         m = all_metrics[s]
         print(f"{s:<8} Recall@3={fmt(m['recall3'])} Precision@3={fmt(m['precision3'])} "
-              f"MRR@5={m['mrr5']:.3f}")
+              f"MRR@5={m['mrr5']:.3f} NDCG@5={m['ndcg5']:.3f}")
 
 
 if __name__ == "__main__":

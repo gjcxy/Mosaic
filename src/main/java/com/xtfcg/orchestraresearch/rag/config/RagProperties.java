@@ -55,5 +55,25 @@ public class RagProperties {
         private int perChannelMultiplier = 2;
         /** 向量通道最低余弦相似度（SQL 侧过滤，默认 0.0 仅滤掉负分噪声） */
         private double vectorMinScore = 0.0;
+        /** 融合后精排：开关关闭时行为与无 rerank 完全一致 */
+        private Rerank rerank = new Rerank();
+    }
+
+    @Data
+    public static class Rerank {
+        /** 是否启用精排 */
+        private boolean enabled = false;
+        /** 进入精排的候选数（融合后先取该数量，再截断回 topK） */
+        private int topN = 20;
+        /** 精排模型 */
+        private String model = "gte-rerank-v2";
+        /** DashScope rerank 端点 */
+        private String baseUrl = "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank";
+        /** API Key（默认取 DASH_SCOPE_API_KEY） */
+        private String apiKey = "";
+        /** 请求超时 */
+        private int timeoutMs = 3000;
+        /** 单条候选送入精排的最大字符数 */
+        private int maxDocChars = 1200;
     }
 }

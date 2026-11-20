@@ -283,6 +283,14 @@ xtfcg:
       rrf-k: 60                # RRF 融合常数 k（两通道名次的相对权重）
       per-channel-multiplier: 4 # 每通道预取倍数（topK=5 时每通道预取 20，融合后截断回 topK）
       vector-min-score: 0.0    # 向量通道最低余弦相似度（SQL 侧过滤）
+      rerank:
+        enabled: false         # 融合后精排开关（A/B 未通过：P@3/NDCG 未提升，默认关闭；开启即启用 gte-rerank-v2）
+        top-n: 20              # 进入精排的候选数，之后截断回 topK
+        model: gte-rerank-v2
+        base-url: https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank
+        api-key: ${DASH_SCOPE_API_KEY:}
+        timeout-ms: 3000
+        max-doc-chars: 1200    # 单条候选送入精排的最大字符数
     pool:
       core: 2                # 知识导入线程池核心线程数
       max: 4                 # 知识导入线程池最大线程数
