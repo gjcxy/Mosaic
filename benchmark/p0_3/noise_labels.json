@@ -1,0 +1,264 @@
+{
+  "labelsRaw": {
+    "Q01": "11111",
+    "Q02": "11010",
+    "Q03": "11111",
+    "Q04": "11111",
+    "Q05": "11101",
+    "Q06": "10100",
+    "Q07": "11111",
+    "Q08": "11111",
+    "Q09": "11111",
+    "Q10": "11111",
+    "Q11": "10100",
+    "Q12": "11111",
+    "Q13": "11111",
+    "Q14": "11111",
+    "Q15": "11011",
+    "Q16": "11111",
+    "Q17": "11100",
+    "Q18": "10011",
+    "Q19": "11111",
+    "Q20": "11110"
+  },
+  "labelsSerial": {
+    "Q01": "11111",
+    "Q02": "11010",
+    "Q03": "11111",
+    "Q04": "11111",
+    "Q05": "11110",
+    "Q06": "11010",
+    "Q07": "11111",
+    "Q08": "11111",
+    "Q09": "11111",
+    "Q10": "11111",
+    "Q11": "10100",
+    "Q12": "11111",
+    "Q13": "10111",
+    "Q14": "11111",
+    "Q15": "11011",
+    "Q16": "11111",
+    "Q17": "00000",
+    "Q18": "11110",
+    "Q19": "11110",
+    "Q20": "11111"
+  },
+  "labelsRoundRobin": {
+    "Q01": "11111",
+    "Q02": "11010",
+    "Q03": "11111",
+    "Q04": "11111",
+    "Q05": "11111",
+    "Q06": "11010",
+    "Q07": "11111",
+    "Q08": "11111",
+    "Q09": "11111",
+    "Q10": "11111",
+    "Q11": "10100",
+    "Q12": "11111",
+    "Q13": "10011",
+    "Q14": "11111",
+    "Q15": "11011",
+    "Q16": "11111",
+    "Q17": "00000",
+    "Q18": "11111",
+    "Q19": "11111",
+    "Q20": "11111"
+  },
+  "mode": "AI initial assessment (pending human review)",
+  "queries": 100,
+  "raw": {
+    "noise": 15,
+    "rate": 0.15
+  },
+  "serialMerge": {
+    "noise": 17,
+    "rate": 0.17
+  },
+  "roundRobinMerge": {
+    "noise": 15,
+    "rate": 0.15
+  },
+  "perQuery": [
+    {
+      "id": "Q01",
+      "rawWords": 4,
+      "effective": 1,
+      "rawNoise": 0,
+      "serialNoise": 0,
+      "rrNoise": 0,
+      "total": 5
+    },
+    {
+      "id": "Q02",
+      "rawWords": 3,
+      "effective": 1,
+      "rawNoise": 2,
+      "serialNoise": 2,
+      "rrNoise": 2,
+      "total": 5
+    },
+    {
+      "id": "Q03",
+      "rawWords": 9,
+      "effective": 2,
+      "rawNoise": 0,
+      "serialNoise": 0,
+      "rrNoise": 0,
+      "total": 5
+    },
+    {
+      "id": "Q04",
+      "rawWords": 6,
+      "effective": 1,
+      "rawNoise": 0,
+      "serialNoise": 0,
+      "rrNoise": 0,
+      "total": 5
+    },
+    {
+      "id": "Q05",
+      "rawWords": 10,
+      "effective": 2,
+      "rawNoise": 1,
+      "serialNoise": 1,
+      "rrNoise": 0,
+      "total": 5
+    },
+    {
+      "id": "Q06",
+      "rawWords": 6,
+      "effective": 1,
+      "rawNoise": 3,
+      "serialNoise": 2,
+      "rrNoise": 2,
+      "total": 5
+    },
+    {
+      "id": "Q07",
+      "rawWords": 5,
+      "effective": 1,
+      "rawNoise": 0,
+      "serialNoise": 0,
+      "rrNoise": 0,
+      "total": 5
+    },
+    {
+      "id": "Q08",
+      "rawWords": 9,
+      "effective": 2,
+      "rawNoise": 0,
+      "serialNoise": 0,
+      "rrNoise": 0,
+      "total": 5
+    },
+    {
+      "id": "Q09",
+      "rawWords": 8,
+      "effective": 1,
+      "rawNoise": 0,
+      "serialNoise": 0,
+      "rrNoise": 0,
+      "total": 5
+    },
+    {
+      "id": "Q10",
+      "rawWords": 6,
+      "effective": 1,
+      "rawNoise": 0,
+      "serialNoise": 0,
+      "rrNoise": 0,
+      "total": 5
+    },
+    {
+      "id": "Q11",
+      "rawWords": 6,
+      "effective": 1,
+      "rawNoise": 3,
+      "serialNoise": 3,
+      "rrNoise": 3,
+      "total": 5
+    },
+    {
+      "id": "Q12",
+      "rawWords": 6,
+      "effective": 1,
+      "rawNoise": 0,
+      "serialNoise": 0,
+      "rrNoise": 0,
+      "total": 5
+    },
+    {
+      "id": "Q13",
+      "rawWords": 10,
+      "effective": 2,
+      "rawNoise": 0,
+      "serialNoise": 1,
+      "rrNoise": 2,
+      "total": 5
+    },
+    {
+      "id": "Q14",
+      "rawWords": 7,
+      "effective": 1,
+      "rawNoise": 0,
+      "serialNoise": 0,
+      "rrNoise": 0,
+      "total": 5
+    },
+    {
+      "id": "Q15",
+      "rawWords": 7,
+      "effective": 1,
+      "rawNoise": 1,
+      "serialNoise": 1,
+      "rrNoise": 1,
+      "total": 5
+    },
+    {
+      "id": "Q16",
+      "rawWords": 9,
+      "effective": 2,
+      "rawNoise": 0,
+      "serialNoise": 0,
+      "rrNoise": 0,
+      "total": 5
+    },
+    {
+      "id": "Q17",
+      "rawWords": 10,
+      "effective": 2,
+      "rawNoise": 2,
+      "serialNoise": 5,
+      "rrNoise": 5,
+      "total": 5
+    },
+    {
+      "id": "Q18",
+      "rawWords": 9,
+      "effective": 2,
+      "rawNoise": 2,
+      "serialNoise": 1,
+      "rrNoise": 0,
+      "total": 5
+    },
+    {
+      "id": "Q19",
+      "rawWords": 10,
+      "effective": 2,
+      "rawNoise": 0,
+      "serialNoise": 1,
+      "rrNoise": 0,
+      "total": 5
+    },
+    {
+      "id": "Q20",
+      "rawWords": 10,
+      "effective": 2,
+      "rawNoise": 1,
+      "serialNoise": 0,
+      "rrNoise": 0,
+      "total": 5
+    }
+  ]
+}

@@ -9,7 +9,9 @@ import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 
 /**
  * 网络搜索工具
@@ -46,10 +48,11 @@ public class SearchTool {
         }
         log.info("网络搜索 query 规则：原始[{}] → 生效{}条{}", query, queries.size(), queries);
 
-        var contents = new LinkedHashMap<String, SearchContentView>();
+        var perQueryContents = new ArrayList<List<SearchContentView>>();
         int nullResponses = 0;
         String lastError = null;
         for (var effective : queries) {
+            var hits = new ArrayList<SearchContentView>();
             try {
                 var response = tavilySearchService.query(effective);
                 if (response == null) {
@@ -61,18 +64,27 @@ public class SearchTool {
                     continue;
                 }
                 for (var content : searchResult.results()) {
-                    var url = StrUtil.nullToEmpty(content.url());
-                    var key = StrUtil.isNotBlank(url)
-                            ? url
-                            : StrUtil.nullToEmpty(content.title()) + "|" + StrUtil.nullToEmpty(content.content());
-                    contents.putIfAbsent(key, new SearchContentView(
+                    hits.add(new SearchContentView(
                             StrUtil.nullToEmpty(content.title()),
                             StrUtil.nullToEmpty(content.content()),
-                            url));
+                            StrUtil.nullToEmpty(content.url())));
                 }
             } catch (Exception e) {
                 log.error("网络搜索失败，query:{}", effective, e);
                 lastError = e.getMessage();
+            } finally {
+                perQueryContents.add(hits);
+            }
+        }
+        // 轮转合并：每条子 query 的第 1 名、第 2 名…交替进入，避免首条子 query 独占 top-k
+        var contents = new LinkedHashMap<String, SearchContentView>();
+        int maxSize = perQueryContents.stream().mapToInt(List::size).max().orElse(0);
+        for (int rank = 0; rank < maxSize; rank++) {
+            for (var hits : perQueryContents) {
+                if (rank < hits.size()) {
+                    var hit = hits.get(rank);
+                    contents.putIfAbsent(hit.key(), hit);
+                }
             }
         }
         if (contents.isEmpty()) {
@@ -105,5 +117,9 @@ public class SearchTool {
      * 合并后的单条结果（去重键为 URL，缺 URL 时用标题+内容）。
      */
     private record SearchContentView(String title, String content, String url) {
+
+        private String key() {
+            return StrUtil.isNotBlank(url) ? url : title + "|" + content;
+        }
     }
 }

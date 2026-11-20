@@ -63,6 +63,8 @@ class SearchToolTest {
         // 保持 P0-0 analyze_run.py 的原有日志格式可解析
         assertThat(output).containsPattern("共找到\\d+条结果（最多展示\\d+条）");
         assertThat(output).contains("t1", "t5").doesNotContain("t6");
+        // 拆分后按轮转合并：每条子 query 的结果交替进入 top-5
+        assertThat(output).containsSubsequence("t1", "t4", "t2");
     }
 
     @Test

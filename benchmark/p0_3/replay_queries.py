@@ -115,9 +115,15 @@ def select_samples(queries):
 
 
 def merge_results(calls):
+    """轮转合并：各子 query 的第 1 名、第 2 名…交替进入，避免首条子 query 独占 top-k。"""
     merged, seen = [], set()
-    for call in calls:
-        for result in call.get("results") or []:
+    result_lists = [call.get("results") or [] for call in calls]
+    max_size = max((len(results) for results in result_lists), default=0)
+    for rank in range(max_size):
+        for results in result_lists:
+            if rank >= len(results):
+                continue
+            result = results[rank]
             key = result["url"] or result["title"]
             if key in seen:
                 continue
