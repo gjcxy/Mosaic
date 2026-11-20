@@ -31,18 +31,18 @@ class HybridRagSearchServiceTest {
 
     @Test
     void searchFormatsHitsAsDocumentText() {
-        when(hybridRetriever.retrieve(eq("查询"), eq(3))).thenReturn(
+        when(hybridRetriever.retrieveWithRewrite(eq("查询"), eq(3))).thenReturn(
                 List.of(new HybridRetriever.RetrievalHit("来源.docx", "hash-1", 0, "内容块", 0.5)));
 
         var results = service.search("查询", 3);
 
         assertThat(results).containsExactly("[文档] 来源.docx\n内容块");
-        verify(hybridRetriever).retrieve(eq("查询"), eq(3));
+        verify(hybridRetriever).retrieveWithRewrite(eq("查询"), eq(3));
     }
 
     @Test
     void searchPassesEmptyThrough() {
-        when(hybridRetriever.retrieve(eq("查询"), eq(3))).thenReturn(List.of());
+        when(hybridRetriever.retrieveWithRewrite(eq("查询"), eq(3))).thenReturn(List.of());
 
         assertThat(service.search("查询", 3)).isEmpty();
     }

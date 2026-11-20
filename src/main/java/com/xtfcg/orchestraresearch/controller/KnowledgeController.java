@@ -110,6 +110,12 @@ public class KnowledgeController {
                     .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.content(), h.score(),
                             HybridRetriever.chunkKey(h.fileHash(), h.chunkIndex()))).toList();
         }
+        if ("rewrite".equalsIgnoreCase(strategy)) {
+            // 评测专用：强制走改写（不受生产开关影响）
+            return hybridRetriever.retrieveWithRewrite(query, top, true).stream()
+                    .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.content(), h.score(),
+                            h.chunkKey())).toList();
+        }
         return hybridRetriever.retrieve(query, top).stream()
                 .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.content(), h.score(),
                         h.chunkKey())).toList();

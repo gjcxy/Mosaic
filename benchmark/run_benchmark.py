@@ -11,7 +11,7 @@ from metrics import mrr_at, ndcg_at, precision_at, recall_at, mean
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8090"
 TOP_K = int(sys.argv[2]) if len(sys.argv) > 2 else 5
-STRATEGIES = ["hybrid", "vector", "es"]
+STRATEGIES = ["hybrid", "rewrite", "vector", "es"]
 BENCH_DIR = Path(__file__).resolve().parent
 QUESTIONS = json.loads((BENCH_DIR / "benchmark_questions.json").read_text(encoding="utf-8"))
 TYPE_LABELS = QUESTIONS["_meta"]["types"]
@@ -111,24 +111,24 @@ def main():
                      f"{fmt(m['precision3'])} | {m['mrr5']:.3f} | {m['ndcg5']:.3f} |")
     lines.append("")
     lines.append("## 分题型 Recall@3 / Precision@3 / MRR@5 / NDCG@5\n")
-    lines.append("| 题型 | hybrid | vector | es |")
-    lines.append("|---|---|---|---|")
+    lines.append("| 题型 | " + " | ".join(STRATEGIES) + " |")
+    lines.append("|---" * len(STRATEGIES) + "|")
     for t in TYPE_LABELS:
         cells = [f"{fmt(by_type[t][s]['recall3'])} / {fmt(by_type[t][s]['precision3'])} / "
                  f"{by_type[t][s]['mrr5']:.3f} / {by_type[t][s]['ndcg5']:.3f}" for s in STRATEGIES]
         lines.append(f"| {t} | " + " | ".join(cells) + " |")
     lines.append("")
     lines.append("## 分难例 Recall@3 / Precision@3 / MRR@5 / NDCG@5\n")
-    lines.append("| 难例 | hybrid | vector | es |")
-    lines.append("|---|---|---|---|")
+    lines.append("| 难例 | " + " | ".join(STRATEGIES) + " |")
+    lines.append("|---" * len(STRATEGIES) + "|")
     for h in HARD_LABELS:
         cells = [f"{fmt(by_hard[h][s]['recall3'])} / {fmt(by_hard[h][s]['precision3'])} / "
                  f"{by_hard[h][s]['mrr5']:.3f} / {by_hard[h][s]['ndcg5']:.3f}" for s in STRATEGIES]
         lines.append(f"| {h} | " + " | ".join(cells) + " |")
     lines.append("")
     lines.append("## 逐题明细（√=Recall@3 块级命中，k5=仅 top-5 命中，×=未命中）\n")
-    lines.append("| 题号 | 题型 | 难例 | 题目 | hybrid | vector | es |")
-    lines.append("|---|---|---|---|---|---|---|")
+    lines.append("| 题号 | 题型 | 难例 | 题目 | " + " | ".join(STRATEGIES) + " |")
+    lines.append("|---|---|---|---|" + "---|" * len(STRATEGIES))
     for q in QUESTIONS["questions"]:
         cells = []
         for s in STRATEGIES:

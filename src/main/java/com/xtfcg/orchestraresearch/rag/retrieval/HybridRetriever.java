@@ -30,17 +30,20 @@ public class HybridRetriever {
     private final PgVectorRepository pgVectorRepository;
     private final EsRagSearchService esRagSearchService;
     private final RerankService rerankService;
+    private final QueryRewriteService queryRewriteService;
     private final RagProperties ragProperties;
 
     public HybridRetriever(EmbeddingService embeddingService,
                            PgVectorRepository pgVectorRepository,
                            EsRagSearchService esRagSearchService,
                            RerankService rerankService,
+                           QueryRewriteService queryRewriteService,
                            RagProperties ragProperties) {
         this.embeddingService = embeddingService;
         this.pgVectorRepository = pgVectorRepository;
         this.esRagSearchService = esRagSearchService;
         this.rerankService = rerankService;
+        this.queryRewriteService = queryRewriteService;
         this.ragProperties = ragProperties;
     }
 
@@ -95,6 +98,31 @@ public class HybridRetriever {
         return reorder(query, ranked, topK).stream()
                 .map(e -> new RetrievalHit(e.title, e.fileHash, e.chunkIndex, e.content, e.score))
                 .toList();
+    }
+
+    /**
+     * 查询改写 + 多查询检索：原 query 与改写 query 各自检索，按跨查询 RRF 合并去重后截断 topK。
+     * 改写关闭/失败时仅返回原 query，行为与 {@link #retrieve(String, int)} 一致。
+     */
+    public List<RetrievalHit> retrieveWithRewrite(String query, int topK) {
+        return retrieveWithRewrite(query, topK, false);
+    }
+
+    /**
+     * @param force true 时忽略改写开关（仅评测 A/B 使用）
+     */
+    public List<RetrievalHit> retrieveWithRewrite(String query, int topK, boolean forceRewrite) {
+        if (topK <= 0) {
+            return List.of();
+        }
+        var queries = queryRewriteService.rewrite(query, forceRewrite);
+        if (queries.size() <= 1) {
+            return retrieve(query, topK);
+        }
+        var resultLists = queries.stream()
+                .map(effective -> retrieve(effective, topK))
+                .toList();
+        return mergeMultiQuery(resultLists, topK, ragProperties.getHybrid().getRrfK());
     }
 
     /**
@@ -161,6 +189,33 @@ public class HybridRetriever {
     }
 
     /**
+     * 多查询结果合并：按内容归一化去重，各查询名次计入 RRF 分，降序取 topK。
+     */
+    static List<RetrievalHit> mergeMultiQuery(List<List<RetrievalHit>> resultLists, int topK, int rrfK) {
+        if (resultLists == null || resultLists.isEmpty() || topK <= 0) {
+            return List.of();
+        }
+        var k = Math.max(1, rrfK);
+        Map<String, MergedEntry> merged = new LinkedHashMap<>();
+        for (var hits : resultLists) {
+            for (int i = 0; i < hits.size(); i++) {
+                var hit = hits.get(i);
+                var entry = merged.computeIfAbsent(normalize(hit.content()), key -> new MergedEntry(hit));
+                entry.score += 1.0 / (k + i + 1);
+                entry.minRank = Math.min(entry.minRank, i + 1);
+            }
+        }
+        return merged.values().stream()
+                .sorted(Comparator.comparingDouble(MergedEntry::score).reversed()
+                        .thenComparingInt(MergedEntry::minRank)
+                        .thenComparing(e -> e.hit.content()))
+                .limit(topK)
+                .map(e -> new RetrievalHit(e.hit.title(), e.hit.fileHash(), e.hit.chunkIndex(),
+                        e.hit.content(), e.score))
+                .toList();
+    }
+
+    /**
      * 块级标识：与 ES 文档 _id 一致（fileHash_chunkIndex）。
      */
     public static String chunkKey(String fileHash, int chunkIndex) {
@@ -172,6 +227,27 @@ public class HybridRetriever {
      */
     static String formatHit(String title, String content) {
         return "[文档] " + StrUtil.nullToEmpty(title) + "\n" + StrUtil.nullToEmpty(content);
+    }
+
+    /**
+     * 多查询合并条目：保留首个出现的结果元数据，score 为跨查询 RRF 累计分。
+     */
+    private static final class MergedEntry {
+        private final RetrievalHit hit;
+        private double score;
+        private int minRank = Integer.MAX_VALUE;
+
+        private MergedEntry(RetrievalHit hit) {
+            this.hit = hit;
+        }
+
+        private double score() {
+            return score;
+        }
+
+        private int minRank() {
+            return minRank;
+        }
     }
 
     /**

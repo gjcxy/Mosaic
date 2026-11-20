@@ -37,6 +37,9 @@ public class RagProperties {
     /** 混合检索（pgvector 向量 + ES 全文）融合参数 */
     private Hybrid hybrid = new Hybrid();
 
+    /** 知识库检索查询改写参数 */
+    private Rewrite rewrite = new Rewrite();
+
     @Data
     public static class Pool {
         /** 核心线程数 */
@@ -57,6 +60,26 @@ public class RagProperties {
         private double vectorMinScore = 0.0;
         /** 融合后精排：开关关闭时行为与无 rerank 完全一致 */
         private Rerank rerank = new Rerank();
+    }
+
+    @Data
+    public static class Rewrite {
+        /** 是否启用查询改写（关闭时不调用改写模型，行为与改动前一致） */
+        private boolean enabled = false;
+        /** OpenAI 兼容 chat completions 端点 */
+        private String baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions";
+        /** API Key（默认取 DASH_SCOPE_API_KEY） */
+        private String apiKey = "";
+        /** 轻量改写模型（qwen-turbo 在本环境限流，改用 qwen-flash） */
+        private String model = "qwen-flash";
+        /** 请求超时 */
+        private int timeoutMs = 1500;
+        /** 单次改写最大输出 token */
+        private int maxTokens = 200;
+        /** 原 query + 改写 query 的总条数上限 */
+        private int maxQueries = 3;
+        /** 采样温度 */
+        private double temperature = 0.2;
     }
 
     @Data

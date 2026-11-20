@@ -26,7 +26,8 @@ public class HybridRagSearchService implements RagSearchService {
 
     @Override
     public List<String> search(String query, int topK) {
-        return hybridRetriever.retrieve(query, topK).stream()
+        // 改写开关关闭时等同于 retrieve；开启后原 query + 改写 query 各自检索并 RRF 合并
+        return hybridRetriever.retrieveWithRewrite(query, topK).stream()
                 .map(h -> HybridRetriever.formatHit(h.title(), h.content()))
                 .toList();
     }

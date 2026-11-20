@@ -35,6 +35,7 @@ class HybridRetrieverTest {
     private PgVectorRepository repository;
     private EsRagSearchService esRagSearchService;
     private RerankService rerankService;
+    private QueryRewriteService queryRewriteService;
     private RagProperties ragProperties;
     private HybridRetriever retriever;
 
@@ -44,9 +45,10 @@ class HybridRetrieverTest {
         repository = mock(PgVectorRepository.class);
         esRagSearchService = mock(EsRagSearchService.class);
         rerankService = mock(RerankService.class);
+        queryRewriteService = mock(QueryRewriteService.class);
         ragProperties = new RagProperties();
         retriever = new HybridRetriever(embeddingService, repository, esRagSearchService,
-                rerankService, ragProperties);
+                rerankService, queryRewriteService, ragProperties);
         when(repository.isAvailable()).thenReturn(true);
         when(embeddingService.embed(anyList())).thenReturn(List.of(new float[]{0.1f}));
         when(esRagSearchService.searchHits(any(), anyInt())).thenReturn(List.of());
@@ -55,6 +57,10 @@ class HybridRetrieverTest {
 
     private static PgVectorRepository.VectorHit vectorHit(String text) {
         return new PgVectorRepository.VectorHit("向量来源.docx", "hash-v", 2, text, 0.9);
+    }
+
+    private static HybridRetriever.RetrievalHit hit(String content) {
+        return new HybridRetriever.RetrievalHit("标题", "hash", 0, content, 0.5);
     }
 
     private static EsRagSearchService.FullTextHit fullTextHit(String content) {
@@ -169,6 +175,61 @@ class HybridRetrieverTest {
 
         assertThat(hits).extracting(HybridRetriever.RetrievalHit::content)
                 .containsExactly("v1", "v2");
+    }
+
+    @Test
+    void mergeMultiQueryFusesRanksAndDedupes() {
+        var first = List.of(hit("A"), hit("B"));
+        var second = List.of(hit("B"), hit("C"));
+
+        var merged = HybridRetriever.mergeMultiQuery(List.of(first, second), 3, 60);
+
+        assertThat(merged).extracting(HybridRetriever.RetrievalHit::content)
+                .containsExactly("B", "A", "C");
+    }
+
+    @Test
+    void mergeMultiQueryRespectsTopK() {
+        var first = List.of(hit("A"), hit("B"), hit("C"));
+
+        assertThat(HybridRetriever.mergeMultiQuery(List.of(first), 2, 60))
+                .extracting(HybridRetriever.RetrievalHit::content)
+                .containsExactly("A", "B");
+    }
+
+    @Test
+    void mergeMultiQueryHandlesEmptyLists() {
+        assertThat(HybridRetriever.mergeMultiQuery(List.of(), 3, 60)).isEmpty();
+        assertThat(HybridRetriever.mergeMultiQuery(List.of(List.of(), List.of()), 3, 60)).isEmpty();
+    }
+
+    @Test
+    void retrieveWithRewriteQueriesEveryVariantAndMerges() {
+        when(queryRewriteService.rewrite("原始", false)).thenReturn(List.of("原始", "改写"));
+        when(embeddingService.embed(anyList())).thenAnswer(invocation -> {
+            List<String> texts = invocation.getArgument(0);
+            return List.of(new float[]{"改写".equals(texts.get(0)) ? 2f : 1f});
+        });
+        when(repository.searchSimilar(any(), anyInt(), anyDouble())).thenAnswer(invocation -> {
+            float[] vector = invocation.getArgument(0);
+            return vector[0] == 2f ? List.of(vectorHit("B")) : List.of(vectorHit("A"));
+        });
+
+        var hits = retriever.retrieveWithRewrite("原始", 2);
+
+        assertThat(hits).extracting(HybridRetriever.RetrievalHit::content)
+                .containsExactly("A", "B");
+        verify(embeddingService, org.mockito.Mockito.times(2)).embed(anyList());
+    }
+
+    @Test
+    void retrieveWithRewriteForceFlagPassedThrough() {
+        when(queryRewriteService.rewrite("原始", true)).thenReturn(List.of("原始"));
+        when(repository.searchSimilar(any(), anyInt(), anyDouble())).thenReturn(List.of(vectorHit("A")));
+
+        retriever.retrieveWithRewrite("原始", 2, true);
+
+        verify(queryRewriteService).rewrite("原始", true);
     }
 
     @Test

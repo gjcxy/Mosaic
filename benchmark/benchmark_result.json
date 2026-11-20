@@ -4,6 +4,7 @@
     "top_k": 5,
     "strategies": [
       "hybrid",
+      "rewrite",
       "vector",
       "es"
     ],
@@ -24,6 +25,13 @@
       "precision3": 0.3910256410256412,
       "mrr5": 0.8445512820512822,
       "ndcg5": 0.8800753995432273
+    },
+    "rewrite": {
+      "recall3": 0.9807692307692307,
+      "recall5": 1.0,
+      "precision3": 0.3782051282051283,
+      "mrr5": 0.8541666666666666,
+      "ndcg5": 0.8870819093443826
     },
     "vector": {
       "recall3": 0.9423076923076923,
@@ -49,6 +57,13 @@
         "mrr5": 0.8333333333333334,
         "ndcg5": 0.8832501226098236
       },
+      "rewrite": {
+        "recall3": 1.0,
+        "recall5": 1.0,
+        "precision3": 0.33333333333333337,
+        "mrr5": 0.7833333333333333,
+        "ndcg5": 0.8463430979669694
+      },
       "vector": {
         "recall3": 1.0,
         "recall5": 1.0,
@@ -66,6 +81,13 @@
     },
     "concept": {
       "hybrid": {
+        "recall3": 1.0,
+        "recall5": 1.0,
+        "precision3": 0.33333333333333337,
+        "mrr5": 0.9,
+        "ndcg5": 0.928185068337859
+      },
+      "rewrite": {
         "recall3": 1.0,
         "recall5": 1.0,
         "precision3": 0.33333333333333337,
@@ -95,6 +117,13 @@
         "mrr5": 0.7954545454545454,
         "ndcg5": 0.8475878017079789
       },
+      "rewrite": {
+        "recall3": 0.9090909090909091,
+        "recall5": 1.0,
+        "precision3": 0.30303030303030304,
+        "mrr5": 0.75,
+        "ndcg5": 0.8140359611235659
+      },
       "vector": {
         "recall3": 0.8181818181818182,
         "recall5": 0.8181818181818182,
@@ -118,6 +147,13 @@
         "mrr5": 0.8181818181818182,
         "ndcg5": 0.8714741513028766
       },
+      "rewrite": {
+        "recall3": 1.0,
+        "recall5": 1.0,
+        "precision3": 0.36363636363636365,
+        "mrr5": 0.9545454545454546,
+        "ndcg5": 0.9721296730561154
+      },
       "vector": {
         "recall3": 1.0,
         "recall5": 1.0,
@@ -140,6 +176,13 @@
         "precision3": 0.6333333333333334,
         "mrr5": 0.8833333333333334,
         "ndcg5": 0.8739887383651578
+      },
+      "rewrite": {
+        "recall3": 1.0,
+        "recall5": 1.0,
+        "precision3": 0.5666666666666667,
+        "mrr5": 0.8833333333333334,
+        "ndcg5": 0.8735155646883115
       },
       "vector": {
         "recall3": 1.0,
@@ -166,6 +209,13 @@
         "mrr5": 0.8181818181818182,
         "ndcg5": 0.8714741513028766
       },
+      "rewrite": {
+        "recall3": 1.0,
+        "recall5": 1.0,
+        "precision3": 0.36363636363636365,
+        "mrr5": 0.9545454545454546,
+        "ndcg5": 0.9721296730561154
+      },
       "vector": {
         "recall3": 1.0,
         "recall5": 1.0,
@@ -188,6 +238,13 @@
         "precision3": 0.6111111111111113,
         "mrr5": 0.8194444444444443,
         "ndcg5": 0.840352893089665
+      },
+      "rewrite": {
+        "recall3": 1.0,
+        "recall5": 1.0,
+        "precision3": 0.5555555555555556,
+        "mrr5": 0.8194444444444443,
+        "ndcg5": 0.8399585816922931
       },
       "vector": {
         "recall3": 1.0,
@@ -212,6 +269,13 @@
         "mrr5": 1.0,
         "ndcg5": 0.9854037798451248
       },
+      "rewrite": {
+        "recall3": 1.0,
+        "recall5": 1.0,
+        "precision3": 0.4242424242424242,
+        "mrr5": 1.0,
+        "ndcg5": 0.9815396458623851
+      },
       "vector": {
         "recall3": 1.0,
         "recall5": 1.0,
@@ -229,6 +293,13 @@
     },
     "negation": {
       "hybrid": {
+        "recall3": 1.0,
+        "recall5": 1.0,
+        "precision3": 0.3333333333333333,
+        "mrr5": 0.5666666666666667,
+        "ndcg5": 0.6926861959339385
+      },
+      "rewrite": {
         "recall3": 1.0,
         "recall5": 1.0,
         "precision3": 0.3333333333333333,
@@ -268,6 +339,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
         ],
+        "rewrite": [
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
+        ],
         "vector": [
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
@@ -285,6 +363,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -321,6 +406,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
         ],
+        "rewrite": [
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
+        ],
         "vector": [
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
@@ -338,6 +430,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -374,6 +473,13 @@
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
         ],
+        "rewrite": [
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
+        ],
         "vector": [
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
@@ -391,6 +497,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -427,6 +540,13 @@
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
         ],
+        "rewrite": [
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
+          "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
+        ],
         "vector": [
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
@@ -444,6 +564,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -480,6 +607,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
         ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
+        ],
         "vector": [
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
@@ -502,6 +636,13 @@
           "precision3": 0.3333333333333333,
           "mrr5": 1.0,
           "ndcg5": 1.0
+        },
+        "rewrite": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 0.5,
+          "ndcg5": 0.6309297535714575
         },
         "vector": {
           "recall3": 1.0,
@@ -533,6 +674,13 @@
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1"
         ],
+        "rewrite": [
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
+        ],
         "vector": [
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
@@ -550,6 +698,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -589,6 +744,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
         ],
+        "rewrite": [
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+        ],
         "vector": [
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
@@ -606,6 +768,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -644,6 +813,13 @@
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
           "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0"
         ],
+        "rewrite": [
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0"
+        ],
         "vector": [
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
@@ -661,6 +837,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 0.5,
+          "ndcg5": 0.6309297535714575
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -699,6 +882,13 @@
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
         ],
+        "rewrite": [
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
+        ],
         "vector": [
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
@@ -716,6 +906,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 0.5,
+          "ndcg5": 0.6309297535714575
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -755,6 +952,13 @@
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
         ],
+        "rewrite": [
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
+          "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
+        ],
         "vector": [
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
@@ -772,6 +976,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 0.3333333333333333,
+          "ndcg5": 0.5706417189553201
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -808,6 +1019,13 @@
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
         ],
+        "rewrite": [
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
+        ],
         "vector": [
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
@@ -825,6 +1043,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -861,6 +1086,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
         ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
+        ],
         "vector": [
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
@@ -878,6 +1110,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 0.5,
+          "ndcg5": 0.6309297535714575
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -916,6 +1155,13 @@
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0"
         ],
+        "rewrite": [
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0"
+        ],
         "vector": [
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
@@ -933,6 +1179,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -965,9 +1218,16 @@
         "hybrid": [
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+        ],
+        "rewrite": [
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
-          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0"
         ],
         "vector": [
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
@@ -986,6 +1246,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1022,6 +1289,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
         ],
+        "rewrite": [
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
+        ],
         "vector": [
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
@@ -1039,6 +1313,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1075,6 +1356,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
         ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
+        ],
         "vector": [
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
@@ -1092,6 +1380,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1128,6 +1423,13 @@
           "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
         ],
+        "rewrite": [
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
+        ],
         "vector": [
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
@@ -1145,6 +1447,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1183,6 +1492,13 @@
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
         ],
+        "rewrite": [
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
+        ],
         "vector": [
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
@@ -1200,6 +1516,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1239,6 +1562,13 @@
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
         ],
+        "rewrite": [
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
+        ],
         "vector": [
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
@@ -1256,6 +1586,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 0.5,
+          "ndcg5": 0.6509209298071326
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1292,6 +1629,13 @@
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
         ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
+        ],
         "vector": [
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
@@ -1309,6 +1653,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1345,6 +1696,13 @@
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1"
         ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
+        ],
         "vector": [
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
@@ -1362,6 +1720,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1398,6 +1763,13 @@
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
         ],
+        "rewrite": [
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
+        ],
         "vector": [
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
@@ -1415,6 +1787,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1451,6 +1830,13 @@
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1"
         ],
+        "rewrite": [
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1"
+        ],
         "vector": [
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
@@ -1468,6 +1854,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 0.0,
+          "recall5": 1.0,
+          "precision3": 0.0,
+          "mrr5": 0.25,
+          "ndcg5": 0.43067655807339306
+        },
+        "rewrite": {
           "recall3": 0.0,
           "recall5": 1.0,
           "precision3": 0.0,
@@ -1504,6 +1897,13 @@
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
         ],
+        "rewrite": [
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+        ],
         "vector": [
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
@@ -1521,6 +1921,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1557,6 +1964,13 @@
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
         ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
+        ],
         "vector": [
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
@@ -1579,6 +1993,13 @@
           "precision3": 0.3333333333333333,
           "mrr5": 1.0,
           "ndcg5": 1.0
+        },
+        "rewrite": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 0.5,
+          "ndcg5": 0.6309297535714575
         },
         "vector": {
           "recall3": 1.0,
@@ -1612,6 +2033,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
         ],
+        "rewrite": [
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+        ],
         "vector": [
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
@@ -1629,6 +2057,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1665,6 +2100,13 @@
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2"
         ],
+        "rewrite": [
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+          "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
+        ],
         "vector": [
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
@@ -1682,6 +2124,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 0.5,
+          "ndcg5": 0.6309297535714575
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1718,12 +2167,19 @@
           "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
         ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
+        ],
         "vector": [
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
-          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1"
+          "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0"
         ],
         "es": [
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
@@ -1735,6 +2191,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1773,6 +2236,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0"
         ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0"
+        ],
         "vector": [
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
@@ -1790,6 +2260,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 0.5,
+          "ndcg5": 0.6309297535714575
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1828,6 +2305,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
         ],
+        "rewrite": [
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
+        ],
         "vector": [
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
@@ -1845,6 +2329,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1881,6 +2372,13 @@
           "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
         ],
+        "rewrite": [
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+        ],
         "vector": [
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0",
@@ -1898,6 +2396,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 0.5,
+          "ndcg5": 0.6309297535714575
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1936,6 +2441,13 @@
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
         ],
+        "rewrite": [
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
+        ],
         "vector": [
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
@@ -1953,6 +2465,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -1991,6 +2510,13 @@
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
         ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0"
+        ],
         "vector": [
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
@@ -2008,6 +2534,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -2047,6 +2580,13 @@
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
         ],
+        "rewrite": [
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2"
+        ],
         "vector": [
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
@@ -2064,6 +2604,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -2102,6 +2649,13 @@
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2"
         ],
+        "rewrite": [
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+        ],
         "vector": [
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
@@ -2124,6 +2678,13 @@
           "precision3": 0.3333333333333333,
           "mrr5": 0.5,
           "ndcg5": 0.6309297535714575
+        },
+        "rewrite": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
         },
         "vector": {
           "recall3": 1.0,
@@ -2157,6 +2718,13 @@
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
         ],
+        "rewrite": [
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+        ],
         "vector": [
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
@@ -2174,6 +2742,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -2212,6 +2787,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1"
         ],
+        "rewrite": [
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1"
+        ],
         "vector": [
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
@@ -2229,6 +2811,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -2267,6 +2856,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0"
         ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0"
+        ],
         "vector": [
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
@@ -2284,6 +2880,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -2323,6 +2926,13 @@
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
         ],
+        "rewrite": [
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1"
+        ],
         "vector": [
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
@@ -2340,6 +2950,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -2378,6 +2995,13 @@
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
           "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0"
         ],
+        "rewrite": [
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0"
+        ],
         "vector": [
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
@@ -2400,6 +3024,13 @@
           "precision3": 0.3333333333333333,
           "mrr5": 0.5,
           "ndcg5": 0.6309297535714575
+        },
+        "rewrite": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
         },
         "vector": {
           "recall3": 1.0,
@@ -2432,6 +3063,13 @@
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
+        ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
         ],
@@ -2452,6 +3090,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.6666666666666666,
+          "mrr5": 0.5,
+          "ndcg5": 0.6934264036172708
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.6666666666666666,
@@ -2486,9 +3131,16 @@
         "hybrid": [
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
-          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
+        ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2"
         ],
         "vector": [
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
@@ -2512,6 +3164,13 @@
           "precision3": 0.3333333333333333,
           "mrr5": 0.5,
           "ndcg5": 0.6309297535714575
+        },
+        "rewrite": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
         },
         "vector": {
           "recall3": 1.0,
@@ -2546,6 +3205,13 @@
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
         ],
+        "rewrite": [
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
+        ],
         "vector": [
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
@@ -2563,6 +3229,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 0.8772153153380493
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -2602,6 +3275,13 @@
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
         ],
+        "rewrite": [
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1"
+        ],
         "vector": [
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
@@ -2619,6 +3299,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.6666666666666666,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.6666666666666666,
@@ -2658,6 +3345,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0"
         ],
+        "rewrite": [
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0"
+        ],
         "vector": [
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
@@ -2680,6 +3374,13 @@
           "precision3": 0.6666666666666666,
           "mrr5": 1.0,
           "ndcg5": 0.9197207891481876
+        },
+        "rewrite": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.6666666666666666,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
         },
         "vector": {
           "recall3": 1.0,
@@ -2714,6 +3415,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
         ],
+        "rewrite": [
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
+        ],
         "vector": [
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
@@ -2731,6 +3439,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 0.3333333333333333,
+          "ndcg5": 0.5706417189553201
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.3333333333333333,
@@ -2772,6 +3487,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
         ],
+        "rewrite": [
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
+        ],
         "vector": [
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
@@ -2789,6 +3511,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 1.0,
+          "mrr5": 1.0,
+          "ndcg5": 1.0
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 1.0,
@@ -2828,6 +3557,13 @@
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
         ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1"
+        ],
         "vector": [
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
@@ -2845,6 +3581,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.6666666666666666,
+          "mrr5": 1.0,
+          "ndcg5": 0.9197207891481876
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.6666666666666666,
@@ -2884,6 +3627,13 @@
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1"
         ],
+        "rewrite": [
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1"
+        ],
         "vector": [
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
           "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
@@ -2906,6 +3656,13 @@
           "precision3": 0.6666666666666666,
           "mrr5": 1.0,
           "ndcg5": 0.9197207891481876
+        },
+        "rewrite": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 0.8772153153380493
         },
         "vector": {
           "recall3": 1.0,
@@ -2941,6 +3698,13 @@
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
         ],
+        "rewrite": [
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1"
+        ],
         "vector": [
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
@@ -2958,6 +3722,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.6666666666666666,
+          "mrr5": 1.0,
+          "ndcg5": 0.9197207891481876
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.6666666666666666,
@@ -2997,6 +3768,13 @@
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
           "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0"
         ],
+        "rewrite": [
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+          "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "5872842d8e368a31beda6576e53e9dc742c18588da2942b51c5113ae5eeed484_0"
+        ],
         "vector": [
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
           "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
@@ -3014,6 +3792,13 @@
       },
       "metrics": {
         "hybrid": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.6666666666666666,
+          "mrr5": 0.5,
+          "ndcg5": 0.6934264036172708
+        },
+        "rewrite": {
           "recall3": 1.0,
           "recall5": 1.0,
           "precision3": 0.6666666666666666,
@@ -3054,6 +3839,13 @@
           "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
           "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
         ],
+        "rewrite": [
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+          "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+          "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+          "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+        ],
         "vector": [
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
           "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
@@ -3076,6 +3868,13 @@
           "precision3": 0.6666666666666666,
           "mrr5": 1.0,
           "ndcg5": 0.9197207891481876
+        },
+        "rewrite": {
+          "recall3": 1.0,
+          "recall5": 1.0,
+          "precision3": 0.3333333333333333,
+          "mrr5": 1.0,
+          "ndcg5": 0.8772153153380493
         },
         "vector": {
           "recall3": 1.0,

@@ -291,6 +291,15 @@ xtfcg:
         api-key: ${DASH_SCOPE_API_KEY:}
         timeout-ms: 3000
         max-doc-chars: 1200    # 单条候选送入精排的最大字符数
+    rewrite:
+      enabled: false           # P1-1 A/B 未通过：难例 R@3 已饱和、P@3 下降；开启会增加约 0.5-0.7s/次，默认关闭
+      base-url: https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions
+      api-key: ${DASH_SCOPE_API_KEY:}
+      model: qwen-flash        # qwen-turbo 在本环境限流；qwen-flash 实测约 520ms/110 tokens
+      timeout-ms: 1500
+      max-tokens: 200
+      max-queries: 3           # 原 query + 最多 2 条改写
+      temperature: 0.2
     pool:
       core: 2                # 知识导入线程池核心线程数
       max: 4                 # 知识导入线程池最大线程数

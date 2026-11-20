@@ -69,4 +69,15 @@ class KnowledgeControllerBenchmarkTest {
         assertThat(hits).extracting(KnowledgeController.BenchmarkHit::chunkKey)
                 .containsExactly("hash-a_0");
     }
+
+    @Test
+    void rewriteBenchmarkForcesQueryRewrite() {
+        when(hybridRetriever.retrieveWithRewrite("q", 3, true)).thenReturn(
+                List.of(new HybridRetriever.RetrievalHit("a.docx", "hash-a", 1, "内容", 0.5)));
+
+        var hits = controller.benchmark("q", "rewrite", 3);
+
+        assertThat(hits).extracting(KnowledgeController.BenchmarkHit::chunkKey)
+                .containsExactly("hash-a_1");
+    }
 }
