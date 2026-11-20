@@ -281,7 +281,7 @@ xtfcg:
     index-name: knowledge    # ES 全文索引名（查询 EsRagSearchService 与写入 EsDocumentStore 共用，勿单独改动）
     hybrid:
       rrf-k: 60                # RRF 融合常数 k（两通道名次的相对权重）
-      per-channel-multiplier: 2 # 每通道预取倍数（融合后截断回 topK）
+      per-channel-multiplier: 4 # 每通道预取倍数（topK=5 时每通道预取 20，融合后截断回 topK）
       vector-min-score: 0.0    # 向量通道最低余弦相似度（SQL 侧过滤）
     pool:
       core: 2                # 知识导入线程池核心线程数

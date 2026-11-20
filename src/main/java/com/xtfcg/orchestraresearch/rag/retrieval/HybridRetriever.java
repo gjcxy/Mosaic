@@ -52,6 +52,7 @@ public class HybridRetriever {
         var hybrid = ragProperties.getHybrid();
         var fetchK = Math.max(1, topK) * Math.max(1, hybrid.getPerChannelMultiplier());
         var k = Math.max(1, hybrid.getRrfK());
+        log.debug("混合检索 topK={} fetchK={}", topK, fetchK);
 
         // 1. 向量通道：嵌入失败（无 Key/网络问题）降级为仅全文，不阻断检索
         List<PgVectorRepository.VectorHit> vectorHits = List.of();
