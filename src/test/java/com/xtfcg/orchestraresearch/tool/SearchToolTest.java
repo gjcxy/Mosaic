@@ -10,10 +10,12 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * SearchTool 结果上限：单次最多返回 max-results 条，单条 content 截到 content-bytes。
+ * SearchTool 结果上限：单次最多返回 max-results 条，单条 content 截到 content-bytes；
+ * 超长/媒体堆词 query 按规则拆分后逐条检索并合并。
  */
 class SearchToolTest {
 
@@ -41,6 +43,29 @@ class SearchToolTest {
     }
 
     @Test
+    void splitsLongQueryAndCapsMergedResults() {
+        var tavily = mock(TavilySearchService.class);
+        var first = "w1 w2 w3 w4 w5 w6 w7 w8";
+        var second = "w9 w10 w11 w12 w13 w14 w15 w16";
+        var firstResponse = responseOf(content("t1", "u1"), content("t2", "u2"), content("t3", "u3"));
+        var secondResponse = responseOf(content("t4", "u4"), content("t5", "u5"), content("t6", "u6"));
+        when(tavily.query(first)).thenReturn(firstResponse);
+        when(tavily.query(second)).thenReturn(secondResponse);
+
+        var tool = new SearchTool();
+        ReflectionTestUtils.setField(tool, "tavilySearchService", tavily);
+
+        var output = tool.searchWeb(first + " " + second);
+
+        verify(tavily).query(first);
+        verify(tavily).query(second);
+        assertThat(output).contains("生效查询2条", "最多展示5条", "已自动拆分");
+        // 保持 P0-0 analyze_run.py 的原有日志格式可解析
+        assertThat(output).containsPattern("共找到\\d+条结果（最多展示\\d+条）");
+        assertThat(output).contains("t1", "t5").doesNotContain("t6");
+    }
+
+    @Test
     void nullResponseReturnsFriendlyMessage() {
         var tavily = mock(TavilySearchService.class);
         when(tavily.query("q")).thenReturn(null);
@@ -50,5 +75,15 @@ class SearchToolTest {
         var output = tool.searchWeb("q");
 
         assertThat(output).contains("网络搜索无响应");
+    }
+
+    private static SearchService.SearchContent content(String title, String url) {
+        return new SearchService.SearchContent(title, title + " content", url, "");
+    }
+
+    private static SearchService.Response responseOf(SearchService.SearchContent... contents) {
+        var response = mock(SearchService.Response.class);
+        when(response.getSearchResult()).thenReturn(new SearchService.SearchResult(List.of(contents)));
+        return response;
     }
 }

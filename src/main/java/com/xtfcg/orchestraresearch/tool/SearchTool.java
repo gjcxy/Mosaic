@@ -9,12 +9,15 @@ import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
+
 /**
  * 网络搜索工具
  * <p>
  * 基于 Tavily 搜索引擎（spring-ai-alibaba-starter-tool-calling-tavilysearch），
  * 供研究员智能体在 ReAct 循环中调用。返回结果为结构化文本（标题、内容、URL），
- * 便于模型直接引用来源。
+ * 便于模型直接引用来源。调用前按 {@link SearchQueryRules} 拆分超长/媒体堆词 query，
+ * 逐条检索后按 URL 去重合并，总展示条数仍受 max-results 约束。
  */
 @Slf4j
 @Component
@@ -37,32 +40,70 @@ public class SearchTool {
      */
     @Tool(description = "使用搜索引擎检索关键词，返回搜索结果列表（标题、摘要、来源URL），用于网络信息采集")
     public String searchWeb(@ToolParam(description = "搜索关键词，应具体且包含主题核心要素") String query) {
-        try {
-            var response = tavilySearchService.query(query);
-            if (response == null) {
-                return "网络搜索无响应，请稍后重试或更换关键词。";
-            }
-            var searchResult = response.getSearchResult();
-            if (searchResult == null || searchResult.results() == null || searchResult.results().isEmpty()) {
-                return "未搜索到任何结果，请尝试更换关键词或使用同义词。";
-            }
-
-            var results = searchResult.results();
-            int limit = Math.max(1, this.maxResults);
-            var sb = new StringBuilder();
-            sb.append(StrUtil.format("搜索关键词[{}]共找到{}条结果（最多展示{}条）:\n",
-                    query, results.size(), limit));
-            int index = 1;
-            for (var content : results.stream().limit(limit).toList()) {
-                sb.append(index++).append(". ").append(content.title()).append('\n')
-                        .append("   内容: ").append(StrUtil.truncateUtf8(
-                                StrUtil.nullToEmpty(content.content()), Math.max(1, this.contentBytes))).append('\n')
-                        .append("   来源: ").append(content.url()).append('\n');
-            }
-            return sb.toString();
-        } catch (Exception e) {
-            log.error("网络搜索失败，query:{}", query, e);
-            return StrUtil.format("网络搜索失败（{}），请稍后重试或更换关键词。", e.getMessage());
+        var queries = SearchQueryRules.effectiveQueries(query);
+        if (queries.isEmpty()) {
+            return "未搜索到任何结果，请尝试更换关键词或使用同义词。";
         }
+        log.info("网络搜索 query 规则：原始[{}] → 生效{}条{}", query, queries.size(), queries);
+
+        var contents = new LinkedHashMap<String, SearchContentView>();
+        int nullResponses = 0;
+        String lastError = null;
+        for (var effective : queries) {
+            try {
+                var response = tavilySearchService.query(effective);
+                if (response == null) {
+                    nullResponses++;
+                    continue;
+                }
+                var searchResult = response.getSearchResult();
+                if (searchResult == null || searchResult.results() == null || searchResult.results().isEmpty()) {
+                    continue;
+                }
+                for (var content : searchResult.results()) {
+                    var url = StrUtil.nullToEmpty(content.url());
+                    var key = StrUtil.isNotBlank(url)
+                            ? url
+                            : StrUtil.nullToEmpty(content.title()) + "|" + StrUtil.nullToEmpty(content.content());
+                    contents.putIfAbsent(key, new SearchContentView(
+                            StrUtil.nullToEmpty(content.title()),
+                            StrUtil.nullToEmpty(content.content()),
+                            url));
+                }
+            } catch (Exception e) {
+                log.error("网络搜索失败，query:{}", effective, e);
+                lastError = e.getMessage();
+            }
+        }
+        if (contents.isEmpty()) {
+            if (lastError != null) {
+                return StrUtil.format("网络搜索失败（{}），请稍后重试或更换关键词。", lastError);
+            }
+            return nullResponses > 0
+                    ? "网络搜索无响应，请稍后重试或更换关键词。"
+                    : "未搜索到任何结果，请尝试更换关键词或使用同义词。";
+        }
+
+        int limit = Math.max(1, this.maxResults);
+        var sb = new StringBuilder();
+        sb.append(StrUtil.format("搜索关键词[{}]共找到{}条结果（最多展示{}条）[生效查询{}条]:\n",
+                query, contents.size(), limit, queries.size()));
+        if (queries.size() > 1) {
+            sb.append("（原始 query 超过 8 个关键词，已自动拆分为短 query；后续请直接提交 ≤8 词的 query）\n");
+        }
+        int index = 1;
+        for (var content : contents.values().stream().limit(limit).toList()) {
+            sb.append(index++).append(". ").append(content.title()).append('\n')
+                    .append("   内容: ").append(StrUtil.truncateUtf8(
+                            content.content(), Math.max(1, this.contentBytes))).append('\n')
+                    .append("   来源: ").append(content.url()).append('\n');
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 合并后的单条结果（去重键为 URL，缺 URL 时用标题+内容）。
+     */
+    private record SearchContentView(String title, String content, String url) {
     }
 }
