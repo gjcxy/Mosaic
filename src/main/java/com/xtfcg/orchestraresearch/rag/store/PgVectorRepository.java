@@ -70,6 +70,8 @@ public class PgVectorRepository {
                       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
                     )""", TABLE_CHUNKS, dims));
             jdbcTemplate.execute(StrUtil.format("""
+                    ALTER TABLE {} ADD COLUMN IF NOT EXISTS heading VARCHAR(512)""", TABLE_CHUNKS));
+            jdbcTemplate.execute(StrUtil.format("""
                     CREATE TABLE IF NOT EXISTS {} (
                       id BIGSERIAL PRIMARY KEY,
                       file_name VARCHAR(255) NOT NULL,
@@ -126,8 +128,8 @@ public class PgVectorRepository {
      */
     public int insertChunks(String sourceName, SourceType sourceType, String fileHash, List<ChunkWithVector> chunks) {
         var sql = StrUtil.format("""
-                INSERT INTO {} (source_name, source_type, file_hash, chunk_index, content, embedding)
-                VALUES (?, ?, ?, ?, ?, ?::vector)""", TABLE_CHUNKS);
+                INSERT INTO {} (source_name, source_type, file_hash, chunk_index, heading, content, embedding)
+                VALUES (?, ?, ?, ?, ?, ?, ?::vector)""", TABLE_CHUNKS);
         var name = StrUtil.truncateUtf8(sourceName, 255);
         var type = sourceType.name().toLowerCase(Locale.ROOT);
         var rows = jdbcTemplate.batchUpdate(sql, chunks, 50, (ps, c) -> {
@@ -135,8 +137,9 @@ public class PgVectorRepository {
             ps.setString(2, type);
             ps.setString(3, fileHash);
             ps.setInt(4, c.index());
-            ps.setString(5, c.text());
-            ps.setString(6, toVectorLiteral(c.vector()));
+            ps.setString(5, StrUtil.truncateUtf8(c.heading(), 512));
+            ps.setString(6, c.text());
+            ps.setString(7, toVectorLiteral(c.vector()));
         });
         // 带 batchSize 的重载返回 int[][]（外层为批次，内层为语句），累加得到总行数
         var count = 0;
@@ -189,14 +192,15 @@ public class PgVectorRepository {
         }
         // 占位符顺序：SELECT 向量(1) / WHERE 向量(2) / WHERE minScore(3) / ORDER 向量(4) / LIMIT(5)
         var sql = StrUtil.format("""
-                SELECT source_name, file_hash, chunk_index, content, 1 - (embedding <=> ?::vector) AS score
+                SELECT source_name, file_hash, chunk_index, heading, content, 1 - (embedding <=> ?::vector) AS score
                 FROM {} WHERE 1 - (embedding <=> ?::vector) >= ?
                 ORDER BY embedding <=> ?::vector LIMIT ?""", TABLE_CHUNKS);
         try {
             var lit = toVectorLiteral(query);
             return jdbcTemplate.query(sql, (rs, i) -> new VectorHit(
                     rs.getString("source_name"), rs.getString("file_hash"),
-                    rs.getInt("chunk_index"), rs.getString("content"), rs.getDouble("score")),
+                    rs.getInt("chunk_index"), rs.getString("heading"),
+                    rs.getString("content"), rs.getDouble("score")),
                     lit, lit, minScore, lit, topK);
         } catch (DataAccessException e) {
             log.warn("向量检索失败（降级返回空结果）: {}", e.getMessage());
@@ -321,14 +325,20 @@ public class PgVectorRepository {
     /**
      * 待入库的向量块：文本 + 嵌入向量
      */
-    public record ChunkWithVector(int index, String text, float[] vector) {
+    public record ChunkWithVector(int index, String text, String heading, float[] vector) {
+        public ChunkWithVector(int index, String text, float[] vector) {
+            this(index, text, "", vector);
+        }
     }
 
     /**
-     * 向量检索命中：来源文件名 + 块序号 + 内容 + 余弦相似度
+     * 向量检索命中：来源文件名 + 块序号 + 章节路径 + 内容 + 余弦相似度
      */
-    public record VectorHit(String sourceName, String fileHash, int chunkIndex,
+    public record VectorHit(String sourceName, String fileHash, int chunkIndex, String heading,
                             String text, double score) {
+        public VectorHit(String sourceName, String fileHash, int chunkIndex, String text, double score) {
+            this(sourceName, fileHash, chunkIndex, "", text, score);
+        }
     }
 
     /**

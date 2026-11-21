@@ -92,6 +92,16 @@ class HybridRetrieverTest {
     }
 
     @Test
+    void rrfKeepsHeadingFromFirstChannel() {
+        when(repository.searchSimilar(any(), anyInt(), anyDouble())).thenReturn(
+                List.of(new PgVectorRepository.VectorHit("来源.docx", "hash-v", 2, "## 节", "内容", 0.9)));
+
+        var hits = retriever.retrieve("查询", 3);
+
+        assertThat(hits.get(0).heading()).isEqualTo("## 节");
+    }
+
+    @Test
     void pgVectorUnavailableSkipsEmbeddingAndUsesFullTextOnly() {
         when(repository.isAvailable()).thenReturn(false);
         when(esRagSearchService.searchHits(any(), anyInt())).thenReturn(

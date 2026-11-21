@@ -59,7 +59,7 @@ class EsDocumentStoreTest {
     }
 
     private static PgVectorRepository.ChunkWithVector chunk(int index, String text) {
-        return new PgVectorRepository.ChunkWithVector(index, text, new float[]{0.1f, 0.2f});
+        return new PgVectorRepository.ChunkWithVector(index, text, "## 节", new float[]{0.1f, 0.2f});
     }
 
     @Test
@@ -72,9 +72,10 @@ class EsDocumentStoreTest {
         verify(indices).create(captor.capture());
         assertThat(captor.getValue().index()).isEqualTo("knowledge");
         var props = captor.getValue().mappings().properties();
-        assertThat(props).containsKeys("title", "content", "source_type", "file_hash", "chunk_index");
+        assertThat(props).containsKeys("title", "content", "heading", "source_type", "file_hash", "chunk_index");
         // 查询字段全文（text），元信息精确匹配（keyword）
         assertThat(props.get("title").text()).isNotNull();
+        assertThat(props.get("heading").text()).isNotNull();
         assertThat(props.get("source_type").keyword()).isNotNull();
         assertThat(props.get("chunk_index").integer()).isNotNull();
     }
@@ -110,6 +111,7 @@ class EsDocumentStoreTest {
         var doc = (Map<String, Object>) operations.get(0).index().document();
         assertThat(doc.get("title")).isEqualTo("知识库.docx");
         assertThat(doc.get("content")).isEqualTo("块0");
+        assertThat(doc.get("heading")).isEqualTo("## 节");
         // 小写：与 pgvector 写入同源（两通道按该字段过滤时必须能同时命中）
         assertThat(doc.get("source_type")).isEqualTo("builtin");
         assertThat(doc.get("file_hash")).isEqualTo("abc123");

@@ -84,6 +84,40 @@ class TextChunkerTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void legacyChunksCarryBlankHeading() {
+        var chunks = chunker.chunk("这是一个短文档。只有一句话。");
+        assertThat(chunks).hasSize(1);
+        assertThat(chunks.get(0).heading()).isEmpty();
+    }
+
+    @Test
+    void structuredSwitchOffKeepsLegacyChunking() {
+        var properties = new RagProperties();
+        var chunker = new TextChunker(properties);
+        var text = "# 文档\n正文一。## 第一节\n内容一。";
+
+        var chunks = chunker.chunk(text);
+
+        assertThat(chunks).hasSize(1);
+        assertThat(chunks.get(0).text()).contains("正文一。## 第一节");
+        assertThat(chunks.get(0).heading()).isEmpty();
+    }
+
+    @Test
+    void structuredSwitchOnSplitsAtHeading() {
+        var properties = new RagProperties();
+        properties.getChunking().setStructuredEnabled(true);
+        var chunker = new TextChunker(properties);
+        var text = "# 文档\n正文一。## 第一节\n内容一。";
+
+        var chunks = chunker.chunk(text);
+
+        assertThat(chunks).hasSize(2);
+        assertThat(chunks.get(0).heading()).isEqualTo("# 文档");
+        assertThat(chunks.get(1).heading()).isEqualTo("# 文档 > ## 第一节");
+    }
+
     private List<TextChunker.TextChunk> chunk(String text, int chunkSize, int overlap) {
         return chunker.chunk(text, chunkSize, overlap);
     }

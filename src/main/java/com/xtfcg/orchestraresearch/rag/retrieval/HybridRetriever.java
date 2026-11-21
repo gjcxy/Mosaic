@@ -81,11 +81,13 @@ public class HybridRetriever {
         Map<String, RrfEntry> fused = new LinkedHashMap<>();
         for (int i = 0; i < vectorHits.size(); i++) {
             var hit = vectorHits.get(i);
-            merge(fused, hit.fileHash(), hit.chunkIndex(), hit.text(), hit.sourceName(), i + 1, k);
+            merge(fused, hit.fileHash(), hit.chunkIndex(), hit.heading(), hit.text(),
+                    hit.sourceName(), i + 1, k);
         }
         for (int i = 0; i < fullTextHits.size(); i++) {
             var hit = fullTextHits.get(i);
-            merge(fused, hit.fileHash(), hit.chunkIndex(), hit.content(), hit.title(), i + 1, k);
+            merge(fused, hit.fileHash(), hit.chunkIndex(), hit.heading(), hit.content(),
+                    hit.title(), i + 1, k);
         }
 
         // 4. 确定性排序（融合分降序 → 最小名次升序 → 内容升序）
@@ -96,7 +98,7 @@ public class HybridRetriever {
                 .toList();
         // 5. 融合后精排再截断；精排异常/超时回退 RRF 顺序
         return reorder(query, ranked, topK).stream()
-                .map(e -> new RetrievalHit(e.title, e.fileHash, e.chunkIndex, e.content, e.score))
+                .map(e -> new RetrievalHit(e.title, e.fileHash, e.chunkIndex, e.heading, e.content, e.score))
                 .toList();
     }
 
@@ -137,7 +139,8 @@ public class HybridRetriever {
         int candidateLimit = Math.min(Math.max(1, config.getTopN()), ranked.size());
         var candidates = ranked.subList(0, candidateLimit);
         var documents = candidates.stream()
-                .map(e -> StrUtil.truncateUtf8(e.title + "\n" + e.content,
+                .map(e -> StrUtil.truncateUtf8(
+                        e.title + "\n" + (StrUtil.isBlank(e.heading) ? "" : e.heading + "\n") + e.content,
                         Math.max(1, config.getMaxDocChars())))
                 .toList();
         try {
@@ -168,11 +171,11 @@ public class HybridRetriever {
      * 单条命中并入融合表：内容归一化作键，首次出现记录标题与最小名次，同内容再次出现仅累计分。
      */
     private static void merge(Map<String, RrfEntry> fused, String fileHash, int chunkIndex,
-                              String content, String title, int rank, int k) {
+                              String heading, String content, String title, int rank, int k) {
         var key = normalize(content);
         var entry = fused.get(key);
         if (entry == null) {
-            fused.put(key, new RrfEntry(title, fileHash, chunkIndex,
+            fused.put(key, new RrfEntry(title, fileHash, chunkIndex, heading,
                     content, 1.0 / (k + rank), rank));
         } else {
             // 同内容已存在：各通道 rank 递增，此名次必然 ≥ 已有最小名次，仅累计 RRF 分
@@ -211,7 +214,7 @@ public class HybridRetriever {
                         .thenComparing(e -> e.hit.content()))
                 .limit(topK)
                 .map(e -> new RetrievalHit(e.hit.title(), e.hit.fileHash(), e.hit.chunkIndex(),
-                        e.hit.content(), e.score))
+                        e.hit.heading(), e.hit.content(), e.score))
                 .toList();
     }
 
@@ -227,6 +230,16 @@ public class HybridRetriever {
      */
     static String formatHit(String title, String content) {
         return "[文档] " + StrUtil.nullToEmpty(title) + "\n" + StrUtil.nullToEmpty(content);
+    }
+
+    /** 带章节路径的输出格式；heading 为空时保持旧格式。 */
+    static String formatHit(String title, String heading, String content) {
+        var safeHeading = StrUtil.nullToEmpty(heading).trim();
+        if (safeHeading.isEmpty()) {
+            return formatHit(title, content);
+        }
+        return "[文档] " + StrUtil.nullToEmpty(title) + "\n[章节] " + safeHeading + "\n"
+                + StrUtil.nullToEmpty(content);
     }
 
     /**
@@ -257,15 +270,17 @@ public class HybridRetriever {
         private final String title;
         private final String fileHash;
         private final int chunkIndex;
+        private final String heading;
         private final String content;
         private double score;
         private final int minRank;
 
-        private RrfEntry(String title, String fileHash, int chunkIndex,
+        private RrfEntry(String title, String fileHash, int chunkIndex, String heading,
                          String content, double score, int minRank) {
             this.title = title;
             this.fileHash = fileHash;
             this.chunkIndex = chunkIndex;
+            this.heading = heading;
             this.content = content;
             this.score = score;
             this.minRank = minRank;
@@ -284,8 +299,11 @@ public class HybridRetriever {
      * 融合命中：标题 + 来源文件指纹 + 块序号 + 内容 + RRF 融合分。
      * chunkKey 由文件指纹与块序号派生，避免与 fileHash 相邻的冗余字符串参数。
      */
-    public record RetrievalHit(String title, String fileHash, int chunkIndex,
+    public record RetrievalHit(String title, String fileHash, int chunkIndex, String heading,
                                String content, double score) {
+        public RetrievalHit(String title, String fileHash, int chunkIndex, String content, double score) {
+            this(title, fileHash, chunkIndex, "", content, score);
+        }
 
         public String chunkKey() {
             return HybridRetriever.chunkKey(fileHash, chunkIndex);

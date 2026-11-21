@@ -9,6 +9,7 @@ import co.elastic.clients.elasticsearch.core.bulk.BulkOperation;
 import co.elastic.clients.elasticsearch.core.bulk.IndexOperation;
 import co.elastic.clients.elasticsearch.indices.CreateIndexRequest;
 import co.elastic.clients.elasticsearch.indices.ExistsRequest;
+import co.elastic.clients.elasticsearch.indices.PutMappingRequest;
 import com.xtfcg.orchestraresearch.rag.SourceType;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,6 +42,7 @@ public class EsDocumentStore {
     /** 与 EsRagSearchService 的查询字段一致（multiMatch fields 列表） */
     private static final String FIELD_TITLE = "title";
     private static final String FIELD_CONTENT = "content";
+    private static final String FIELD_HEADING = "heading";
     private static final String FIELD_SOURCE_TYPE = "source_type";
     private static final String FIELD_FILE_HASH = "file_hash";
     private static final String FIELD_CHUNK_INDEX = "chunk_index";
@@ -75,6 +77,7 @@ public class EsDocumentStore {
             var doc = Map.<String, Object>of(
                     FIELD_TITLE, sourceName,
                     FIELD_CONTENT, chunk.text(),
+                    FIELD_HEADING, chunk.heading() == null ? "" : chunk.heading(),
                     // 小写：与 pgvector 写入同源（那边存 builtin/upload），
                     // 否则按 source_type 过滤时只会命中一个通道，静默漏数据
                     FIELD_SOURCE_TYPE, sourceType.name().toLowerCase(Locale.ROOT),
@@ -130,6 +133,7 @@ public class EsDocumentStore {
      */
     public synchronized void ensureIndex() throws IOException {
         if (client.indices().exists(ExistsRequest.of(r -> r.index(indexName))).value()) {
+            putHeadingMapping();
             return;
         }
         client.indices().create(CreateIndexRequest.of(r -> r
@@ -137,9 +141,17 @@ public class EsDocumentStore {
                 .mappings(m -> m
                         .properties(FIELD_TITLE, p -> p.text(t -> t))
                         .properties(FIELD_CONTENT, p -> p.text(t -> t))
+                        .properties(FIELD_HEADING, p -> p.text(t -> t))
                         .properties(FIELD_SOURCE_TYPE, p -> p.keyword(k -> k))
                         .properties(FIELD_FILE_HASH, p -> p.keyword(k -> k))
                         .properties(FIELD_CHUNK_INDEX, p -> p.integer(i -> i)))));
         log.info("已创建 ES 知识库索引: {}", indexName);
+    }
+
+    /** 旧索引补 heading mapping；已存在时为 no-op。 */
+    private void putHeadingMapping() throws IOException {
+        client.indices().putMapping(PutMappingRequest.of(r -> r
+                .index(indexName)
+                .properties(FIELD_HEADING, p -> p.text(t -> t))));
     }
 }

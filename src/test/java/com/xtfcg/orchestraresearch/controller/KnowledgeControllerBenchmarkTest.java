@@ -71,6 +71,16 @@ class KnowledgeControllerBenchmarkTest {
     }
 
     @Test
+    void hybridBenchmarkExposesHeading() {
+        when(hybridRetriever.retrieve("q", 3)).thenReturn(
+                List.of(new HybridRetriever.RetrievalHit("a.docx", "hash-a", 0, "## 节", "内容", 0.5)));
+
+        var hits = controller.benchmark("q", "hybrid", 3);
+
+        assertThat(hits.get(0).heading()).isEqualTo("## 节");
+    }
+
+    @Test
     void rewriteBenchmarkForcesQueryRewrite() {
         when(hybridRetriever.retrieveWithRewrite("q", 3, true)).thenReturn(
                 List.of(new HybridRetriever.RetrievalHit("a.docx", "hash-a", 1, "内容", 0.5)));

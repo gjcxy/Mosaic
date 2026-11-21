@@ -48,6 +48,16 @@ class EsRagSearchServiceTest {
         @SuppressWarnings("unchecked")
         Hit<Map<String, Object>> hit = mock(Hit.class);
         when(hit.source()).thenReturn(Map.of(
+                "title", title, "content", content, "heading", "## 节",
+                "file_hash", "hash-a", "chunk_index", 2));
+        when(hit.score()).thenReturn(score);
+        return hit;
+    }
+
+    private static Hit<Map<String, Object>> hitWithoutHeading(String title, String content, Double score) {
+        @SuppressWarnings("unchecked")
+        Hit<Map<String, Object>> hit = mock(Hit.class);
+        when(hit.source()).thenReturn(Map.of(
                 "title", title, "content", content, "file_hash", "hash-a", "chunk_index", 2));
         when(hit.score()).thenReturn(score);
         return hit;
@@ -64,6 +74,7 @@ class EsRagSearchServiceTest {
         assertThat(hits.get(0).content()).isEqualTo("内容A");
         assertThat(hits.get(0).fileHash()).isEqualTo("hash-a");
         assertThat(hits.get(0).chunkIndex()).isEqualTo(2);
+        assertThat(hits.get(0).heading()).isEqualTo("## 节");
         assertThat(hits.get(0).score()).isEqualTo(0.9);
         // score 为 null 时防御性取 0.0
         assertThat(hits.get(1).score()).isEqualTo(0.0);
@@ -71,11 +82,20 @@ class EsRagSearchServiceTest {
 
     @Test
     void searchKeepsLegacyFormat() throws IOException {
-        stubSearch(List.of(hit("文档A", "内容A", 0.9)));
+        stubSearch(List.of(hitWithoutHeading("文档A", "内容A", 0.9)));
 
         var results = service.search("关键词", 5);
 
         assertThat(results).containsExactly("[文档] 文档A\n内容A");
+    }
+
+    @Test
+    void searchFormatsHeadingWhenPresent() throws IOException {
+        stubSearch(List.of(hit("文档A", "内容A", 0.9)));
+
+        var results = service.search("关键词", 5);
+
+        assertThat(results).containsExactly("[文档] 文档A\n[章节] ## 节\n内容A");
     }
 
     @Test

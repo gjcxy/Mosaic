@@ -102,30 +102,30 @@ public class KnowledgeController {
                     ? pgVectorRepository.searchSimilar(embeddingService.embed(List.of(query)).get(0), top,
                             ragProperties.getHybrid().getVectorMinScore())
                     : List.<PgVectorRepository.VectorHit>of();
-            return hits.stream().map(h -> new BenchmarkHit(h.fileHash(), h.sourceName(), h.text(),
-                    h.score(), HybridRetriever.chunkKey(h.fileHash(), h.chunkIndex()))).toList();
+            return hits.stream().map(h -> new BenchmarkHit(h.fileHash(), h.sourceName(), h.heading(),
+                    h.text(), h.score(), HybridRetriever.chunkKey(h.fileHash(), h.chunkIndex()))).toList();
         }
         if ("es".equalsIgnoreCase(strategy)) {
             return esRagSearchService.searchHits(query, top).stream()
-                    .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.content(), h.score(),
+                    .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.heading(), h.content(), h.score(),
                             HybridRetriever.chunkKey(h.fileHash(), h.chunkIndex()))).toList();
         }
         if ("rewrite".equalsIgnoreCase(strategy)) {
             // 评测专用：强制走改写（不受生产开关影响）
             return hybridRetriever.retrieveWithRewrite(query, top, true).stream()
-                    .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.content(), h.score(),
+                    .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.heading(), h.content(), h.score(),
                             h.chunkKey())).toList();
         }
         return hybridRetriever.retrieve(query, top).stream()
-                .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.content(), h.score(),
+                .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.heading(), h.content(), h.score(),
                         h.chunkKey())).toList();
     }
 
     /**
      * 评测命中：来源文件指纹 + 标题 + 内容 + 通道得分 + 块级标识
      */
-    public record BenchmarkHit(String fileHash, String title, String content,
-                               double score, String chunkKey) {
+    public record BenchmarkHit(String fileHash, String title, String heading,
+                               String content, double score, String chunkKey) {
     }
 
     /**

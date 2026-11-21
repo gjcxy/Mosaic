@@ -27,6 +27,9 @@ public class TextChunker {
     }
 
     public List<TextChunk> chunk(String text) {
+        if (ragProperties.getChunking().isStructuredEnabled()) {
+            return StructuredChunker.chunk(text, ragProperties.getChunkSize(), ragProperties.getChunkOverlap());
+        }
         return chunk(text, ragProperties.getChunkSize(), ragProperties.getChunkOverlap());
     }
 
@@ -89,6 +92,9 @@ public class TextChunker {
     /**
      * 文本块
      */
-    public record TextChunk(int index, String text) {
+    public record TextChunk(int index, String text, String heading) {
+        public TextChunk(int index, String text) {
+            this(index, text, "");
+        }
     }
 }

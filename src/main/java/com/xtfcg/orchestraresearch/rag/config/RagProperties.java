@@ -37,6 +37,9 @@ public class RagProperties {
     /** 混合检索（pgvector 向量 + ES 全文）融合参数 */
     private Hybrid hybrid = new Hybrid();
 
+    /** 分块策略参数 */
+    private Chunking chunking = new Chunking();
+
     /** 知识库检索查询改写参数 */
     private Rewrite rewrite = new Rewrite();
 
@@ -60,6 +63,14 @@ public class RagProperties {
         private double vectorMinScore = 0.0;
         /** 融合后精排：开关关闭时行为与无 rerank 完全一致 */
         private Rerank rerank = new Rerank();
+    }
+
+    @Data
+    public static class Chunking {
+        /** 结构感知分块开关；关闭时保持 legacy 行为 */
+        private boolean structuredEnabled = false;
+        /** 生成嵌入时是否拼接标题路径 */
+        private boolean headingInEmbedding = true;
     }
 
     @Data

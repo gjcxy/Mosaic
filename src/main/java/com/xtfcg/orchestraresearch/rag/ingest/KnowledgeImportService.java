@@ -167,7 +167,7 @@ public class KnowledgeImportService {
 
             // 3. 分批嵌入 + 逐块语义去重（排除同文件，避免重叠分块自误伤）
             var accepted = new ArrayList<PgVectorRepository.ChunkWithVector>();
-            var texts = chunks.stream().map(TextChunker.TextChunk::text).toList();
+            var texts = chunks.stream().map(this::embeddingText).toList();
             int offset = 0;
             for (List<String> batch : ListUtil.partition(texts, Math.max(1, ragProperties.getEmbeddingBatchSize()))) {
                 List<float[]> vectors = embeddingService.embed(batch);
@@ -177,7 +177,8 @@ public class KnowledgeImportService {
                     if (maxScore >= ragProperties.getDedupThreshold()) {
                         task.getDedupedChunks().incrementAndGet();
                     } else {
-                        accepted.add(new PgVectorRepository.ChunkWithVector(chunk.index(), chunk.text(), vectors.get(i)));
+                        accepted.add(new PgVectorRepository.ChunkWithVector(
+                                chunk.index(), chunk.text(), chunk.heading(), vectors.get(i)));
                         task.getImportedChunks().incrementAndGet();
                     }
                 }
@@ -213,6 +214,15 @@ public class KnowledgeImportService {
             task.setFinishedAt(System.currentTimeMillis());
             inFlightHashes.remove(task.getFileHash());
         }
+    }
+
+    /** 嵌入文本：标题路径拼在正文前；关闭开关或标题为空时保持原文。 */
+    private String embeddingText(TextChunker.TextChunk chunk) {
+        var heading = StrUtil.nullToEmpty(chunk.heading()).strip();
+        if (!ragProperties.getChunking().isHeadingInEmbedding() || heading.isEmpty()) {
+            return chunk.text();
+        }
+        return heading + "\n" + chunk.text();
     }
 
     /**

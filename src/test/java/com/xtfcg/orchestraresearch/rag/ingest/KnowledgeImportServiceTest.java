@@ -91,6 +91,39 @@ class KnowledgeImportServiceTest {
     }
 
     @Test
+    void embeddingTextIncludesHeadingWhenEnabled() {
+        when(documentLoader.load(any(), anyString())).thenReturn(new DocumentLoader.DocumentContent("内容"));
+        when(textChunker.chunk(anyString())).thenReturn(List.of(
+                new TextChunker.TextChunk(0, "块0", "## 节")));
+        when(embeddingService.embed(anyList())).thenReturn(List.of(new float[]{0.1f}));
+        when(repository.maxSimilarity(any(), eq(HASH))).thenReturn(0.1);
+
+        service.submit("a.docx", BYTES, SourceType.UPLOAD);
+
+        @SuppressWarnings("unchecked")
+        var captor = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(embeddingService).embed(captor.capture());
+        assertThat(captor.getValue()).containsExactly("## 节\n块0");
+    }
+
+    @Test
+    void embeddingTextSkipsHeadingWhenDisabled() {
+        ragProperties.getChunking().setHeadingInEmbedding(false);
+        when(documentLoader.load(any(), anyString())).thenReturn(new DocumentLoader.DocumentContent("内容"));
+        when(textChunker.chunk(anyString())).thenReturn(List.of(
+                new TextChunker.TextChunk(0, "块0", "## 节")));
+        when(embeddingService.embed(anyList())).thenReturn(List.of(new float[]{0.1f}));
+        when(repository.maxSimilarity(any(), eq(HASH))).thenReturn(0.1);
+
+        service.submit("a.docx", BYTES, SourceType.UPLOAD);
+
+        @SuppressWarnings("unchecked")
+        var captor = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(embeddingService).embed(captor.capture());
+        assertThat(captor.getValue()).containsExactly("块0");
+    }
+
+    @Test
     void newFileRunsFullPipelineToSuccess() {
         when(documentLoader.load(any(), anyString())).thenReturn(new DocumentLoader.DocumentContent("内容"));
         when(textChunker.chunk(anyString())).thenReturn(List.of(

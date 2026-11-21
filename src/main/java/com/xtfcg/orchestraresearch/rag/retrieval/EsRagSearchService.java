@@ -25,6 +25,7 @@ public class EsRagSearchService implements RagSearchService {
 
     private static final String FIELD_TITLE = "title";
     private static final String FIELD_CONTENT = "content";
+    private static final String FIELD_HEADING = "heading";
 
     private final ElasticsearchClient client;
     private final String indexName;
@@ -38,7 +39,7 @@ public class EsRagSearchService implements RagSearchService {
     @Override
     public List<String> search(String query, int topK) {
         return searchHits(query, topK).stream()
-                .map(h -> HybridRetriever.formatHit(h.title(), h.content()))
+                .map(h -> HybridRetriever.formatHit(h.title(), h.heading(), h.content()))
                 .toList();
     }
 
@@ -54,7 +55,7 @@ public class EsRagSearchService implements RagSearchService {
             SearchRequest request = new SearchRequest.Builder()
                     .index(indexName)
                     .query(q -> q.multiMatch(MultiMatchQuery.of(m -> m
-                            .fields(List.of(FIELD_TITLE, FIELD_CONTENT))
+                            .fields(List.of(FIELD_TITLE, FIELD_CONTENT, FIELD_HEADING))
                             .query(query))))
                     .size(topK)
                     .build();
@@ -69,10 +70,11 @@ public class EsRagSearchService implements RagSearchService {
                 }
                 var title = source.getOrDefault(FIELD_TITLE, "").toString();
                 var content = source.getOrDefault(FIELD_CONTENT, "").toString();
+                var heading = source.getOrDefault(FIELD_HEADING, "").toString();
                 var fileHash = source.getOrDefault("file_hash", "").toString();
                 var chunkIndex = chunkIndexOf(source);
                 // score 防御性判空：无 sort 场景理论上有值，null 按 0.0 处理
-                results.add(new FullTextHit(title, fileHash, chunkIndex, content,
+                results.add(new FullTextHit(title, fileHash, chunkIndex, heading, content,
                         hit.score() == null ? 0.0 : hit.score()));
             }
             return results;
@@ -103,7 +105,10 @@ public class EsRagSearchService implements RagSearchService {
     /**
      * 全文检索命中：标题 + 块序号 + 内容 + ES 相关度分
      */
-    public record FullTextHit(String title, String fileHash, int chunkIndex,
+    public record FullTextHit(String title, String fileHash, int chunkIndex, String heading,
                               String content, double score) {
+        public FullTextHit(String title, String fileHash, int chunkIndex, String content, double score) {
+            this(title, fileHash, chunkIndex, "", content, score);
+        }
     }
 }
