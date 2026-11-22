@@ -2,10 +2,14 @@ package com.xtfcg.orchestraresearch.rag.store;
 import com.xtfcg.orchestraresearch.rag.config.VectorStoreConfig;
 import com.xtfcg.orchestraresearch.rag.config.RagProperties;
 import com.xtfcg.orchestraresearch.rag.SourceType;
+import com.xtfcg.orchestraresearch.rag.DocMetadata;
+import com.xtfcg.orchestraresearch.rag.SearchFilter;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -14,9 +18,13 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -90,6 +98,73 @@ class PgVectorRepositoryTest {
         assertThat(hits.get(0).score()).isEqualTo(0.95);
         // 参数顺序：向量字面量、minScore、向量字面量、topK
         verify(jdbcTemplate).query(anyString(), (RowMapper) any(), any(Object[].class));
+    }
+
+    @Test
+    void searchSimilarAppendsDomainAndDocTypeFilters() {
+        ReflectionTestUtils.setField(repository, "available", true);
+        when(jdbcTemplate.query(anyString(), (RowMapper) any(), any(Object[].class))).thenAnswer(inv -> {
+            var args = inv.getArguments();
+            var sql = (String) args[0];
+            assertThat(sql)
+                    .contains("AND domain = ?")
+                    .contains("AND doc_type = ?")
+                    .contains("ORDER BY embedding <=> ?::vector LIMIT ?");
+            // sql, mapper, lit, lit, minScore, domain, docType, lit, topK
+            assertThat(args).hasSize(9);
+            assertThat(args[5]).isEqualTo("ai_industry");
+            assertThat(args[6]).isEqualTo("report");
+            assertThat(args[8]).isEqualTo(3);
+            return List.of();
+        });
+
+        repository.searchSimilar(new float[]{0.1f}, 3, 0.35,
+                new SearchFilter("ai_industry", "report"));
+
+        verify(jdbcTemplate).query(anyString(), (RowMapper) any(), any(Object[].class));
+    }
+
+    @Test
+    void insertChunksWritesMetadataColumns() {
+        ReflectionTestUtils.setField(repository, "available", true);
+        when(jdbcTemplate.batchUpdate(anyString(), anyList(), anyInt(), any()))
+                .thenReturn(new int[][]{{1}});
+
+        repository.insertChunks("a.docx", SourceType.BUILTIN, "hash-a",
+                List.of(new PgVectorRepository.ChunkWithVector(0, "内容", new float[]{0.1f})),
+                new DocMetadata("ai_industry", "report"));
+
+        var sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).batchUpdate(sqlCaptor.capture(), anyList(), anyInt(), any());
+        assertThat(sqlCaptor.getValue()).contains("domain, doc_type");
+    }
+
+    @Test
+    void updateMetadataUpdatesChunksAndImportRecord() {
+        ReflectionTestUtils.setField(repository, "available", true);
+
+        repository.updateMetadata("hash-a", new DocMetadata("ai_industry", "report"));
+
+        var sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate, times(2)).update(sqlCaptor.capture(), any(), any(), any());
+        assertThat(sqlCaptor.getAllValues())
+                .anyMatch(s -> s.contains("knowledge_chunks SET domain"))
+                .anyMatch(s -> s.contains("knowledge_import_record SET domain"));
+    }
+
+    @Test
+    void countDocsByDomainMapsRows() {
+        ReflectionTestUtils.setField(repository, "available", true);
+        doAnswer(inv -> {
+            var handler = (RowCallbackHandler) inv.getArgument(1);
+            var rs = mock(ResultSet.class);
+            when(rs.getString(1)).thenReturn("ai_industry");
+            when(rs.getInt(2)).thenReturn(25);
+            handler.processRow(rs);
+            return null;
+        }).when(jdbcTemplate).query(anyString(), any(RowCallbackHandler.class));
+
+        assertThat(repository.countDocsByDomain()).containsEntry("ai_industry", 25);
     }
 
     @Test
