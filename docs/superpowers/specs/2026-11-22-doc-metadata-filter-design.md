@@ -138,7 +138,7 @@ public record DocMetadata(String domain, String docType) {
 
 ### 6.1 SearchFilter
 
-新增 `com.xtfcg.orchestraresearch.rag.retrieval.SearchFilter`：
+新增 `com.xtfcg.orchestraresearch.rag.SearchFilter`（放 `rag` 根包，避免 `rag.store` 与 `rag.retrieval` 相互依赖）：
 
 ```java
 public record SearchFilter(String domain, String docType) {
@@ -228,7 +228,7 @@ xtfcg:
 - `KnowledgeControllerBenchmarkTest`：可选 filter 参数透传；不传保持原行为。
 
 **验收**
-1. 启动后标签分布：`ai_industry/report 25`、`ai_agent/paper 1`、`ai_product/product 1`、`engineering/spec 1`、`ai_rag/guide 1`、`general/upload 1`（测试文档按上传默认）。
+1. 启动后标签分布：`ai_industry/report 25`、`ai_agent/paper 1`、`ai_product/product 1`、`engineering/spec 1`、`ai_rag/guide 1`、`general/other 1`（存量测试文档走上传通道、不参与内置回填，保持列默认；新上传未带标签才写入 `general/upload`）。
 2. 不带过滤的 52 题 benchmark 与 P1-4 基线一致。
 3. `domain=ai_industry` 下逐题检查 top-5 无越域文档；gold 仅含 `AI_industry_trend_2026.docx` 的单域题仍可命中（跨域题不纳入本项）。
 4. 生产 `/knowledge/search?q=rag` 不再返回 Tavily / 产品 / Spring 文档。
@@ -239,7 +239,7 @@ xtfcg:
 | 文件 | 改动 |
 |---|---|
 | `rag/DocMetadata.java` | 新增 record 与默认值/校验 |
-| `rag/retrieval/SearchFilter.java` | 新增 record |
+| `rag/SearchFilter.java` | 新增 record |
 | `rag/ingest/KnowledgeMetadataLoader.java` | 新增 metadata.yaml 加载器 |
 | `rag/config/RagProperties.java` | 新增 `Retrieval` 嵌套配置 |
 | `rag/store/PgVectorRepository.java` | DDL、插入列、过滤 WHERE、updateMetadata、countByDomain、ImportRecord/查询更新 |
