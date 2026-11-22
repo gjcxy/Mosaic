@@ -899,7 +899,7 @@ git commit -m "feat(rag): pgvector 文档标签与过滤"
         assertThat(request.refresh()).isTrue();
         assertThat(request.query().term().field()).isEqualTo("file_hash");
         assertThat(request.query().term().value().stringValue()).isEqualTo("abc123");
-        assertThat(request.script().inline().source()).contains("ctx._source.domain");
+        assertThat(request.script().source()).contains("ctx._source.domain");
     }
 ```
 
@@ -1012,11 +1012,11 @@ import com.xtfcg.orchestraresearch.rag.DocMetadata;
                 .index(indexName)
                 .refresh(true)
                 .query(q -> q.term(t -> t.field(FIELD_FILE_HASH).value(fileHash)))
-                .script(s -> s.inline(i -> i
+                .script(s -> s
                         .source("ctx._source.domain = params.domain; ctx._source.doc_type = params.doc_type")
                         .params(Map.of(
                                 "domain", JsonData.of(meta.domain()),
-                                "doc_type", JsonData.of(meta.docType()))))));
+                                "doc_type", JsonData.of(meta.docType())))));
         var updated = response.updated() == null ? 0L : response.updated();
         log.info("ES 标签回填 index={} fileHash={} updated={}", indexName, fileHash, updated);
         return updated;

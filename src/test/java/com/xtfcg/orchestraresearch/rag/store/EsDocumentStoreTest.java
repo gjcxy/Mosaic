@@ -5,10 +5,13 @@ import co.elastic.clients.elasticsearch.core.BulkRequest;
 import co.elastic.clients.elasticsearch.core.BulkResponse;
 import co.elastic.clients.elasticsearch.core.DeleteByQueryRequest;
 import co.elastic.clients.elasticsearch.core.DeleteByQueryResponse;
+import co.elastic.clients.elasticsearch.core.UpdateByQueryRequest;
+import co.elastic.clients.elasticsearch.core.UpdateByQueryResponse;
 import co.elastic.clients.elasticsearch.indices.CreateIndexRequest;
 import co.elastic.clients.elasticsearch.indices.ElasticsearchIndicesClient;
 import co.elastic.clients.elasticsearch.indices.ExistsRequest;
 import co.elastic.clients.transport.endpoints.BooleanResponse;
+import com.xtfcg.orchestraresearch.rag.DocMetadata;
 import com.xtfcg.orchestraresearch.rag.SourceType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,12 +75,15 @@ class EsDocumentStoreTest {
         verify(indices).create(captor.capture());
         assertThat(captor.getValue().index()).isEqualTo("knowledge");
         var props = captor.getValue().mappings().properties();
-        assertThat(props).containsKeys("title", "content", "heading", "source_type", "file_hash", "chunk_index");
+        assertThat(props).containsKeys("title", "content", "heading", "source_type", "file_hash",
+                "chunk_index", "domain", "doc_type");
         // 查询字段全文（text），元信息精确匹配（keyword）
         assertThat(props.get("title").text()).isNotNull();
         assertThat(props.get("heading").text()).isNotNull();
         assertThat(props.get("source_type").keyword()).isNotNull();
         assertThat(props.get("chunk_index").integer()).isNotNull();
+        assertThat(props.get("domain").keyword()).isNotNull();
+        assertThat(props.get("doc_type").keyword()).isNotNull();
     }
 
     @Test
@@ -116,8 +122,48 @@ class EsDocumentStoreTest {
         assertThat(doc.get("source_type")).isEqualTo("builtin");
         assertThat(doc.get("file_hash")).isEqualTo("abc123");
         assertThat(doc.get("chunk_index")).isEqualTo(0);
+        // 4 参重载走默认标签
+        assertThat(doc.get("domain")).isEqualTo("general");
+        assertThat(doc.get("doc_type")).isEqualTo("other");
         // 写入前懒建索引
         verify(indices).create(any(CreateIndexRequest.class));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void saveChunksWritesMetadataFields() throws IOException {
+        stubIndexMissing();
+        BulkResponse response = okResponse();
+        when(client.bulk(any(BulkRequest.class))).thenReturn(response);
+
+        store.saveChunks("知识库.docx", SourceType.BUILTIN, "abc123",
+                List.of(chunk(0, "块0")), new DocMetadata("ai_industry", "report"));
+
+        var captor = ArgumentCaptor.forClass(BulkRequest.class);
+        verify(client).bulk(captor.capture());
+        var doc = (Map<String, Object>) captor.getValue().operations().get(0).index().document();
+        assertThat(doc.get("domain")).isEqualTo("ai_industry");
+        assertThat(doc.get("doc_type")).isEqualTo("report");
+    }
+
+    @Test
+    void updateMetadataUsesUpdateByQueryAndRefresh() throws IOException {
+        stubIndexExists();
+        var response = mock(UpdateByQueryResponse.class);
+        when(response.updated()).thenReturn(3L);
+        when(client.updateByQuery(any(UpdateByQueryRequest.class))).thenReturn(response);
+
+        var updated = store.updateMetadata("abc123", new DocMetadata("ai_industry", "report"));
+
+        assertThat(updated).isEqualTo(3L);
+        var captor = ArgumentCaptor.forClass(UpdateByQueryRequest.class);
+        verify(client).updateByQuery(captor.capture());
+        var request = captor.getValue();
+        assertThat(request.index()).containsExactly("knowledge");
+        assertThat(request.refresh()).isTrue();
+        assertThat(request.query().term().field()).isEqualTo("file_hash");
+        assertThat(request.query().term().value().stringValue()).isEqualTo("abc123");
+        assertThat(request.script().source()).contains("ctx._source.domain");
     }
 
     @Test
