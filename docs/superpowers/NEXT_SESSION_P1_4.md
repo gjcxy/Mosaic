@@ -1,46 +1,88 @@
-# 下次会话入口（P1-4 完成后）
+# 下次会话入口（P1-4 已完成，下一项 P1-5）
 
 > 最后更新：2026-11-23
-> 分支：`refactor/memory-api-packages`（本地提交 `e04f93f`，**未 push**）
-> 当前状态：P0-0 → P0-3、P1-1、P1-2、P1-3、P1-4 已完成（含文档标签与检索过滤）；默认 `vector-min-score=0.35`、`per-channel-multiplier=4`、`retrieval.domain=ai_industry`，rerank / 改写 / 结构化分块关闭；运行库为 legacy 分块 **30 篇 / 36 块**。
-> 一句话入口：新会话先说「继续召回优化」，先读本文件与进度记忆。
+> 分支：`refactor/memory-api-packages`（最新本地提交 `1d59990`，**未 push**）
+> 当前状态：P0-0 → P0-3、P1-1 → P1-4 全部完成；默认 `vector-min-score=0.35`、`per-channel-multiplier=4`、`retrieval.domain=ai_industry`，rerank / 改写 / 结构化分块关闭；运行库为 legacy 分块 **30 篇 / 36 块**。
+> 一句话入口：新会话说「继续召回优化 P1-5」，先按 0.1 读文档、按 0.2 做环境准备。
 
-## 0. 新会话读取顺序
+## 0. 下次会话开始前（先读 / 先做）
+
+### 0.1 必读文档（按顺序）
 
 1. `README.md` —— 项目全貌、模块划分、默认配置与已知约束。
-2. 本文件 —— 当前状态、P1-4 结论、下一项起步信息、环境/命令/陷阱。
+2. 本文件 —— 当前状态、今天结论、P1-5 起步信息、环境/命令/陷阱。
 3. 持久记忆 `recall-optimization-progress.md`（配合 `MEMORY.md` 索引）—— 进度、默认配置、未提交项。
-4. `docs/superpowers/P1_4_KB_NOISE.md` —— 扩库、min-score、multiplier、结构化复测的数据与结论。
-5. `docs/superpowers/P1_2_CHUNKING.md` —— P1-2 分块实现与 A/B 细节。
-6. `docs/superpowers/RECALL_ISSUE.md` 顶部进度块 —— 召回问题全史。
-7. 按任务选读：`P0_1_BENCHMARK.md`、`P0_2_CANDIDATE_POOL.md`、`P0_3_QUERY_RULES.md`、`P1_3_RERANK.md`、`P1_1_QUERY_REWRITE.md`。
-8. 写代码前再看 `HELP.md` 与相关记忆：`targeted-tests-only`、`pgvector-docker-port-conflict`、`elasticsearch-instance-swap`、`concise-comments-and-commits`。
+4. `docs/superpowers/P1_4_KB_NOISE.md` 第 8 节 —— 文档标签与检索过滤的数据与结论。
+5. 标签方案（本轮已落地，改检索前先看）：
+   - `docs/superpowers/specs/2026-11-22-doc-metadata-filter-design.md`
+   - `docs/superpowers/plans/2026-11-22-doc-metadata-filter.md`
+6. 按任务选读：`P1_2_CHUNKING.md`、`RECALL_ISSUE.md` 顶部进度块、`P0_1_BENCHMARK.md`、`P0_2_CANDIDATE_POOL.md`、`P0_3_QUERY_RULES.md`、`P1_1_QUERY_REWRITE.md`、`P1_3_RERANK.md`。
+7. 写代码前再看 `HELP.md` 与相关记忆：`targeted-tests-only`、`pgvector-docker-port-conflict`、`elasticsearch-instance-swap`、`concise-comments-and-commits`。
 
-## 1. P1-4 已完成
+### 0.2 环境准备与对齐
 
-**提交**：`f9baaa3`（扩库 + min-score）、`7254cac` → `e04f93f`（文档标签与检索过滤，8 个提交），本地未 push。
+```bash
+# 1) 基础设施
+docker ps --format '{{.Names}}\t{{.Ports}}'          # 期望 orchestra :5433
+curl -s http://127.0.0.1:9201/knowledge/_count        # 期望 36
+"/d/Redis-x64-5.0.14.1/redis-cli.exe" -a 123456 ping  # PONG
 
-**代码/配置**
-- 24 篇 AI 产业研究合成文档加入 `src/main/resources/knowledge-base/`（md，生成脚本 `benchmark/p1_4/generate_kb_docs.py`）。
-- `RagProperties` 与 `application.yaml` 的 `vector-min-score` 均改为 **0.35**。
-- 无其他召回链路改动；`per-channel-multiplier` 保持 4，`structured-enabled=false`，`heading-in-embedding=true`。
+# 2) 环境变量（新终端需重新设置）
+#    ZHIPU_API_KEY / DASH_SCOPE_API_KEY / TAVILY_API_KEY
 
-**关键结论**
-- `vector-min-score=0.75` 不可行：当前 embedding 下 gold 相似度最高 0.660、中位数 0.482；0.75 会清空向量通道。阈值绑定模型，换 embedding 必须重标定。
-- 0.35 实测（连续两次一致）：R@3 94.2% / R@5 100% / P@3 36.5% / MRR 0.789 / NDCG 0.824；相对 0 阈值 +1.9pp / +3.8pp / +1.2pp / +0.027 / +0.035。唯一回归 C2。
-- multiplier 6 无收益（R@3 -1.9pp），保持 4。
-- 扩库后 structured 42 块 vs legacy 36 块；公平 A/B（min-score=0，文档级）hybrid R@3 92.3% vs 94.2%、MRR 0.861 vs 0.902、NDCG 0.867 vs 0.896，**仍无提升，保持默认关闭**。
+# 3) 启动应用（默认 legacy + min-score 0.35 + retrieval.domain=ai_industry）
+./mvnw spring-boot:run -Dspring-boot.run.jvmArguments=-Xmx1024m
 
-**文档标签与检索过滤（已实现）**
-- pgvector 两表与 ES 增加 `domain` / `doc_type`；内置标签来自 `knowledge-base/metadata.yaml`，上传可选表单字段，默认 `general/upload`。
-- 启动只回填标签、不重导；生产检索 `retrieval.domain=ai_industry`，benchmark 默认不过滤、可显式传 `domain` / `docType`。
-- 验收：52 题 `ai_industry` 过滤 top-5 越域命中 **0**；无过滤 R@3/R@5 与改动前一致；生产 `/knowledge/search` 不再返回 Tavily/产品/Spring 文档。
-- 91 个定向测试通过；报告见 `P1_4_KB_NOISE.md` 第 8 节。
+# 4) 等日志出现「知识库域分布」，期望：
+#    ai_industry=25, ai_agent=1, ai_product=1, ai_rag=1, engineering=1, general=1
 
-**产物**
-- 报告：`docs/superpowers/P1_4_KB_NOISE.md`
-- 脚本：`benchmark/p1_4/{generate_kb_docs,analyze_min_score,simulate_min_score,compare_runs}.py`
-- 结果：`benchmark/p1_4/` 下各 `*_result_run*.json/md`、`*_compare_report.md`、`min_score_*.json`、`kb_chunks_*.json`、日志。
+# 5) 基线对齐
+PYTHONIOENCODING=utf-8 python -X utf8 benchmark/run_benchmark.py
+#    期望 hybrid R@3 94.2% / R@5 100% / P@3 35.3-35.9% / MRR 0.787 / NDCG 0.821-0.822
+
+# 6) 生产域隔离检查
+PYTHONIOENCODING=utf-8 python -X utf8 benchmark/p1_4/check_domain_filter.py
+#    期望 越域命中: 0
+```
+
+**跑 Maven 测试前先停 :8090 对应 Java 进程**（`target` 争用会卡住）。
+
+### 0.3 一句话状态
+
+P1-4 已全部收尾：扩库 30 篇/36 块、min-score 0.35、multiplier 保持 4、结构化分块仍关闭、文档 domain/doc_type 标签与生产域过滤已落地。下一步是 P1-5 覆盖度跟踪。
+
+## 1. 今天完成情况（2026-11-22 ~ 11-23）
+
+### 1.1 P1-4 扩库与调参
+
+- 扩库：24 篇 AI 产业研究合成 md 加入 `src/main/resources/knowledge-base/`，运行库 30 篇/36 块；原 12 块 chunkKey 不变，题库 gold 无需重映射。提交 `f9baaa3`。
+- `vector-min-score`：0.75 不可行（gold 相似度最高 0.660、中位数 0.482），按分布定为 **0.35**。实测连续两次一致：R@3 94.2% / R@5 100% / P@3 36.5% / MRR 0.789 / NDCG 0.824；相对 0 阈值 +1.9pp / +3.8pp / +1.2pp / +0.027 / +0.035。
+- multiplier 4 vs 6：6 无收益（R@3 -1.9pp），保持 4。
+- 结构化分块复测：42 块 vs legacy 36；公平 A/B（min-score=0，文档级）hybrid R@3 92.3% vs 94.2%、MRR 0.861 vs 0.902、NDCG 0.867 vs 0.896，**仍无提升，保持默认关闭**。
+
+### 1.2 文档标签与检索过滤（提交 `7254cac` → `1d59990`）
+
+- pgvector 两表与 ES 增加 `domain` / `doc_type`；内置标签来自 `knowledge-base/metadata.yaml`；上传可选 `domain` / `docType`，默认 `general/upload`。
+- 启动对 SUCCESS 内置文档只回填标签（pgvector UPDATE + ES `update_by_query`），不重导、不重新嵌入。
+- `SearchFilter` 下推到 pgvector SQL WHERE 与 ES `bool.filter`；生产 `HybridRagSearchService` 读取 `retrieval.domain=ai_industry`；`/knowledge/benchmark` 默认不过滤，可显式传 `domain` / `docType`。
+- 91 个定向测试全部通过。
+- 设计/计划：`specs/2026-11-22-doc-metadata-filter-design.md`、`plans/2026-11-22-doc-metadata-filter.md`。
+
+### 1.3 验收结果
+
+- 标签分布：`ai_industry` 25 篇/26 块、`ai_agent` 1/2、`ai_product` 1/2、`ai_rag` 1/2、`engineering` 1/3、`general` 1/1（存量测试文档）。
+- 无过滤基线：R@3 94.2% / R@5 100% 与改动前一致；P@3 35.3%–35.9%、MRR 0.787、NDCG 0.821–0.822，差异来自 top-5 名次抖动（S10 掉出 top-3），无 Recall 回归。
+- `ai_industry` 过滤：52 题 top-5 **越域命中 0**；AI 产业单域题 top-3 命中 8/9，未命中的 S3 是既有难例（投融资/区域/人才文档抢位），命中均在域内。
+- 生产 `/knowledge/search`：`Spring Boot` 查询为空；`rag` / `Tavily` 只返回 `ai_industry` 文档。
+
+### 1.4 需要注意的点
+
+1. **min-score 与 embedding 模型强绑定**：0.35 只对当前 `qwen3.7-text-embedding-flash` 有效；换模型先跑 `analyze_min_score.py` 重标定。
+2. **标签与生产域必须匹配**：`metadata.yaml` 的 domain 与 `retrieval.domain` 不一致时生产查不到文档；缺失/非法 metadata 回退 `general/other`，启动摘要会告警。
+3. **存量上传文档不参与内置回填**：列默认 `general/other`，已排除在生产域外；新上传未带标签为 `general/upload`。
+4. **ES 里存量测试文档没有 domain 字段**（update_by_query 只覆盖内置文档），落在 missing 桶，属预期。
+5. **P@3/MRR/NDCG 的小幅差异是名次抖动**，不是召回回归；以后对比优先看 R@3/R@5 与逐题命中。
+6. `application.yaml` 仍有其他未提交运行配置（模型切换、timeoutMs、sectioned-enabled、upload-dir 等）；`vector-min-score`、`retrieval` 两行已提交。
 
 ## 2. 当前环境与基线
 
@@ -48,7 +90,7 @@
 - pgvector 容器 `orchestra` :5433：**30 篇 / 36 块**（5 篇 docx + 24 篇合成 md + 1 篇测试 md）。
 - ES 8.13.4 :9201：`knowledge` 索引 36 条；health DOWN/503 是客户端 8.18.8 与服务端字段不兼容的已知问题，检索正常。
 - Redis :6379 db=2。
-- 应用 :8090 当前运行中（默认 legacy + min-score 0.35）。
+- 应用 :8090 当前运行中（默认 legacy + min-score 0.35 + `retrieval.domain=ai_industry`）。
 
 ### 基线（52 题，块级 gold，legacy 36 块，min-score 0.35）
 
@@ -59,7 +101,6 @@
 | es | 88.5% | 94.2% | 34.0% | 0.796 | 0.809 |
 | rewrite（强制，评测专用） | 96.2% | 98.1% | 36.5%–37.2% | 0.780–0.793 | 0.814–0.823 |
 
-标签回填后 P@3/MRR/NDCG 有 top-5 名次抖动（S10 掉出 top-3），R@3/R@5 与 P1-4 基线一致。
 `min-score=0` 对照：hybrid R@3 92.3% / R@5 96.2% / P@3 35.3% / MRR 0.762 / NDCG 0.789。
 文档级（legacy 36，min-score 0.35）：hybrid R@3 96.2% / P@3 37.8% / MRR 0.925 / NDCG 0.924。
 
@@ -78,26 +119,25 @@ docker ps --format '{{.Names}}\t{{.Ports}}'          # 期望 orchestra :5433
 curl -s http://127.0.0.1:9201/knowledge/_count        # 期望 36
 "/d/Redis-x64-5.0.14.1/redis-cli.exe" -a 123456 ping  # PONG
 
-# 应用（默认 legacy + min-score 0.35）
+# 应用
 ./mvnw spring-boot:run -Dspring-boot.run.jvmArguments=-Xmx1024m
 
 # 基线校验
 PYTHONIOENCODING=utf-8 python -X utf8 benchmark/validate_questions.py
 PYTHONIOENCODING=utf-8 python -X utf8 benchmark/run_benchmark.py
-# 期望 hybrid 94.2% / 36.5% / MRR 0.789 / NDCG 0.824
 
-# 相似度分布（标定 min-score）
-PYTHONIOENCODING=utf-8 python -X utf8 benchmark/p1_4/analyze_min_score.py
-
-# 两次结果对比
-PYTHONIOENCODING=utf-8 python -X utf8 benchmark/p1_4/compare_runs.py <before.json> <after.json>
-
-# 按域隔离检查（生产域 ai_industry；期望越域命中 0）
+# 按域隔离检查
 PYTHONIOENCODING=utf-8 python -X utf8 benchmark/p1_4/check_domain_filter.py
 
 # 带标签上传（domain/docType 可选，未传默认 general/upload）
 curl -X POST http://localhost:8090/knowledge/upload \
   -F "file=@a.md" -F "domain=ai_industry" -F "docType=report"
+
+# 两次结果对比
+PYTHONIOENCODING=utf-8 python -X utf8 benchmark/p1_4/compare_runs.py <before.json> <after.json>
+
+# 相似度分布（标定 min-score）
+PYTHONIOENCODING=utf-8 python -X utf8 benchmark/p1_4/analyze_min_score.py
 
 # 结构化复测（破坏性；做完必须恢复 legacy）
 python -X utf8 benchmark/p1_2/reimport.py wipe
@@ -132,10 +172,8 @@ cp benchmark/p1_4/benchmark_questions_legacy.json benchmark/benchmark_questions.
 
 ## 6. 未提交/未跟踪
 
-- `src/main/resources/application.yaml`：仅剩运行配置（模型切换、timeoutMs、sectioned-enabled、upload-dir 等）与本次新增的 `retrieval.domain: ai_industry`（该行尚未单独提交）；`vector-min-score=0.35` 已随 `f9baaa3` 提交。
-- `benchmark/p1_4/check_domain_filter.py` 与 `docs/superpowers/P1_4_KB_NOISE.md`、`NEXT_SESSION_P1_4.md` 的本次更新尚未提交（Task 9 文档提交）。
-- `benchmark/p1_4/`：快照、结果、日志仍为未跟踪产物；标签功能代码与测试已在 `7254cac` → `e04f93f` 提交。
-- `src/main/resources/knowledge-base/metadata.yaml` 已随 Task 2 提交。
+- `src/main/resources/application.yaml`：仅剩之前的运行配置（模型切换、timeoutMs、sectioned-enabled、upload-dir 等）；`vector-min-score=0.35`（`f9baaa3`）与 `retrieval.domain`（`1d59990`）已提交。
+- `benchmark/p1_4/`：快照、结果、日志仍为未跟踪产物；脚本与 `check_domain_filter.py` 已提交。
 - `README.md`、`docs/superpowers/STATUS.md`、`docs/superpowers/P1_2_CHUNKING.md`、`NEXT_SESSION_P1_2.md`：之前的未提交改动。
 - `benchmark/p0_0/`、`p0_2/`（部分）、`p0_3/`（部分）、`p1_1/`、`p1_3/`、`p1_2/` 原始产物；`ws_research_capture.py`、`docs/index.html`、`REPAIR.md` 等。
 
