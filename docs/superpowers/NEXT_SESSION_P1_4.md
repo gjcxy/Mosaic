@@ -1,0 +1,139 @@
+# 下次会话入口（P1-4 完成后）
+
+> 最后更新：2026-11-22
+> 分支：`refactor/memory-api-packages`（**未 push**）
+> 当前状态：P0-0 → P0-3、P1-1、P1-2、P1-3、P1-4 已完成；默认 `vector-min-score=0.35`、`per-channel-multiplier=4`，rerank / 改写 / 结构化分块关闭；运行库为 legacy 分块 **30 篇 / 36 块**。
+> 一句话入口：新会话先说「继续召回优化」，先读本文件与进度记忆。
+
+## 0. 新会话读取顺序
+
+1. `README.md` —— 项目全貌、模块划分、默认配置与已知约束。
+2. 本文件 —— 当前状态、P1-4 结论、下一项起步信息、环境/命令/陷阱。
+3. 持久记忆 `recall-optimization-progress.md`（配合 `MEMORY.md` 索引）—— 进度、默认配置、未提交项。
+4. `docs/superpowers/P1_4_KB_NOISE.md` —— 扩库、min-score、multiplier、结构化复测的数据与结论。
+5. `docs/superpowers/P1_2_CHUNKING.md` —— P1-2 分块实现与 A/B 细节。
+6. `docs/superpowers/RECALL_ISSUE.md` 顶部进度块 —— 召回问题全史。
+7. 按任务选读：`P0_1_BENCHMARK.md`、`P0_2_CANDIDATE_POOL.md`、`P0_3_QUERY_RULES.md`、`P1_3_RERANK.md`、`P1_1_QUERY_REWRITE.md`。
+8. 写代码前再看 `HELP.md` 与相关记忆：`targeted-tests-only`、`pgvector-docker-port-conflict`、`elasticsearch-instance-swap`、`concise-comments-and-commits`。
+
+## 1. P1-4 已完成
+
+**代码/配置**
+- 24 篇 AI 产业研究合成文档加入 `src/main/resources/knowledge-base/`（md，生成脚本 `benchmark/p1_4/generate_kb_docs.py`）。
+- `RagProperties` 与 `application.yaml` 的 `vector-min-score` 均改为 **0.35**。
+- 无其他召回链路改动；`per-channel-multiplier` 保持 4，`structured-enabled=false`，`heading-in-embedding=true`。
+
+**关键结论**
+- `vector-min-score=0.75` 不可行：当前 embedding 下 gold 相似度最高 0.660、中位数 0.482；0.75 会清空向量通道。阈值绑定模型，换 embedding 必须重标定。
+- 0.35 实测（连续两次一致）：R@3 94.2% / R@5 100% / P@3 36.5% / MRR 0.789 / NDCG 0.824；相对 0 阈值 +1.9pp / +3.8pp / +1.2pp / +0.027 / +0.035。唯一回归 C2。
+- multiplier 6 无收益（R@3 -1.9pp），保持 4。
+- 扩库后 structured 42 块 vs legacy 36 块；公平 A/B（min-score=0，文档级）hybrid R@3 92.3% vs 94.2%、MRR 0.861 vs 0.902、NDCG 0.867 vs 0.896，**仍无提升，保持默认关闭**。
+
+**产物**
+- 报告：`docs/superpowers/P1_4_KB_NOISE.md`
+- 脚本：`benchmark/p1_4/{generate_kb_docs,analyze_min_score,simulate_min_score,compare_runs}.py`
+- 结果：`benchmark/p1_4/` 下各 `*_result_run*.json/md`、`*_compare_report.md`、`min_score_*.json`、`kb_chunks_*.json`、日志。
+
+## 2. 当前环境与基线
+
+### 基础设施
+- pgvector 容器 `orchestra` :5433：**30 篇 / 36 块**（5 篇 docx + 24 篇合成 md + 1 篇测试 md）。
+- ES 8.13.4 :9201：`knowledge` 索引 36 条；health DOWN/503 是客户端 8.18.8 与服务端字段不兼容的已知问题，检索正常。
+- Redis :6379 db=2。
+- 应用 :8090 当前运行中（默认 legacy + min-score 0.35）。
+
+### 基线（52 题，块级 gold，legacy 36 块，min-score 0.35）
+
+| 策略 | R@3 | R@5 | P@3 | MRR@5 | NDCG@5 |
+|---|---:|---:|---:|---:|---:|
+| hybrid | 94.2% | 100.0% | 36.5% | 0.789 | 0.824 |
+| vector | 92.3% | 92.3% | 35.3% | 0.737 | 0.750 |
+| es | 88.5% | 94.2% | 34.0% | 0.775 | 0.790 |
+| rewrite（强制，评测专用） | 96.2% | 98.1% | 36.5% | 0.793 | 0.828 |
+
+`min-score=0` 对照：hybrid R@3 92.3% / R@5 96.2% / P@3 35.3% / MRR 0.762 / NDCG 0.789。
+文档级（legacy 36，min-score 0.35）：hybrid R@3 96.2% / P@3 37.8% / MRR 0.925 / NDCG 0.924。
+
+## 3. 下一项建议
+
+1. **文档领域/类型标签（P1-4 第 3 步）**：给 pgvector/ES 增加 `domain` / `doc_type` 元数据，RagTool 支持按任务域过滤；先出设计再写代码。目标是把 benchmark 专用/无关文档挡在生产检索之外。
+2. **P1-5 覆盖度跟踪代码化**：`coveredDimensions`、重复 query 拒绝。
+3. **P2-1 RRF k 网格搜索**：40/60/80，以 MRR/NDCG 为主指标；注意当前基线已受扩库影响，需重新算理论上限。
+4. 可选：P1-1 prompt few-shot 调优、P1-3b RRF+精排加权融合、P1-2b 小块合并/父子双层。
+5. 清理无关文档只能在标签方案或题库重写后做；5 篇原内置文档仍是 benchmark gold，不能直接删。
+
+## 4. 必备命令
+
+```bash
+# 基础设施
+docker ps --format '{{.Names}}\t{{.Ports}}'          # 期望 orchestra :5433
+curl -s http://127.0.0.1:9201/knowledge/_count        # 期望 36
+"/d/Redis-x64-5.0.14.1/redis-cli.exe" -a 123456 ping  # PONG
+
+# 应用（默认 legacy + min-score 0.35）
+./mvnw spring-boot:run -Dspring-boot.run.jvmArguments=-Xmx1024m
+
+# 基线校验
+PYTHONIOENCODING=utf-8 python -X utf8 benchmark/validate_questions.py
+PYTHONIOENCODING=utf-8 python -X utf8 benchmark/run_benchmark.py
+# 期望 hybrid 94.2% / 36.5% / MRR 0.789 / NDCG 0.824
+
+# 相似度分布（标定 min-score）
+PYTHONIOENCODING=utf-8 python -X utf8 benchmark/p1_4/analyze_min_score.py
+
+# 两次结果对比
+PYTHONIOENCODING=utf-8 python -X utf8 benchmark/p1_4/compare_runs.py <before.json> <after.json>
+
+# 结构化复测（破坏性；做完必须恢复 legacy）
+python -X utf8 benchmark/p1_2/reimport.py wipe
+./mvnw spring-boot:run -Dspring-boot.run.jvmArguments=-Xmx1024m \
+  -Dspring-boot.run.arguments=--xtfcg.rag.chunking.structured-enabled=true
+PYTHONIOENCODING=utf-8 python -X utf8 benchmark/p1_2/reimport.py upload-test-doc
+PYTHONIOENCODING=utf-8 python -X utf8 benchmark/p1_2/export_kb_chunks.py \
+  http://127.0.0.1:9201 knowledge benchmark/p1_4/kb_chunks_structured.json
+PYTHONIOENCODING=utf-8 python -X utf8 benchmark/p1_2/remap_gold.py \
+  --old benchmark/p1_4/kb_chunks_before.json \
+  --new benchmark/p1_4/kb_chunks_structured.json \
+  --questions benchmark/p1_4/benchmark_questions_before.json \
+  --out benchmark/benchmark_questions.json \
+  --report benchmark/p1_4/structured_remap_report.json
+# 复测结束恢复：wipe → 默认启动 → upload-test-doc → export → 题库还原
+cp benchmark/p1_4/benchmark_questions_legacy.json benchmark/benchmark_questions.json
+```
+
+## 5. 已知陷阱
+
+1. **min-score 与 embedding 模型强绑定**：0.35 只对当前 `qwen3.7-text-embedding-flash`（相似度中位数 gold 0.482 / 非 gold 0.283）有效；换模型先跑 `analyze_min_score.py` 重标定，不要直接沿用 0.35 或文档里的 0.75。
+2. **应用运行时跑 Maven 测试会争用 `target` 导致卡住**：先停 :8090 对应 Java 进程，再跑 `./mvnw -Dtest=... test`；跑完再重启应用。
+3. `reimport.py wipe` 是**破坏性**操作：清空 `knowledge_chunks`、删除 SUCCESS 导入记录、删除 ES `knowledge` 索引；执行前确认快照已备份。
+4. 结构化复测会覆盖 `benchmark/benchmark_questions.json`；结束后必须从 `benchmark/p1_4/benchmark_questions_legacy.json` 还原，否则后续基线用的是重映射 gold。
+5. `remap_gold.py` 用「同文档字符 3-gram 覆盖率 ≥3% 的前 3 块」重建 gold；gold 集合变大后块级 P@3 不可与 legacy 直接比，优先看文档级。
+6. ES health 503 是已知字段不兼容，不代表检索不可用；以 benchmark 结果为准。
+7. 24 篇合成文档当前随内置知识库启动导入；若不希望进入生产知识库，需移到 benchmark 专用目录并改走上传接口。
+8. 只测受影响模块（见记忆 `targeted-tests-only`）；提交前必须经用户确认，用户自己 push。
+
+## 6. 未提交/未跟踪
+
+- `src/main/resources/application.yaml`：`vector-min-score=0.35` + 之前的运行配置（模型切换、timeoutMs、sectioned-enabled、upload-dir 等）。提交时只挑 min-score 这一行 hunk。
+- `src/main/java/.../rag/config/RagProperties.java`：`vectorMinScore` 默认 0.35。
+- `src/main/resources/knowledge-base/*.md`：24 篇新增合成文档（未跟踪）。
+- `benchmark/p1_4/`：生成脚本、分析/模拟/对比脚本、快照、结果、日志（未跟踪）。
+- `docs/superpowers/P1_4_KB_NOISE.md`：P1-4 报告（未跟踪）。
+- `README.md`、`docs/superpowers/STATUS.md`、`docs/superpowers/P1_2_CHUNKING.md`、`NEXT_SESSION_P1_2.md`：之前的未提交改动。
+- `benchmark/kb_chunks.json`、`benchmark/benchmark_result.{json,md}`：已更新为扩库后状态。
+- `benchmark/p0_0/`、`p0_2/`（部分）、`p0_3/`（部分）、`p1_1/`、`p1_3/`、`p1_2/` 原始产物；`ws_research_capture.py`、`docs/index.html`、`REPAIR.md` 等。
+
+## 7. 下次快速启动
+
+```bash
+# 1) 确认应用/数据库状态
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8090/actuator/health   # 503 属已知
+curl -s http://127.0.0.1:9201/knowledge/_count                                    # 期望 36
+docker exec orchestra psql -U postgres -d knowledge_db -c "select count(*) from knowledge_chunks;"
+
+# 2) 跑基线对齐
+PYTHONIOENCODING=utf-8 python -X utf8 benchmark/run_benchmark.py
+# 期望 hybrid R@3 94.2% / P@3 36.5% / MRR 0.789 / NDCG 0.824
+
+# 3) 开始下一项：先出文档标签设计，再动 schema/检索链路
+```

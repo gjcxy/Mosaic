@@ -59,8 +59,8 @@ public class RagProperties {
         private int rrfK = 60;
         /** 每通道预取倍数：各通道取 topK × 该值再融合，去重后仍有足够候选截断回 topK */
         private int perChannelMultiplier = 2;
-        /** 向量通道最低余弦相似度（SQL 侧过滤，默认 0.0 仅滤掉负分噪声） */
-        private double vectorMinScore = 0.0;
+        /** 向量通道最低余弦相似度（SQL 侧过滤）；0.35 按当前 embedding 模型的相似度分布标定，换模型需重测 */
+        private double vectorMinScore = 0.35;
         /** 融合后精排：开关关闭时行为与无 rerank 完全一致 */
         private Rerank rerank = new Rerank();
     }

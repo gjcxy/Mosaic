@@ -282,7 +282,7 @@ xtfcg:
     hybrid:
       rrf-k: 60                # RRF 融合常数 k（两通道名次的相对权重）
       per-channel-multiplier: 4 # 每通道预取倍数（topK=5 时每通道预取 20，融合后截断回 topK）
-      vector-min-score: 0.0    # 向量通道最低余弦相似度（SQL 侧过滤）
+      vector-min-score: 0.35   # 向量通道最低余弦相似度（SQL 侧过滤）；按当前 embedding 模型标定，换模型需重测
       rerank:
         enabled: false         # 融合后精排开关（A/B 未通过：P@3/NDCG 未提升，默认关闭；开启即启用 gte-rerank-v2）
         top-n: 20              # 进入精排的候选数，之后截断回 topK
