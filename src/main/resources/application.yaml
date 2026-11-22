@@ -279,6 +279,9 @@ xtfcg:
     max-chunks: 500          # 单文档分块数上限，超限判定为异常文档
     upload-dir: D:\tmp\my-manus\knowledge\  # 用户上传文档落盘目录（重启后 FAILED 任务按此路径自动重导）
     index-name: knowledge    # ES 全文索引名（查询 EsRagSearchService 与写入 EsDocumentStore 共用，勿单独改动）
+    retrieval:
+      domain: ai_industry   # 生产检索只查该域；空字符串=不过滤
+      doc-type: ""          # 可选；空字符串=不按类型过滤
     hybrid:
       rrf-k: 60                # RRF 融合常数 k（两通道名次的相对权重）
       per-channel-multiplier: 4 # 每通道预取倍数（topK=5 时每通道预取 20，融合后截断回 topK）
