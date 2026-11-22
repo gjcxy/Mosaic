@@ -2,8 +2,10 @@ package com.xtfcg.orchestraresearch.rag.retrieval;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.query_dsl.MultiMatchQuery;
+import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
+import com.xtfcg.orchestraresearch.rag.SearchFilter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -26,6 +28,8 @@ public class EsRagSearchService implements RagSearchService {
     private static final String FIELD_TITLE = "title";
     private static final String FIELD_CONTENT = "content";
     private static final String FIELD_HEADING = "heading";
+    private static final String FIELD_DOMAIN = "domain";
+    private static final String FIELD_DOC_TYPE = "doc_type";
 
     private final ElasticsearchClient client;
     private final String indexName;
@@ -38,7 +42,12 @@ public class EsRagSearchService implements RagSearchService {
 
     @Override
     public List<String> search(String query, int topK) {
-        return searchHits(query, topK).stream()
+        return search(query, topK, SearchFilter.none());
+    }
+
+    @Override
+    public List<String> search(String query, int topK, SearchFilter filter) {
+        return searchHits(query, topK, filter).stream()
                 .map(h -> HybridRetriever.formatHit(h.title(), h.heading(), h.content()))
                 .toList();
     }
@@ -49,16 +58,36 @@ public class EsRagSearchService implements RagSearchService {
      * @param query 检索关键词
      * @param topK  返回条数上限
      */
-    @SuppressWarnings("unchecked")
     public List<FullTextHit> searchHits(String query, int topK) {
+        return searchHits(query, topK, SearchFilter.none());
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<FullTextHit> searchHits(String query, int topK, SearchFilter filter) {
         try {
-            SearchRequest request = new SearchRequest.Builder()
-                    .index(indexName)
-                    .query(q -> q.multiMatch(MultiMatchQuery.of(m -> m
+            var safeFilter = filter == null ? SearchFilter.none() : filter;
+            var filters = new ArrayList<Query>();
+            if (safeFilter.hasDomain()) {
+                filters.add(Query.of(q -> q.term(t -> t.field(FIELD_DOMAIN).value(safeFilter.domain()))));
+            }
+            if (safeFilter.hasDocType()) {
+                filters.add(Query.of(q -> q.term(t -> t.field(FIELD_DOC_TYPE).value(safeFilter.docType()))));
+            }
+            var builder = new SearchRequest.Builder().index(indexName).size(topK);
+            if (filters.isEmpty()) {
+                builder.query(q -> q.multiMatch(MultiMatchQuery.of(m -> m
+                        .fields(List.of(FIELD_TITLE, FIELD_CONTENT, FIELD_HEADING))
+                        .query(query))));
+            } else {
+                builder.query(q -> q.bool(b -> {
+                    b.must(m -> m.multiMatch(MultiMatchQuery.of(mm -> mm
                             .fields(List.of(FIELD_TITLE, FIELD_CONTENT, FIELD_HEADING))
-                            .query(query))))
-                    .size(topK)
-                    .build();
+                            .query(query))));
+                    b.filter(filters);
+                    return b;
+                }));
+            }
+            SearchRequest request = builder.build();
             SearchResponse<Map<String, Object>> response =
                     client.search(request, (Class<Map<String, Object>>) (Class<?>) Map.class);
 

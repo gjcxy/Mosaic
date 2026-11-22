@@ -1,5 +1,7 @@
 package com.xtfcg.orchestraresearch.rag.retrieval;
 
+import com.xtfcg.orchestraresearch.rag.SearchFilter;
+
 import java.util.List;
 
 /**
@@ -19,4 +21,9 @@ public interface RagSearchService {
      * @return 文档片段列表，无结果或检索失败时返回空列表
      */
     List<String> search(String query, int topK);
+
+    /**
+     * 带标签过滤的检索。
+     */
+    List<String> search(String query, int topK, SearchFilter filter);
 }

@@ -1,4 +1,5 @@
 package com.xtfcg.orchestraresearch.rag.retrieval;
+import com.xtfcg.orchestraresearch.rag.SearchFilter;
 import com.xtfcg.orchestraresearch.rag.config.VectorStoreConfig;
 import com.xtfcg.orchestraresearch.rag.config.RagProperties;
 import com.xtfcg.orchestraresearch.rag.SourceType;
@@ -96,6 +97,22 @@ class EsRagSearchServiceTest {
         var results = service.search("关键词", 5);
 
         assertThat(results).containsExactly("[文档] 文档A\n[章节] ## 节\n内容A");
+    }
+
+    @Test
+    void searchHitsAddsDomainAndDocTypeFilters() throws IOException {
+        stubSearch(List.of(hit("文档A", "内容A", 0.9)));
+
+        service.searchHits("关键词", 5, new SearchFilter("ai_industry", "report"));
+
+        var captor = org.mockito.ArgumentCaptor.forClass(SearchRequest.class);
+        org.mockito.Mockito.verify(client).search(captor.capture(), any(Class.class));
+        var query = captor.getValue().query();
+        assertThat(query.isBool()).isTrue();
+        assertThat(query.bool().filter()).hasSize(2);
+        assertThat(query.bool().filter().get(0).term().field()).isEqualTo("domain");
+        assertThat(query.bool().filter().get(0).term().value().stringValue()).isEqualTo("ai_industry");
+        assertThat(query.bool().filter().get(1).term().field()).isEqualTo("doc_type");
     }
 
     @Test

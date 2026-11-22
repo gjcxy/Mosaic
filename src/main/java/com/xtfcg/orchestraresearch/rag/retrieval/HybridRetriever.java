@@ -1,4 +1,5 @@
 package com.xtfcg.orchestraresearch.rag.retrieval;
+import com.xtfcg.orchestraresearch.rag.SearchFilter;
 import com.xtfcg.orchestraresearch.rag.store.PgVectorRepository;
 import com.xtfcg.orchestraresearch.rag.embedding.EmbeddingService;
 import com.xtfcg.orchestraresearch.rag.config.RagProperties;
@@ -54,27 +55,34 @@ public class HybridRetriever {
      * @param topK  返回条数上限（&lt;=0 时返回空）
      */
     public List<RetrievalHit> retrieve(String query, int topK) {
+        return retrieve(query, topK, SearchFilter.none());
+    }
+
+    public List<RetrievalHit> retrieve(String query, int topK, SearchFilter filter) {
         if (topK <= 0) {
             return List.of();
         }
+        var safeFilter = filter == null ? SearchFilter.none() : filter;
         var hybrid = ragProperties.getHybrid();
         var fetchK = Math.max(1, topK) * Math.max(1, hybrid.getPerChannelMultiplier());
         var k = Math.max(1, hybrid.getRrfK());
-        log.debug("混合检索 topK={} fetchK={}", topK, fetchK);
+        log.debug("混合检索 topK={} fetchK={} domain={} docType={}",
+                topK, fetchK, safeFilter.domain(), safeFilter.docType());
 
         // 1. 向量通道：嵌入失败（无 Key/网络问题）降级为仅全文，不阻断检索
         List<PgVectorRepository.VectorHit> vectorHits = List.of();
         if (pgVectorRepository.isAvailable()) {
             try {
                 var queryVec = embeddingService.embed(List.of(query)).get(0);
-                vectorHits = pgVectorRepository.searchSimilar(queryVec, fetchK, hybrid.getVectorMinScore());
+                vectorHits = pgVectorRepository.searchSimilar(
+                        queryVec, fetchK, hybrid.getVectorMinScore(), safeFilter);
             } catch (Exception e) {
                 log.warn("query 嵌入失败，仅走全文通道: {}", e.getMessage());
             }
         }
 
         // 2. 全文通道（ES 内部已对异常/索引缺失降级为空）
-        var fullTextHits = esRagSearchService.searchHits(query, fetchK);
+        var fullTextHits = esRagSearchService.searchHits(query, fetchK, safeFilter);
 
         // 3. RRF 融合 + 跨通道去重：dedupKey = 内容空白归一化，
         //    每通道记录首次出现名次（最小 rank），同内容两通道的分都计入融合
@@ -107,22 +115,27 @@ public class HybridRetriever {
      * 改写关闭/失败时仅返回原 query，行为与 {@link #retrieve(String, int)} 一致。
      */
     public List<RetrievalHit> retrieveWithRewrite(String query, int topK) {
-        return retrieveWithRewrite(query, topK, false);
+        return retrieveWithRewrite(query, topK, SearchFilter.none(), false);
     }
 
     /**
      * @param force true 时忽略改写开关（仅评测 A/B 使用）
      */
     public List<RetrievalHit> retrieveWithRewrite(String query, int topK, boolean forceRewrite) {
+        return retrieveWithRewrite(query, topK, SearchFilter.none(), forceRewrite);
+    }
+
+    public List<RetrievalHit> retrieveWithRewrite(String query, int topK,
+                                                  SearchFilter filter, boolean forceRewrite) {
         if (topK <= 0) {
             return List.of();
         }
         var queries = queryRewriteService.rewrite(query, forceRewrite);
         if (queries.size() <= 1) {
-            return retrieve(query, topK);
+            return retrieve(query, topK, filter);
         }
         var resultLists = queries.stream()
-                .map(effective -> retrieve(effective, topK))
+                .map(effective -> retrieve(effective, topK, filter))
                 .toList();
         return mergeMultiQuery(resultLists, topK, ragProperties.getHybrid().getRrfK());
     }

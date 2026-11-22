@@ -1,5 +1,7 @@
 package com.xtfcg.orchestraresearch.rag.retrieval;
 
+import com.xtfcg.orchestraresearch.rag.SearchFilter;
+import com.xtfcg.orchestraresearch.rag.config.RagProperties;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
@@ -19,16 +21,28 @@ import java.util.List;
 public class HybridRagSearchService implements RagSearchService {
 
     private final HybridRetriever hybridRetriever;
+    private final RagProperties ragProperties;
 
-    public HybridRagSearchService(HybridRetriever hybridRetriever) {
+    public HybridRagSearchService(HybridRetriever hybridRetriever, RagProperties ragProperties) {
         this.hybridRetriever = hybridRetriever;
+        this.ragProperties = ragProperties;
     }
 
     @Override
     public List<String> search(String query, int topK) {
+        return search(query, topK, productionFilter());
+    }
+
+    @Override
+    public List<String> search(String query, int topK, SearchFilter filter) {
         // 改写开关关闭时等同于 retrieve；开启后原 query + 改写 query 各自检索并 RRF 合并
-        return hybridRetriever.retrieveWithRewrite(query, topK).stream()
+        return hybridRetriever.retrieveWithRewrite(query, topK, filter, false).stream()
                 .map(h -> HybridRetriever.formatHit(h.title(), h.heading(), h.content()))
                 .toList();
+    }
+
+    private SearchFilter productionFilter() {
+        var retrieval = ragProperties.getRetrieval();
+        return new SearchFilter(retrieval.getDomain(), retrieval.getDocType());
     }
 }
