@@ -4,6 +4,7 @@ import com.xtfcg.orchestraresearch.rag.document.UnsupportedDocumentException;
 import com.xtfcg.orchestraresearch.rag.config.VectorStoreConfig;
 import com.xtfcg.orchestraresearch.rag.SourceType;
 import com.xtfcg.orchestraresearch.rag.config.RagProperties;
+import com.xtfcg.orchestraresearch.rag.DocMetadata;
 import com.xtfcg.orchestraresearch.rag.embedding.EmbeddingService;
 import com.xtfcg.orchestraresearch.rag.document.TextChunker;
 import com.xtfcg.orchestraresearch.rag.document.DocumentLoader;
@@ -87,7 +88,7 @@ class KnowledgeImportServiceTest {
         // 快速路径：零解析、零嵌入、零入库
         verify(documentLoader, never()).load(any(), anyString());
         verify(embeddingService, never()).embed(anyList());
-        verify(repository, never()).insertChunks(anyString(), any(), anyString(), anyList());
+        verify(repository, never()).insertChunks(anyString(), any(), anyString(), anyList(), any());
     }
 
     @Test
@@ -140,9 +141,9 @@ class KnowledgeImportServiceTest {
         assertThat(result.dedupedChunks()).isZero();
         // 幂等清旧块 → 嵌入 → 入库 → 成功记录
         verify(repository).deleteByHash(HASH);
-        verify(repository).insertChunks(eq("new.docx"), eq(SourceType.UPLOAD), eq(HASH), anyList());
+        verify(repository).insertChunks(eq("new.docx"), eq(SourceType.UPLOAD), eq(HASH), anyList(), any());
         verify(repository).upsertImportRecord(eq("new.docx"), eq(HASH), eq(SourceType.UPLOAD),
-                eq(ImportTaskStatus.SUCCESS.name()), eq(2), isNull(), any());
+                eq(ImportTaskStatus.SUCCESS.name()), eq(2), isNull(), any(), any());
     }
 
     @Test
@@ -159,9 +160,9 @@ class KnowledgeImportServiceTest {
         assertThat(result.importedChunks()).isZero();
         assertThat(result.dedupedChunks()).isEqualTo(2);
         // 全部判重时不再执行入库，但仍写成功记录（chunkCount=0）
-        verify(repository, never()).insertChunks(anyString(), any(), anyString(), anyList());
+        verify(repository, never()).insertChunks(anyString(), any(), anyString(), anyList(), any());
         verify(repository).upsertImportRecord(eq("copy.docx"), eq(HASH), eq(SourceType.UPLOAD),
-                eq(ImportTaskStatus.SUCCESS.name()), eq(0), isNull(), any());
+                eq(ImportTaskStatus.SUCCESS.name()), eq(0), isNull(), any(), any());
     }
 
     @Test
@@ -174,7 +175,7 @@ class KnowledgeImportServiceTest {
         assertThat(result.status()).isEqualTo(ImportTaskStatus.FAILED);
         assertThat(result.errorMsg()).contains("不支持的文件格式");
         verify(repository).upsertImportRecord(eq("a.bin"), eq(HASH), eq(SourceType.UPLOAD),
-                eq(ImportTaskStatus.FAILED.name()), eq(0), anyString(), any());
+                eq(ImportTaskStatus.FAILED.name()), eq(0), anyString(), any(), any());
     }
 
     @Test
@@ -235,7 +236,7 @@ class KnowledgeImportServiceTest {
 
         assertThat(result.status()).isEqualTo(ImportTaskStatus.SUCCESS);
         // 双写 ES：同一批语义去重后的分块（内容与入库一致）
-        verify(esDocumentStore).saveChunks(eq("new.docx"), eq(SourceType.UPLOAD), eq(HASH), anyList());
+        verify(esDocumentStore).saveChunks(eq("new.docx"), eq(SourceType.UPLOAD), eq(HASH), anyList(), any());
     }
 
     @Test
@@ -251,7 +252,7 @@ class KnowledgeImportServiceTest {
         // _id 幂等覆盖只覆盖"本次写入的块"，必须先按指纹清旧、再写新（顺序颠倒会把新块清掉）
         var inOrder = inOrder(esDocumentStore);
         inOrder.verify(esDocumentStore).deleteByFileHash(HASH);
-        inOrder.verify(esDocumentStore).saveChunks(eq("new.docx"), eq(SourceType.UPLOAD), eq(HASH), anyList());
+        inOrder.verify(esDocumentStore).saveChunks(eq("new.docx"), eq(SourceType.UPLOAD), eq(HASH), anyList(), any());
     }
 
     @Test
@@ -322,14 +323,49 @@ class KnowledgeImportServiceTest {
         when(repository.maxSimilarity(any(), eq(HASH))).thenReturn(0.1);
         // ES 双写失败：仅告警，导入结果保持 SUCCESS，不影响 pgvector 数据
         doThrow(new java.io.IOException("es down"))
-                .when(esDocumentStore).saveChunks(anyString(), any(), anyString(), anyList());
+                .when(esDocumentStore).saveChunks(anyString(), any(), anyString(), anyList(), any());
 
         var result = service.submit("new.docx", BYTES, SourceType.UPLOAD);
 
         assertThat(result.status()).isEqualTo(ImportTaskStatus.SUCCESS);
         assertThat(result.errorMsg()).isNull();
         verify(repository).upsertImportRecord(eq("new.docx"), eq(HASH), eq(SourceType.UPLOAD),
-                eq(ImportTaskStatus.SUCCESS.name()), eq(1), isNull(), any());
+                eq(ImportTaskStatus.SUCCESS.name()), eq(1), isNull(), any(), any());
+    }
+
+    @Test
+    void submitWithMetadataWritesTagsThroughPipeline() {
+        when(documentLoader.load(any(), anyString())).thenReturn(new DocumentLoader.DocumentContent("内容"));
+        when(textChunker.chunk(anyString())).thenReturn(List.of(new TextChunker.TextChunk(0, "块0")));
+        when(embeddingService.embed(anyList())).thenReturn(List.of(new float[]{0.1f}));
+        when(repository.maxSimilarity(any(), eq(HASH))).thenReturn(0.1);
+
+        service.submit("a.md", BYTES, SourceType.BUILTIN,
+                new DocMetadata("ai_industry", "report"));
+
+        verify(repository).insertChunks(eq("a.md"), eq(SourceType.BUILTIN), eq(HASH), anyList(),
+                eq(new DocMetadata("ai_industry", "report")));
+        verify(repository).upsertImportRecord(eq("a.md"), eq(HASH), eq(SourceType.BUILTIN),
+                eq(ImportTaskStatus.SUCCESS.name()), eq(1), isNull(), any(),
+                eq(new DocMetadata("ai_industry", "report")));
+    }
+
+    @Test
+    void backfillUpdatesPgAndEs() throws Exception {
+        service.backfillMetadata("a.md", HASH, new DocMetadata("ai_industry", "report"));
+
+        verify(repository).updateMetadata(HASH, new DocMetadata("ai_industry", "report"));
+        verify(esDocumentStore).updateMetadata(HASH, new DocMetadata("ai_industry", "report"));
+    }
+
+    @Test
+    void backfillSwallowsEsFailure() throws Exception {
+        doThrow(new java.io.IOException("es down")).when(esDocumentStore)
+                .updateMetadata(anyString(), any());
+
+        service.backfillMetadata("a.md", HASH, new DocMetadata("ai_industry", "report"));
+
+        verify(repository).updateMetadata(eq(HASH), any());
     }
 
     /**

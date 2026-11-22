@@ -78,11 +78,12 @@ public class PendingImportRecoverer implements ApplicationRunner {
             if (path == null || path.isBlank() || !Files.exists(Paths.get(path))) {
                 log.warn("重导失败：源文件缺失 file={} hash={} path={}", record.fileName(), record.fileHash(), path);
                 repository.upsertImportRecord(record.fileName(), record.fileHash(), SourceType.UPLOAD,
-                        ImportTaskStatus.FAILED.name(), record.chunkCount(), FILE_MISSING_MSG, null);
+                        ImportTaskStatus.FAILED.name(), record.chunkCount(), FILE_MISSING_MSG, null,
+                        record.metadata());
                 return;
             }
             var bytes = Files.readAllBytes(Paths.get(path));
-            importService.submit(record.fileName(), bytes, SourceType.UPLOAD);
+            importService.submit(record.fileName(), bytes, SourceType.UPLOAD, record.metadata());
             log.info("已重新提交导入残留: {} (hash={})", record.fileName(), record.fileHash());
         } catch (Exception e) {
             log.warn("重导失败 file={} hash={}: {}", record.fileName(), record.fileHash(), e.getMessage());

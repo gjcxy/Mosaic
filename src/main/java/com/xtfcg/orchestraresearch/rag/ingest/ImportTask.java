@@ -1,4 +1,5 @@
 package com.xtfcg.orchestraresearch.rag.ingest;
+import com.xtfcg.orchestraresearch.rag.DocMetadata;
 import com.xtfcg.orchestraresearch.rag.SourceType;
 
 import cn.hutool.core.util.IdUtil;
@@ -20,6 +21,7 @@ public class ImportTask {
     private final String fileName;
     private final String fileHash;
     private final SourceType sourceType;
+    private final DocMetadata metadata;
     private final long createdAt = System.currentTimeMillis();
 
     /** 上传文档落盘路径（UPLOAD 来源才有值；重启后重导的数据源，见 PendingImportRecoverer） */
@@ -34,9 +36,14 @@ public class ImportTask {
     private final AtomicInteger dedupedChunks = new AtomicInteger();
 
     public ImportTask(String fileName, String fileHash, SourceType sourceType) {
+        this(fileName, fileHash, sourceType, DocMetadata.BUILTIN_FALLBACK);
+    }
+
+    public ImportTask(String fileName, String fileHash, SourceType sourceType, DocMetadata metadata) {
         this.fileName = fileName;
         this.fileHash = fileHash;
         this.sourceType = sourceType;
+        this.metadata = metadata == null ? DocMetadata.BUILTIN_FALLBACK : metadata;
     }
 
     void setFilePath(String filePath) {

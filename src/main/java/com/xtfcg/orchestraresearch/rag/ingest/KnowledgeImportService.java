@@ -6,6 +6,7 @@ import com.xtfcg.orchestraresearch.rag.document.TextChunker;
 import com.xtfcg.orchestraresearch.rag.document.DocumentLoader;
 import com.xtfcg.orchestraresearch.rag.config.VectorStoreConfig;
 import com.xtfcg.orchestraresearch.rag.config.RagProperties;
+import com.xtfcg.orchestraresearch.rag.DocMetadata;
 import com.xtfcg.orchestraresearch.rag.SourceType;
 
 import cn.hutool.core.collection.ListUtil;
@@ -86,7 +87,15 @@ public class KnowledgeImportService {
      *
      * @return 任务快照（duplicate=true 表示文件指纹去重命中，无需导入）
      */
-    public synchronized ImportTaskResult submit(String fileName, byte[] bytes, SourceType sourceType) {
+    public ImportTaskResult submit(String fileName, byte[] bytes, SourceType sourceType) {
+        return submit(fileName, bytes, sourceType,
+                sourceType == SourceType.UPLOAD
+                        ? DocMetadata.UPLOAD_DEFAULT
+                        : DocMetadata.BUILTIN_FALLBACK);
+    }
+
+    public synchronized ImportTaskResult submit(String fileName, byte[] bytes, SourceType sourceType,
+                                                DocMetadata metadata) {
         var hash = DigestUtil.sha256Hex(bytes);
 
         // 1. 内存级并发去重：同一文件已有导入中任务
@@ -109,7 +118,7 @@ public class KnowledgeImportService {
         // 非 SUCCESS（PENDING/FAILED 残留）→ 走重导入，safeRun 中先清旧块保证幂等
 
         // 3. 登记任务 + 落盘 + 占位记录 + 异步执行
-        var task = new ImportTask(fileName, hash, sourceType);
+        var task = new ImportTask(fileName, hash, sourceType, metadata);
         if (sourceType == SourceType.UPLOAD) {
             // 上传文档落盘：重启后 FAILED/PENDING 残留可据此自动重导（见 PendingImportRecoverer）
             task.setFilePath(persistUploadFile(fileName, bytes, hash));
@@ -118,7 +127,7 @@ public class KnowledgeImportService {
         inFlightHashes.put(hash, task.getTaskId());
         try {
             repository.upsertImportRecord(fileName, hash, sourceType, ImportTaskStatus.PENDING.name(), 0, null,
-                    task.getFilePath());
+                    task.getFilePath(), task.getMetadata());
         } catch (Exception e) {
             // 占位失败不阻断提交（如 DB 瞬时不可用），safeRun 会再次落库并最终标记 FAILED
             log.warn("导入占位记录写入失败: {}", e.getMessage());
@@ -187,10 +196,12 @@ public class KnowledgeImportService {
 
             // 4. 入库 + 成功记录
             if (!accepted.isEmpty()) {
-                repository.insertChunks(task.getFileName(), task.getSourceType(), task.getFileHash(), accepted);
+                repository.insertChunks(task.getFileName(), task.getSourceType(), task.getFileHash(),
+                        accepted, task.getMetadata());
             }
             repository.upsertImportRecord(task.getFileName(), task.getFileHash(), task.getSourceType(),
-                    ImportTaskStatus.SUCCESS.name(), accepted.size(), null, task.getFilePath());
+                    ImportTaskStatus.SUCCESS.name(), accepted.size(), null, task.getFilePath(),
+                    task.getMetadata());
 
             // 5. 同步 ES 全文索引（异步、独立线程池：先按指纹清旧块，再写本次分块）
             esWriteExecutor.execute(() -> syncToEs(task, accepted));
@@ -205,7 +216,7 @@ public class KnowledgeImportService {
             try {
                 repository.upsertImportRecord(task.getFileName(), task.getFileHash(), task.getSourceType(),
                         ImportTaskStatus.FAILED.name(), 0, StrUtil.truncateUtf8(e.getMessage(), 2000),
-                        task.getFilePath());
+                        task.getFilePath(), task.getMetadata());
             } catch (Exception recordEx) {
                 log.warn("导入失败记录落库失败: {}", recordEx.getMessage());
             }
@@ -266,7 +277,8 @@ public class KnowledgeImportService {
                 merged.add(new PgVectorRepository.ImportRecord(
                         record.fileName(), record.fileHash(), record.sourceType(),
                         live.status().name(),
-                        live.importedChunks(), record.errorMsg(), record.filePath()));
+                        live.importedChunks(), record.errorMsg(), record.filePath(),
+                        record.domain(), record.docType()));
             } else {
                 merged.add(record);
             }
@@ -297,7 +309,8 @@ public class KnowledgeImportService {
                     ImportTaskStatus.FAILED, 0, 0, 0, "源文件缺失，无法重导，请重新上传", 0, false);
         }
         try {
-            return submit(record.fileName(), Files.readAllBytes(Paths.get(path)), SourceType.UPLOAD);
+            return submit(record.fileName(), Files.readAllBytes(Paths.get(path)),
+                    SourceType.UPLOAD, record.metadata());
         } catch (Exception e) {
             log.warn("重导失败 file={} hash={}: {}", record.fileName(), fileHash, e.getMessage());
             return new ImportTaskResult(null, record.fileName(), fileHash, SourceType.UPLOAD,
@@ -315,6 +328,20 @@ public class KnowledgeImportService {
     }
 
     /**
+     * 启动回填：只改标签，不重导、不重新嵌入。ES 失败仅告警，下次启动重试。
+     */
+    public void backfillMetadata(String fileName, String fileHash, DocMetadata metadata) {
+        var meta = metadata == null ? DocMetadata.BUILTIN_FALLBACK : metadata;
+        repository.updateMetadata(fileHash, meta);
+        try {
+            esDocumentStore.updateMetadata(fileHash, meta);
+        } catch (Exception e) {
+            log.warn("ES 标签回填失败（pgvector 已更新，下次启动重试）file={} hash={}: {}",
+                    fileName, fileHash, e.getMessage());
+        }
+    }
+
+    /**
      * ES 全文索引同步（在 esWriteExecutor 单线程中执行）：按指纹清旧块 → 写本次分块。
      * <p>
      * 两步必须在同一任务内、按此顺序执行：pgvector 侧 {@code deleteByHash} 是全清后重插，
@@ -329,7 +356,8 @@ public class KnowledgeImportService {
     private void syncToEs(ImportTask task, List<PgVectorRepository.ChunkWithVector> accepted) {
         try {
             esDocumentStore.deleteByFileHash(task.getFileHash());
-            esDocumentStore.saveChunks(task.getFileName(), task.getSourceType(), task.getFileHash(), accepted);
+            esDocumentStore.saveChunks(task.getFileName(), task.getSourceType(), task.getFileHash(),
+                    accepted, task.getMetadata());
         } catch (Exception e) {
             log.warn("ES 全文索引同步失败（不影响导入结果）file={} hash={}: {}",
                     task.getFileName(), task.getFileHash(), e.getMessage());

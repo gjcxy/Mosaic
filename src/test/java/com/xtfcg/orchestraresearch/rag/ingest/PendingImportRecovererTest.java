@@ -1,5 +1,6 @@
 package com.xtfcg.orchestraresearch.rag.ingest;
 
+import com.xtfcg.orchestraresearch.rag.DocMetadata;
 import com.xtfcg.orchestraresearch.rag.SourceType;
 import com.xtfcg.orchestraresearch.rag.store.PgVectorRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,7 +63,8 @@ class PendingImportRecovererTest {
     }
 
     private static PgVectorRepository.ImportRecord record(String hash, String sourceType, String status, String path) {
-        return new PgVectorRepository.ImportRecord("a.docx", hash, sourceType, status, 0, null, path);
+        return new PgVectorRepository.ImportRecord("a.docx", hash, sourceType, status, 0, null, path,
+                "ai_industry", "report");
     }
 
     @Test
@@ -77,7 +79,8 @@ class PendingImportRecovererTest {
 
         // 从落盘文件重读并重新提交流水线（字节内容与文件一致）
         var captor = ArgumentCaptor.forClass(byte[].class);
-        verify(importService).submit(eq("a.docx"), captor.capture(), eq(SourceType.UPLOAD));
+        verify(importService).submit(eq("a.docx"), captor.capture(), eq(SourceType.UPLOAD),
+                eq(new DocMetadata("ai_industry", "report")));
         assertThat(new String(captor.getValue())).isEqualTo("内容");
     }
 
@@ -92,7 +95,7 @@ class PendingImportRecovererTest {
         // 不重导，更新记录为 FAILED 并提示重新上传
         verify(importService, never()).submit(anyString(), any(), any());
         verify(repository).upsertImportRecord(eq("a.docx"), eq("hash-missing"), eq(SourceType.UPLOAD),
-                eq(ImportTaskStatus.FAILED.name()), eq(0), anyString(), any());
+                eq(ImportTaskStatus.FAILED.name()), eq(0), anyString(), any(), any());
     }
 
     @Test
@@ -107,7 +110,8 @@ class PendingImportRecovererTest {
 
         // 已成功的不动；BUILTIN 残留由 BuiltinKnowledgeInitializer 从 classpath 覆盖
         verify(importService, never()).submit(anyString(), any(), any());
-        verify(repository, never()).upsertImportRecord(anyString(), anyString(), any(), anyString(), anyInt(), anyString(), anyString());
+        verify(repository, never()).upsertImportRecord(anyString(), anyString(), any(), anyString(),
+                anyInt(), anyString(), anyString(), any());
     }
 
     @Test
