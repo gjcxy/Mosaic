@@ -2,7 +2,7 @@
 
 > 日期：2026-11-22
 > 分支：`refactor/memory-api-packages`（未 push）
-> 状态：扩库、`vector-min-score` 定值、multiplier 4 vs 6、结构化分块复测均已完成。
+> 状态：扩库、`vector-min-score` 定值、multiplier 4 vs 6、结构化分块复测、文档标签与检索过滤均已完成。
 
 ## 1. 扩库
 
@@ -82,8 +82,31 @@
 - 对比：`structured_compare_report.md`、`structured_ms0_compare_report.md`
 - 日志：`app_import.log`、`expanded_benchmark_run2.log`、`minscore035_run2.log`、`mult6_run2.log`、`structured_benchmark_run1.log`、`structured_ms0_run1.log`
 
-## 7. 待办
+## 8. 文档标签与检索过滤（已实现）
 
-1. **文档标签**：domain/doc_type 元数据与 RagTool 过滤，需先出设计。
-2. 清理 5 篇 gold 依赖文档只能在标签方案或题库重写后做。
-3. 新文档目前随内置知识库启动导入，若不想污染生产知识库，可改为 benchmark 专用目录 + 上传接口。
+**提交**：`7254cac` → `e04f93f` 共 8 个提交；91 个定向测试通过。
+
+**数据模型与来源**
+- `knowledge_chunks` / `knowledge_import_record` / ES 索引增加 `domain` / `doc_type`；ES 为 keyword 字段。
+- `knowledge-base/metadata.yaml`：24 篇新 md 默认 `ai_industry/report`；5 篇 docx 分别 `ai_agent/paper`、`ai_product/product`、`ai_rag/guide`、`engineering/spec`、`ai_industry/report`。
+- 上传接口可选 `domain` / `docType`，默认 `general/upload`；非法值 400。
+
+**回填与分布**
+- 启动对 SUCCESS 内置文档只更新标签（pgvector UPDATE + ES `update_by_query`），不重导、不重新嵌入。
+- 实测分布：`ai_industry` 25 篇/26 块、`ai_agent` 1/2、`ai_product` 1/2、`ai_rag` 1/2、`engineering` 1/3、`general` 1/1（存量测试文档走列默认）。
+- ES 35 个块带 domain；存量测试文档（上传通道）不参与内置回填，落在 missing，属预期。
+
+**检索过滤**
+- `SearchFilter` 下推到 pgvector 的 SQL WHERE 与 ES 的 `bool.filter`；`HybridRetriever` 透传。
+- 生产入口 `HybridRagSearchService` 读取 `xtfcg.rag.retrieval.domain=ai_industry`；`/knowledge/benchmark` 默认不过滤，可显式传 `domain` / `docType`。
+
+**验收**
+- 无过滤基线两次：R@3 94.2%、R@5 100%，与改动前完全一致；P@3 35.3%–35.9%、MRR 0.787、NDCG 0.821–0.822，差异来自 top-5 内部名次抖动（S10 掉出 top-3），无 Recall 回归。
+- `ai_industry` 过滤：52 题 top-5 越域命中 **0**；AI 产业单域题 top-3 命中 **8/9**，未命中的 S3 是既有难例（投融资/区域/人才文档抢位），命中均在域内。
+- 生产 `/knowledge/search`：`Spring Boot` 查询为空；`rag` / `Tavily` 只返回 `ai_industry` 文档。
+
+## 9. 待办
+
+1. 清理 5 篇 gold 依赖文档只能在题库重写后做（标签方案已落地）。
+2. 新文档目前随内置知识库启动导入；若不希望进入生产知识库，可移到 benchmark 专用目录。
+3. 生产域过滤依赖 `metadata.yaml` 与 `retrieval.domain` 一致；换 embedding 模型需重新标定 min-score。
