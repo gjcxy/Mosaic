@@ -1,0 +1,22 @@
+# 内置知识库文档标签。
+# defaults 适用于 knowledge-base 下未单独列出的文档；files 按文件名覆盖。
+defaults:
+  domain: ai_industry
+  doc_type: report
+
+files:
+  AI_industry_trend_2026.docx:
+    domain: ai_industry
+    doc_type: report
+  agent_research_paper.docx:
+    domain: ai_agent
+    doc_type: paper
+  ai_research_assistant_product.docx:
+    domain: ai_product
+    doc_type: product
+  spring_boot_coding_standards.docx:
+    domain: engineering
+    doc_type: spec
+  tavily_rag_guide.docx:
+    domain: ai_rag
+    doc_type: guide
