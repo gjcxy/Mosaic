@@ -9,6 +9,8 @@ import com.xtfcg.orchestraresearch.rag.retrieval.HybridRetriever;
 import com.xtfcg.orchestraresearch.rag.retrieval.EsRagSearchService;
 import com.xtfcg.orchestraresearch.rag.embedding.EmbeddingService;
 import com.xtfcg.orchestraresearch.rag.config.RagProperties;
+import com.xtfcg.orchestraresearch.rag.DocMetadata;
+import com.xtfcg.orchestraresearch.rag.SearchFilter;
 import com.xtfcg.orchestraresearch.rag.SourceType;
 import com.xtfcg.orchestraresearch.rag.store.PgVectorRepository;
 import lombok.RequiredArgsConstructor;
@@ -53,13 +55,22 @@ public class KnowledgeController {
      * </ul>
      */
     @PostMapping("/upload")
-    public ResponseEntity<ImportTaskResult> upload(@RequestParam("file") MultipartFile file) {
+    public ResponseEntity<ImportTaskResult> upload(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "domain", required = false) String domain,
+            @RequestParam(value = "docType", required = false) String docType) {
         if (file == null || file.isEmpty()) {
+            return ResponseEntity.badRequest().build();
+        }
+        var metadata = DocMetadata.ofOrDefault(domain, docType);
+        if (!metadata.isValid()) {
+            log.warn("上传文档标签非法: domain={} docType={}", domain, docType);
             return ResponseEntity.badRequest().build();
         }
         var fileName = StrUtil.nullToDefault(file.getOriginalFilename(), "unnamed");
         try {
-            var result = knowledgeImportService.submit(fileName, file.getBytes(), SourceType.UPLOAD);
+            var result = knowledgeImportService.submit(fileName, file.getBytes(),
+                    SourceType.UPLOAD, metadata);
             return result.duplicate() ? ResponseEntity.ok(result) : ResponseEntity.accepted().body(result);
         } catch (Exception e) {
             log.error("上传知识文档处理失败: {}", fileName, e);
@@ -95,28 +106,31 @@ public class KnowledgeController {
     @GetMapping("/benchmark")
     public List<BenchmarkHit> benchmark(@RequestParam("q") String query,
                                         @RequestParam("strategy") String strategy,
-                                        @RequestParam(value = "topK", defaultValue = "3") int topK) {
+                                        @RequestParam(value = "topK", defaultValue = "3") int topK,
+                                        @RequestParam(value = "domain", required = false) String domain,
+                                        @RequestParam(value = "docType", required = false) String docType) {
         var top = Math.min(Math.max(topK, 1), 20);
+        var filter = new SearchFilter(domain, docType);
         if ("vector".equalsIgnoreCase(strategy)) {
             var hits = pgVectorRepository.isAvailable()
                     ? pgVectorRepository.searchSimilar(embeddingService.embed(List.of(query)).get(0), top,
-                            ragProperties.getHybrid().getVectorMinScore())
+                            ragProperties.getHybrid().getVectorMinScore(), filter)
                     : List.<PgVectorRepository.VectorHit>of();
             return hits.stream().map(h -> new BenchmarkHit(h.fileHash(), h.sourceName(), h.heading(),
                     h.text(), h.score(), HybridRetriever.chunkKey(h.fileHash(), h.chunkIndex()))).toList();
         }
         if ("es".equalsIgnoreCase(strategy)) {
-            return esRagSearchService.searchHits(query, top).stream()
+            return esRagSearchService.searchHits(query, top, filter).stream()
                     .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.heading(), h.content(), h.score(),
                             HybridRetriever.chunkKey(h.fileHash(), h.chunkIndex()))).toList();
         }
         if ("rewrite".equalsIgnoreCase(strategy)) {
             // 评测专用：强制走改写（不受生产开关影响）
-            return hybridRetriever.retrieveWithRewrite(query, top, true).stream()
+            return hybridRetriever.retrieveWithRewrite(query, top, filter, true).stream()
                     .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.heading(), h.content(), h.score(),
                             h.chunkKey())).toList();
         }
-        return hybridRetriever.retrieve(query, top).stream()
+        return hybridRetriever.retrieve(query, top, filter).stream()
                 .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.heading(), h.content(), h.score(),
                         h.chunkKey())).toList();
     }
