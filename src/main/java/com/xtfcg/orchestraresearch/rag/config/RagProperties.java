@@ -43,6 +43,9 @@ public class RagProperties {
     /** 知识库检索查询改写参数 */
     private Rewrite rewrite = new Rewrite();
 
+    /** 生产检索过滤（RagTool / Researcher 预检索使用；benchmark 端点默认不受影响） */
+    private Retrieval retrieval = new Retrieval();
+
     @Data
     public static class Pool {
         /** 核心线程数 */
@@ -91,6 +94,14 @@ public class RagProperties {
         private int maxQueries = 3;
         /** 采样温度 */
         private double temperature = 0.2;
+    }
+
+    @Data
+    public static class Retrieval {
+        /** 生产检索域；空字符串=不过滤 */
+        private String domain = "";
+        /** 生产检索文档类型；空字符串=不按类型过滤 */
+        private String docType = "";
     }
 
     @Data
