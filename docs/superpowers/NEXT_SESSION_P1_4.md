@@ -1,22 +1,22 @@
-# 下次会话入口（P1-4 已完成，下一项 P1-5）
+# 下次会话入口（召回优化主线已收尾）
 
 > 最后更新：2026-11-23
-> 分支：`refactor/memory-api-packages`（最新本地提交 `1d59990`，**未 push**）
+> 分支：`refactor/memory-api-packages`（未 push，最新提交见 `git log -1`）
 > 当前状态：P0-0 → P0-3、P1-1 → P1-5 与 P2-1 已完成（P2-1 网格完成，三组均未达幅度，保持 k=60；P1-5 单测 27 个通过、真实任务 0 重复；Reviewer 旧文件 ID bug 已修复）；默认 `rrf-k=60`、`vector-min-score=0.35`、`per-channel-multiplier=4`、`retrieval.domain=ai_industry`，rerank / 改写 / 结构化分块关闭；运行库为 legacy 分块 **30 篇 / 36 块**。
-> 一句话入口：新会话说「继续收尾」，先按 0.1 读文档、按 0.2 做环境准备。
+> 一句话入口：新会话说「继续可选优化」，先按 0.1 读文档、按 0.2 做环境准备。
 
 ## 0. 下次会话开始前（先读 / 先做）
 
 ### 0.1 必读文档（按顺序）
 
 1. `README.md` —— 项目全貌、模块划分、默认配置与已知约束。
-2. 本文件 —— 当前状态、今天结论、P1-5 起步信息、环境/命令/陷阱。
+2. 本文件 —— 当前状态、P1-5/P2-1 结论、环境/命令/陷阱。
 3. 持久记忆 `recall-optimization-progress.md`（配合 `MEMORY.md` 索引）—— 进度、默认配置、未提交项。
 4. `docs/superpowers/P1_4_KB_NOISE.md` 第 8 节 —— 文档标签与检索过滤的数据与结论。
 5. 标签方案（本轮已落地，改检索前先看）：
    - `docs/superpowers/specs/2026-11-22-doc-metadata-filter-design.md`
    - `docs/superpowers/plans/2026-11-22-doc-metadata-filter.md`
-6. 按任务选读：`P1_2_CHUNKING.md`、`RECALL_ISSUE.md` 顶部进度块、`P0_1_BENCHMARK.md`、`P0_2_CANDIDATE_POOL.md`、`P0_3_QUERY_RULES.md`、`P1_1_QUERY_REWRITE.md`、`P1_3_RERANK.md`。
+6. 按任务选读：`P1_2_CHUNKING.md`、`P1_5_COVERAGE.md`、`P2_1_RRF_K.md`、`RECALL_ISSUE.md` 顶部进度块、`P0_1_BENCHMARK.md`、`P0_2_CANDIDATE_POOL.md`、`P0_3_QUERY_RULES.md`、`P1_1_QUERY_REWRITE.md`、`P1_3_RERANK.md`。
 7. 写代码前再看 `HELP.md` 与相关记忆：`targeted-tests-only`、`pgvector-docker-port-conflict`、`elasticsearch-instance-swap`、`concise-comments-and-commits`。
 
 ### 0.2 环境准备与对齐

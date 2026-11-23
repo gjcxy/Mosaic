@@ -4,7 +4,8 @@
 > 分支：`refactor/memory-api-packages`（未 push）
 > 当前状态：P0-0 → P0-3、P1-1、P1-3、P1-2 已落地；**默认配置下 rerank/改写/结构化分块均关闭**，等价于 P0-2 基线（legacy 12 块）。
 > P1-2 结论：结构化分块达到预设绝对阈值，但文档级相对 legacy 无提升（K11 一题回归），默认保持关闭；详见 `docs/superpowers/P1_2_CHUNKING.md`。
-> 一句话入口：新会话先说「继续召回优化 P1-4」，先读本文件与进度记忆。
+> 一句话入口：新会话先说「继续召回优化 P1-4」，先读 `docs/superpowers/NEXT_SESSION_P1_4.md` 与进度记忆。
+> 下一项详细入口：**`docs/superpowers/NEXT_SESSION_P1_4.md`**。
 
 ---
 
@@ -12,7 +13,7 @@
 
 | 提交 | 内容 |
 |---|---|
-| P1-2 | 结构化分块 + heading 元数据 + A/B 脚本（默认关闭） |
+| `b1a8ad4` | P1-2 结构化分块 + heading 元数据 + A/B 脚本（默认关闭） |
 | `62fee8b` | P1-1 查询改写与多查询融合（qwen-flash，默认关闭） |
 | `a1b8843` | P1-3 融合后精排（gte-rerank-v2，默认关闭） |
 | `a2577da` | P0-3 拆分结果轮转合并 + 噪声率初判 |

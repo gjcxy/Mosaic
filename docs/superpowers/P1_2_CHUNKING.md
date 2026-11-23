@@ -1,7 +1,8 @@
 # P1-2 分块策略优化报告（2026-11-22）
 
-> 分支：`refactor/memory-api-packages`（未 push）
+> 分支：`refactor/memory-api-packages`；提交 `b1a8ad4`（未 push）
 > 结论：**结构化分块已实现并通过单测，但 A/B 相对 legacy 文档级指标无提升（K11 一题回归），默认保持关闭**。代码、开关、测试与快照全部保留，等 P1-4 扩库后再评估。
+> 下一项入口：`docs/superpowers/NEXT_SESSION_P1_4.md`。
 
 ---
 

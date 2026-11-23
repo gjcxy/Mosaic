@@ -2,6 +2,8 @@
 
 多智能体协同的研究报告生成系统：接收用户研究任务，通过「规划 → 采集 → 分析 → 撰写 → 审核」五段式智能体链路自动产出报告，审核不通过自动返修，直到满足评审标准。内置 RAG 知识库（向量 + 全文双通道混合检索），支持私有知识文档导入与智能体检索引用。
 
+> 全链路问题核查与修复计划：`docs/superpowers/2026-11-16-repair-plan.md`
+
 ## 架构
 
 ```mermaid
@@ -11,7 +13,7 @@ flowchart LR
     Planner -->|子任务 1| R[ResearcherNode<br/>网络搜索 + 知识检索采集]
     Planner -->|子任务 2| A[AnalystNode<br/>结构化分析]
     Planner -->|子任务 3| W[WriterNode<br/>研究报告撰写]
-    Planner -->|审核| V[ReviewerNode<br/>双模型评审 judge]
+    Planner -->|审核| V[ReviewerNode<br/>机器评估 + 结构化判定]
     V -->|不通过, 返修| Planner
     V -->|通过| Client
 
@@ -21,13 +23,19 @@ flowchart LR
     R -->|SearchTool| NET[网络搜索 Tavily]
 ```
 
-- **LLM 网关**：`chatClient` / `planChatClient` 绑定 `GatewayChatModel`，按角色走「主模型 → ARK 备用」候选链，统一重试、熔断、降级与 Langfuse 观测（详见下文）。
+- **LLM 网关**：`chatClient` / `planChatClient` 绑定 `GatewayChatModel`，按角色走「主模型 → 备用模型」候选链，统一重试、熔断、降级与 Langfuse 观测（详见下文）。
 - **ReAct 循环**：PlannerNode 通过 `generateNext` 工具在规划循环中交错执行子 Agent（Researcher → Analyst → Writer → Reviewer），子任务产出作为中间结果注入后续上下文。
-- **审核返修闭环**：ReviewerNode 对成稿评审（双模型 judge），不通过时携带意见回到 Planner 进入返修轮次，直至通过或达到轮次上限。
+- **采集覆盖度**：ResearcherNode 维护已覆盖的网络搜索方向；`searchWeb` 的重复 query（相似度 ≥0.8）不调用真实搜索，直接提示模型换方向，状态栏展示已覆盖方向。
+- **审核返修闭环**：ReviewerNode 对成稿评审（机器评估 + 结构化判定，均走 plan-model），不通过时携带意见回到 Planner 进入返修轮次，直至通过或达到轮次上限。
 - **双模型**：`agent-model`（执行/采集/写作）+ `plan-model`（规划/评审），角色分离，可分别切换供应商。
 - **统一短期记忆**：会话状态存 `MEM:SESSION:{conversationId}`，保留最近 20 条用户/助手原文，滚动摘要与原文并存；超预算摘要失败进有界 overflow，下轮重试。
 - **统一长期记忆**：任务正常结束后经晋升/准入写入 `memory_record`（语义/情景/审计单表）；规划前按任务语义召回，命中注入记忆栅栏之后。旧 `research_memory` 首次启动一次性迁入 `EPISODIC` 行。
 - **上下文装配**：每次 LLM 调用按固定顺序装配 `TASK → USER_PREFERENCES → RESUME_VIEW → WORKING_STATE → SESSION_SUMMARY → LONG_TERM_SEMANTIC → LONG_TERM_EPISODIC → RECENT_TURNS`；偏好固定注入，TASK 与偏好不因预算省略。
+- **截断与交付完整性**：生成类 Agent 检测 `finish_reason=length`——Writer/Reviewer 截断直接失败，Analyst 保留部分结果并标注未完成；Reviewer 前置 `ReportCompletenessChecker`（HTML 闭合、必需章节、长度），Planner 收尾再校验报告文件，不完整拒绝一次，仍坚持则按 `FAILED` 收尾且不晋升长期记忆。
+- **Planner 摘要视野**：每个子任务生成 `summary`，Reviewer 的 `passed`、分数与前 2 条返修建议直接进入 Planner 上下文；状态行展示 200 字符，不再用 20/400 字节截断。
+- **上下文与 token 预算**：ReAct 历史超过 `xtfcg.ai.react.history-token-budget` 时压缩旧观察（保留系统/任务/栅栏/最近 N 步）；SearchTool 限制结果条数与正文长度，RagTool 限制 topK。
+- **分章节写作**：`xtfcg.ai.writer.sectioned-enabled=true` 时先生成大纲、再逐章生成 HTML 片段并拼进统一模板；任一章截断/失败不落盘残缺报告。默认关闭。
+- **Token 观测**：网关按候选 attempt 记录 input/output，指标 `llm.gateway.tokens`；生成类 Agent 与任务收尾日志输出 token 用量。
 
 ## 技术栈
 
@@ -35,11 +43,11 @@ flowchart LR
 |---|---|---|
 | 运行时 | Java 17 · Spring Boot 3.5.14 | spring-ai-alibaba BOM 1.1.2 |
 | AI 框架 | spring-ai-alibaba（agent/graph）+ spring-ai-deepseek | OpenAI 兼容 ChatModel |
-| 大模型 | 开发期 GLM-4.7-Flash（智谱，免费）；生产配置火山 ARK deepseek（注释待切换） | 见 application.yaml |
+| 大模型 | 开发期按 `application.yaml` 配置（当前执行/规划走百炼兼容端点，额度不足时切备用模型）；生产 ARK 配置注释保留 | 见 application.yaml |
 | 向量存储 | pgvector（Docker :5433） | 语义检索 + 语义去重（HNSW 索引） |
 | 全文检索 | Elasticsearch 8.13.4（:9201） | 混合检索全文通道 |
 | 会话记忆 | Redis（:6379, db=2） | 多轮对话上下文 |
-| 嵌入模型 | 智谱 embedding-3（1024 维） | 知识文档向量化 |
+| 嵌入模型 | qwen3.7-text-embedding-flash（1024 维，百炼兼容） | 知识文档向量化 |
 | 数据库迁移 | Flyway 11.7.2 | 仅记忆表 `memory_record` / `user_preference` |
 | 可观测 | Actuator · Micrometer · OpenTelemetry OTLP | 指标与健康检查；trace/generation 上报 Langfuse |
 | 其他 | MyBatis-Plus · Hutool · STOMP WebSocket | — |
@@ -62,8 +70,9 @@ docker compose up -d
 
 | 变量 | 必填 | 默认值 | 说明 |
 |---|---|---|---|
-| `ZHIPU_API_KEY` | ✅ | — | 智谱开放平台 Key（开发期模型 + embedding 共用） |
-| `AGENT_API_KEY` | 可选 | 空 | 火山 ARK Key：网关备用候选；未配置时备用候选告警跳过 |
+| `DASH_SCOPE_API_KEY` | ✅ | — | 阿里云百炼 Key（执行/规划模型、embedding 与备用候选；变量名带下划线） |
+| `ZHIPU_API_KEY` | 可选 | 空 | 智谱开放平台 Key：仅在切回智谱执行模型时需要 |
+| `AGENT_API_KEY` | 可选 | 空 | 火山 ARK Key：仅注释中的生产配置使用，开发期不引用 |
 | `TAVILY_API_KEY` | 可选 | 空 | 网络搜索；未配置时 SearchTool 自动跳过 |
 | `DB_USERNAME` / `DB_PASSWORD` | 可选 | `postgres` / `password` | pgvector 连接凭据（与 compose 一致） |
 | `LLM_GATEWAY_ENABLED` | 可选 | `true` | LLM 网关开关；`false` 为 kill switch |
@@ -85,13 +94,16 @@ mvn spring-boot:run
 curl "http://localhost:8090/knowledge/search?q=rag&topK=3"
 
 # 上传知识文档（docx/txt/md，≤20MB），触发导入流水线
-curl -X POST http://localhost:8090/knowledge/upload -F "file=@你的文档.docx"
+# domain/docType 可选；未传默认 general/upload，不进入 ai_industry 生产域
+curl -X POST http://localhost:8090/knowledge/upload \
+  -F "file=@你的文档.docx" -F "domain=ai_industry" -F "docType=report"
 
 # 健康检查（含 LLM 熔断状态：UP / DEGRADED / DOWN）
 curl http://localhost:8090/actuator/health
 
 # 测试
 mvn test   # 各阶段定向测试；记忆模块 Stage 1-7 见 docs/superpowers/plans/
+           # 全链路修复阶段测试见 docs/superpowers/2026-11-16-repair-plan.md
 
 # 查看记忆表 schema 版本（容器名以 docker ps 为准，compose 默认为 orchestra-pgvector）
 docker exec <pgvector容器名> psql -U postgres -d knowledge_db \
@@ -104,41 +116,46 @@ docker exec <pgvector容器名> psql -U postgres -d knowledge_db \
 src/main/java/com/xtfcg/orchestraresearch/
 ├── agent/          # 智能体
 │   ├── node/       # PlannerNode(ReAct) · ResearcherNode(采集) · AnalystNode(分析)
-│   │               # WriterNode(撰写) · ReviewerNode(审核)
+│   │               # WriterNode(撰写，可选分章节) · ReviewerNode(审核)
+│   ├── review/     # ReportCompletenessChecker · HtmlReportTextExtractor · ReportProperties
 │   ├── flow/       # 工作流编排
 │   └── prompt/     # 提示词模板
 ├── rag/            # 知识库（按职责分包）
 │   ├── config/     # RagProperties、VectorStoreConfig（线程池/嵌入配置）
 │   ├── document/   # 文档解析（docx/txt/md）与分块（800/100 字符）
-│   ├── embedding/  # 智谱 embedding-3 调用（批量、重试）
+│   ├── embedding/  # qwen3.7-text-embedding-flash 调用（批量、重试）
 │   ├── ingest/     # 导入编排：指纹去重 → 解析 → 分块 → 嵌入 → 语义去重 → 双写入库
 │   ├── retrieval/  # 混合检索：向量 + 全文 RRF 融合、通道级降级
 │   └── store/      # PgVectorRepository（向量）、EsDocumentStore（全文写入）
 ├── tool/           # 智能体工具：SearchTool(网络) · RagTool(知识检索) · ReportTool
 ├── memory/         # 记忆模块：api / config / working / shortterm / longterm / promotion
 │                   # context / lifecycle / storage（短期窗口、长期记忆、上下文装配、旧键迁移）
-├── llm/            # LLM 接缝与网关：角色路由、重试、熔断、降级、Langfuse 观测
+├── llm/            # LLM 接缝与网关：角色路由、重试、熔断、降级、Langfuse 观测、token 计量
 ├── message/        # 消息模型
 └── controller/     # WebSocketController(对话) · KnowledgeController(知识库) · ContentController(文件)
 ```
 
 ## RAG 知识库
 
-**导入流水线**（内置 `knowledge-base/` 与用户上传共用）：SHA-256 指纹去重 → 文档解析（docx 走 POI；txt/md 严格按 UTF-8 解，非 UTF-8 回退 GBK，避免中文 Windows 的 GBK 文档静默乱码入库）→ 800/100 字符分块 → embedding-3 批量嵌入 → 语义去重（余弦 ≥ 0.92 跳过）→ pgvector 入库 + ES 异步同步（**先按指纹清旧块再写本次分块**，与 pgvector 的 deleteByHash 对齐，避免重导后残留幽灵文档）。
+**导入流水线**（内置 `knowledge-base/` 与用户上传共用）：SHA-256 指纹去重 → 文档解析（docx 走 POI；txt/md 严格按 UTF-8 解，非 UTF-8 回退 GBK，避免中文 Windows 的 GBK 文档静默乱码入库）→ 800/100 字符分块 → qwen3.7-text-embedding-flash 批量嵌入 → 语义去重（余弦 ≥ 0.92 跳过）→ pgvector 入库 + ES 异步同步（**先按指纹清旧块再写本次分块**，与 pgvector 的 deleteByHash 对齐，避免重导后残留幽灵文档）。
 
-**混合检索**：query 嵌入 → pgvector 向量通道（SQL 侧 min-score 过滤）→ ES 全文通道（multiMatch title+content）→ **RRF 融合**（k=60，score=Σ 1/(k+rank)）→ 内容归一化跨通道去重 → 截断 topK。
+**分块策略**：`xtfcg.rag.chunking.structured-enabled` 默认 `false`；开启后按 Markdown 标题/代码块/表格递归分块，块携带 `heading` 标题路径并参与嵌入（`heading-in-embedding`），关闭时保持原句级贪心分块。P1-2 A/B 结论与复跑方式见 `docs/superpowers/P1_2_CHUNKING.md`。
+
+**混合检索**：query 嵌入 → pgvector 向量通道（SQL 侧 min-score 过滤）→ ES 全文通道（multiMatch title+content+heading）→ **RRF 融合**（k=60，score=Σ 1/(k+rank)）→ 内容归一化跨通道去重 → 截断 topK；命中块透出 `heading` 章节路径。P2-1 的 k=40/60/80 网格见 `docs/superpowers/P2_1_RRF_K.md`，默认保持 k=60。
+
+**文档标签与生产过滤**：`knowledge_chunks` / `knowledge_import_record` / ES 增加 `domain` / `doc_type`；内置标签来自 `knowledge-base/metadata.yaml`，上传可选 `domain` / `docType`（默认 `general/upload`）。生产检索（RagTool、`/knowledge/search`）按 `xtfcg.rag.retrieval.domain=ai_industry` 过滤；`/knowledge/benchmark` 默认不过滤，保持评测可比。
 
 **降级策略**：任一通道不可用（ES 宕机 / pgvector 未起 / 嵌入失败）只降级不阻断——单通道退化为该通道直接排序，研究员采集流程不受影响。ES 写入失败不影响导入成功（数据仍可被向量通道检索）。
 
-**检索层评测**（`benchmark/benchmark_questions.json` 18 题 × 5 类题型，`benchmark/run_benchmark.py` 一键复跑，`benchmark/benchmark_result.md` 结果）：
+**检索层评测**（`benchmark/benchmark_questions.json` 52 题 × 5 类题型 + 4 类难例，块级 gold；运行库 30 篇/36 块，`vector-min-score=0.35`；`benchmark/run_benchmark.py` 一键复跑，`benchmark/benchmark_result.md` 结果）：
 
-| 策略 | Recall@3 | Recall@5 |
-|---|---|---|
-| hybrid（RRF 融合） | 100% | 100% |
-| vector（纯向量） | 94% | 100% |
-| es（纯全文） | 100% | 100% |
+| 策略 | Recall@3 | Recall@5 | Precision@3 | MRR@5 | NDCG@5 |
+|---|---:|---:|---:|---:|---:|
+| hybrid（RRF 融合） | 94.2% | 98.1% | 35.9% | 0.804 | 0.829 |
+| vector（纯向量） | 92.3% | 92.3% | 34.6% | 0.747 | 0.757 |
+| es（纯全文） | 88.5% | 92.3% | 34.6% | 0.794 | 0.801 |
 
-融合通道补位单通道缺陷的实证：向量通道唯一掉队题 C2（"混合检索的融合方式"）仅 top-5 命中，ES 关键词通道将其拉回 top-3，混合检索 18/18 全命中；3 道交叉题（跨 2 文档）三策略均双文档命中。
+块级 gold 下 hybrid 的 Recall@3 / Recall@5 / MRR 均为最高；纯通道各有短板（vector R@5 92.3%，ES R@3 88.5%）。P@3 理论上限 42.3%（39 题仅 1 个 gold 块）。详细报表与验收见 `docs/superpowers/P0_1_BENCHMARK.md`，RRF k 网格见 `docs/superpowers/P2_1_RRF_K.md`。
 
 ## 主动停止（任务取消）
 
@@ -187,7 +204,7 @@ src/main/java/com/xtfcg/orchestraresearch/
 `LlmProvider` 接缝后挂一层进程内网关：`AiConfig`、Agent、提示词均不感知，所有 `ChatClient` 调用自动经过统一策略。
 
 - **开关**：`xtfcg.ai.gateway.enabled`（默认 `true`，`LLM_GATEWAY_ENABLED=false` 一键回退 `DefaultLlmProvider`）。调用点已不自行重试，关闭网关即失去重试/熔断保护。
-- **角色与候选**：`main-agent`（执行/采集/写作）、`plan-agent`（规划/评审）。`primary` 复用 `agent-model` / `plan-model`；备用候选在 `xtfcg.ai.gateway.roles.*` 中配置，默认指向火山 ARK，缺 `AGENT_API_KEY` 时告警跳过，不阻断启动。
+- **角色与候选**：`main-agent`（执行/采集/写作）、`plan-agent`（规划/评审）。`primary` 复用 `agent-model` / `plan-model`；备用候选在 `xtfcg.ai.gateway.roles.*` 中配置（当前主/备均走百炼：main-agent → qwen3.8-max-0902，plan-agent → deepseek-v4.1-flash），缺 `DASH_SCOPE_API_KEY` 时告警跳过，不阻断启动。
 - **错误分类与重试**：优先级 `CANCELLED → TIMEOUT → RATE_LIMIT → TRANSIENT → AUTH → BAD_REQUEST → UNKNOWN`；429 最多 6 次尝试、5xx/超时 3 次、未知 2 次，4xx/取消/闸门超时不重试。退避 1s→2s→4s…封顶 20s，带抖动，优先 `Retry-After`；按 `(角色, 候选)` 令牌桶限制重试预算（默认 60 次/分钟）。
 - **熔断**：每个 `(角色, 候选)` 独立滑动窗口（默认 20 次、至少 5 次、失败率 ≥ 50%），打开 30s 后半开放 1 个试探请求；取消、参数错误、闸门超时不计失败。
 - **降级**：重试耗尽 / 熔断 / 鉴权失败 → 下一候选；全部失败按角色终结降级 `FAIL`（抛 `LlmGatewayException`）或 `EMPTY`（空响应）。取消与闸门超时不降级。
@@ -208,14 +225,23 @@ src/main/java/com/xtfcg/orchestraresearch/
 
 缺任一 key 时 exporter 不创建、启动只 WARN 一次。任务 trace 名为 `research-task`，带 `sessionId`/`userId`；每次候选尝试一条 generation（`gen_ai.prompt/completion`、token usage），重试/降级/熔断元数据写入 `llm.gateway.*` 属性。
 
-本地指标（低基数，不含 taskId/userId/prompt）：`llm.gateway.calls`、`llm.gateway.retries`、`llm.gateway.fallbacks`、`llm.gateway.circuit.state`（0=CLOSED、1=HALF_OPEN、2=OPEN）。
+本地指标（低基数，不含 taskId/userId/prompt）：`llm.gateway.calls`、`llm.gateway.retries`、`llm.gateway.fallbacks`、`llm.gateway.tokens`（role/candidate/type，type=input/output）、`llm.gateway.circuit.state`（0=CLOSED、1=HALF_OPEN、2=OPEN）。任务结束日志同时输出调用次数与 input/output token 总量。
 健康检查 `GET /actuator/health`：全部候选 CLOSED → `UP`；存在 OPEN 但角色仍有可用候选 → `DEGRADED`；某角色全部 OPEN → `DOWN`。
 
 ## 已知约束
 
 - **ES 索引名 `knowledge`**（`xtfcg.rag.index-name`）：查询与写入共用，勿单独修改一侧；索引不存在时写入侧自动创建。
+- **ES 健康检查可能 503**：客户端 8.18.8 与服务端 8.13.4 字段不兼容（`HealthResponse.unassignedPrimaryShards`），检索正常，以 benchmark 结果为准。
+- **min-score 与 embedding 模型强绑定**：`vector-min-score=0.35` 只对当前 `qwen3.7-text-embedding-flash` 标定；换模型需先用 `benchmark/p1_4/analyze_min_score.py` 重标定。
+- **标签与生产域必须匹配**：`knowledge-base/metadata.yaml` 的 domain 与 `retrieval.domain` 不一致时生产检索查不到；缺失/非法 metadata 回退 `general/other`。
 - **导入任务注册表为内存态**：任务状态接口在进程重启后仅能查到 pgvector 持久记录（PENDING/FAILED 残留会在下次启动自动重导）。
 - **Redis 依赖**：短期记忆（键 `MEM:SESSION:{conversationId}`，用户轮次粒度，存用户输入+最终结果）与工作记忆分区（`MEM:WORKING:*`）需要 Redis 在线；未启动时记忆退化为空，任务继续。记忆仅在入口 Agent（Planner）读写，子 Agent 不落记忆，避免子任务污染对话历史。压缩触发的摘要走 plan-model（一次额外 LLM 调用，仅超预算时发生）。
+- **截断与完整性**：生成类 Agent 检查 `finish_reason=length`；Writer/Reviewer 截断直接失败，Analyst 保留部分结果并标注未完成。`xtfcg.ai.report.*` 控制确定性完整性检查（`enabled`、`min-chars`、`required-sections`）：Reviewer 前置检查失败时直接返回 `quality_check.passed=false` 且不调用 LLM；Planner `done` 收尾再校验报告文件，不完整拒绝一次，仍坚持则按 `FAILED` 收尾。
+- **ReAct 历史预算**：`xtfcg.ai.react.history-token-budget`（默认 12000）与 `keep-recent-steps`（默认 2）。超预算时压缩最旧的行动结果观察，保留系统/任务/记忆栅栏/当前状态与最近 N 步原文；压缩后仍超预算只告警。
+- **工具结果上限**：`xtfcg.ai.tools.search.max-results`（默认 5）、`content-bytes`（默认 500，UTF-8 字节）；`xtfcg.ai.tools.rag.max-top-k`（默认 5）。
+- **分章节写作（灰度）**：`xtfcg.ai.writer.sectioned-enabled` 默认 `false`；开启后先大纲、再逐章生成，最后拼进 `ReportShell` 模板。任一章截断/为空/含完整 HTML 外壳、或大纲解析失败，整份报告失败且不落盘；`max-sections` 默认 8。分章节会增加大纲 + N 次章节调用。
+- **Reviewer 输入**：`HtmlReportTextExtractor` 移除 `<style>/<script>` 与注释，保留 Markdown 标题、列表与表格结构；审核输入不再包含 CSS 噪声。
+- **resultStep 语义**：`ReActBaseAgent.consumedSteps()` 返回实际循环步数（`currentStep-1`，至少 1）；Planner 用它估算后续子任务 `maxStep`。
 - **长期记忆 schema 由 Flyway 管理**：`memory_record` / `user_preference` 由 `db/migration/V1__memory_schema.sql` 创建，`flyway_schema_history` 记录版本；已有库从 0 基线接入，重复启动为 no-op。迁移失败只告警、应用继续启动；表不存在时 Store 健康检查失败，长期记忆"不写不读"，短期/工作记忆不受影响。V1 的 `embedding` 固定 1024 维，变更维度必须新增迁移；RAG 三张表仍由 `PgVectorRepository` 运行时维护。
 - **pgvector 版本**：召回在 pgvector ≥ 0.8 时启用 `hnsw.iterative_scan = strict_order`；低版本自动跳过该优化，召回仍可用。情景记忆与审计按 `long-term.episodic-retention-days` / `audit-retention-days` 清理，清理动作写 `PURGE` 审计。旧 `research_memory` 只读迁移一个版本，新写入只走 `memory_record`。
 - **过期语义仅作用于召回**：`recall` 过滤 `expires_at`，管理查询 `query` 仍按 `ACTIVE` 返回；当前服务没有写入 `expiresAt` 的业务入口，该列供手工/未来场景使用。
@@ -223,5 +249,5 @@ src/main/java/com/xtfcg/orchestraresearch/
 - **userId 可选**：入站消息可带 `{"userId":"user-1"}`（字母/数字/下划线/连字符、≤128）；非法或未传按无 userId 处理。GLOBAL 偏好的读取与写入归属都优先 `userId`，否则 `default-owner`，未配置回退 `conversationId`。
 - **端口占用**：5432 为本机原生 PG17，pgvector 容器固定映射 5433。
 - **网关为单实例策略**：熔断、并发闸门、重试预算均在单 JVM 内生效，多实例部署时各实例独立统计；重启后熔断状态清零。
-- **备用模型只保证传输层可用**：ARK 备用候选是否支持同样的 `tool_choice` / JSON Schema / 流式协议需用真实提示词 canary；关键角色默认 `FAIL`，不强行用备用模型产出。
+- **备用模型只保证传输层可用**：备用候选是否支持同样的 `tool_choice` / JSON Schema / 流式协议需用真实提示词 canary（当前百炼备用候选已验证函数调用与强制 `tool_choice`）；关键角色默认 `FAIL`，不强行用备用模型产出。
 - **Langfuse 内容隐私**：`LANGFUSE_CAPTURE_CONTENT=true` 会把 prompt/completion 发往 Langfuse；敏感场景关闭内容采集或只采样元数据，并确认数据出境策略。

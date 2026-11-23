@@ -3,6 +3,7 @@
 - 更新时间：2026-11-02
 - 设计稿：`docs/superpowers/specs/2026-10-18-memory-architecture-design.md`
 - 计划目录：`docs/superpowers/plans/`
+- 关联全链路修复：`docs/superpowers/2026-11-16-repair-plan.md`（2026-11-16，阶段 1-8 已落地）
 
 ## 已完成
 
