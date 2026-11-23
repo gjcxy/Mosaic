@@ -10,7 +10,7 @@
 ### 0.1 必读文档（按顺序）
 
 1. `README.md` —— 项目全貌、模块划分、默认配置与已知约束。
-2. 本文件 —— 当前状态、P1-5/P2-1 结论、环境/命令/陷阱。
+2. 本文件 —— 当前状态、P1-5/P2-1 结论、环境/命令/陷阱；完整进度与可选项评估见 `docs/superpowers/RECALL_OPTIMIZATION_STATUS.md`。
 3. 持久记忆 `recall-optimization-progress.md`（配合 `MEMORY.md` 索引）—— 进度、默认配置、未提交项。
 4. `docs/superpowers/P1_4_KB_NOISE.md` 第 8 节 —— 文档标签与检索过滤的数据与结论。
 5. 标签方案（本轮已落地，改检索前先看）：
@@ -110,7 +110,7 @@ P1-4 已全部收尾：扩库 30 篇/36 块、min-score 0.35、multiplier 保持
 2. 可选：P1-1 prompt few-shot 调优、P1-3b RRF+精排加权融合、P1-2b 小块合并/父子双层；P2-1 的「按场景加权」需另立代码任务。
 3. 清理 5 篇 gold 依赖文档只能在题库重写后做；标签方案已落地，不能直接删。
 
-> P2-1 已完成：k=40/60/80 网格见 `docs/superpowers/P2_1_RRF_K.md`，三组均未达幅度，保持 k=60。Reviewer 旧文件 ID bug 已修复。
+> P2-1 已完成：k=40/60/80 网格见 `docs/superpowers/P2_1_RRF_K.md`，三组均未达幅度，保持 k=60。Reviewer 旧文件 ID bug 已修复。可选项必要性评估与建议见 `docs/superpowers/RECALL_OPTIMIZATION_STATUS.md`。
 
 ## 4. 必备命令
 
