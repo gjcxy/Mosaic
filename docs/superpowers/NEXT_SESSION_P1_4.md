@@ -2,8 +2,8 @@
 
 > 最后更新：2026-11-23
 > 分支：`refactor/memory-api-packages`（最新本地提交 `1d59990`，**未 push**）
-> 当前状态：P0-0 → P0-3、P1-1 → P1-5 已完成（P1-5 单测 27 个通过；真实任务 37 次搜索 0 重复、报告覆盖三类规划维度；Reviewer 返修读取旧文件 ID 的 bug 已修复）；默认 `vector-min-score=0.35`、`per-channel-multiplier=4`、`retrieval.domain=ai_industry`，rerank / 改写 / 结构化分块关闭；运行库为 legacy 分块 **30 篇 / 36 块**。
-> 一句话入口：新会话说「继续 P2-1」，先按 0.1 读文档、按 0.2 做环境准备。
+> 当前状态：P0-0 → P0-3、P1-1 → P1-5 与 P2-1 已完成（P2-1 网格完成，三组均未达幅度，保持 k=60；P1-5 单测 27 个通过、真实任务 0 重复；Reviewer 旧文件 ID bug 已修复）；默认 `rrf-k=60`、`vector-min-score=0.35`、`per-channel-multiplier=4`、`retrieval.domain=ai_industry`，rerank / 改写 / 结构化分块关闭；运行库为 legacy 分块 **30 篇 / 36 块**。
+> 一句话入口：新会话说「继续收尾」，先按 0.1 读文档、按 0.2 做环境准备。
 
 ## 0. 下次会话开始前（先读 / 先做）
 
@@ -106,11 +106,11 @@ P1-4 已全部收尾：扩库 30 篇/36 块、min-score 0.35、multiplier 保持
 
 ## 3. 下一项建议
 
-1. **P2-1 RRF k 网格搜索**：40/60/80，以 MRR/NDCG 为主指标；注意当前基线已受扩库影响，需重新算理论上限。
-2. 可选：P1-1 prompt few-shot 调优、P1-3b RRF+精排加权融合、P1-2b 小块合并/父子双层。
+1. **收尾：README 评测表同步**：README 仍写 hybrid R@3 98.1% 与 embedding-3，需按当前基线（R@3 94.2% / R@5 98.1% / P@3 35.9% / MRR 0.804 / NDCG 0.829）与 `qwen3.7-text-embedding-flash` 更新。
+2. 可选：P1-1 prompt few-shot 调优、P1-3b RRF+精排加权融合、P1-2b 小块合并/父子双层；P2-1 的「按场景加权」需另立代码任务。
 3. 清理 5 篇 gold 依赖文档只能在题库重写后做；标签方案已落地，不能直接删。
 
-> Reviewer 旧文件 ID bug 已修复：`extractUuid` 优先取最后一个「最新报告文件ID」，否则取最后一个「报告文件ID」；见 `docs/superpowers/P1_5_COVERAGE.md`。
+> P2-1 已完成：k=40/60/80 网格见 `docs/superpowers/P2_1_RRF_K.md`，三组均未达幅度，保持 k=60。Reviewer 旧文件 ID bug 已修复。
 
 ## 4. 必备命令
 
@@ -193,5 +193,5 @@ PYTHONIOENCODING=utf-8 python -X utf8 benchmark/run_benchmark.py
 # 3) 按域隔离检查；生产 search 应只返回 AI 产业文档
 PYTHONIOENCODING=utf-8 python -X utf8 benchmark/p1_4/check_domain_filter.py
 
-# 4) 开始下一项：P2-1 RRF k 网格搜索
+# 4) 开始下一项：README 评测表同步（收尾）
 ```
