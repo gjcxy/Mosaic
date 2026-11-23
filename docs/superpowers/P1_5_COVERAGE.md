@@ -59,4 +59,4 @@
 - 未加配置开关，阈值固定 0.8；需要灰度时再补 `enabled` / `threshold`。
 - 不做语义向量或 LLM 判重；同义改写（如“投融资”vs“融资”）可能漏判。
 - 只记录通过的 query；被拒绝的 query 不进入覆盖集，重复提交会持续被拒。
-- 遗留（非 P1-5）：Reviewer `extractUuid` 在包含多个报告 ID 的上下文中取第一个，返修后会审旧文件；建议改为取最后一个“报告文件ID”或由 Planner 显式传入。
+- 已修复（非 P1-5 的独立 bug）：Reviewer `extractUuid` 优先取最后一个「最新报告文件ID」，否则取最后一个「报告文件ID」，避免返修后审旧文件；新增 `ReviewerNodeUuidTest` 3 个用例（含真实上下文形态）。

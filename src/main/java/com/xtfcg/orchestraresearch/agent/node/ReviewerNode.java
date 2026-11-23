@@ -1,6 +1,5 @@
 package com.xtfcg.orchestraresearch.agent.node;
 
-import cn.hutool.core.util.ReUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
@@ -22,6 +21,7 @@ import org.springframework.ai.deepseek.DeepSeekChatOptions;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * 审核节点
@@ -38,6 +38,8 @@ public class ReviewerNode extends GenerationBaseAgent {
 
     // 报告文件ID提取：匹配作家节点返回的 "报告文件ID:{uuid}"（fastSimpleUUID，32 位十六进制）
     private static final String REPORT_UUID_PATTERN = "报告文件ID[:：]\\s*([0-9a-fA-F]{32})";
+    // 返修复审会显式标注“最新报告文件ID”，优先于上下文中的旧 ID
+    private static final String LATEST_REPORT_UUID_PATTERN = "最新报告文件ID[:：]\\s*([0-9a-fA-F]{32})";
 
     @Resource
     private FileStorageService fileStorageService;
@@ -199,6 +201,20 @@ public class ReviewerNode extends GenerationBaseAgent {
      * @return uuid，未找到时返回 null
      */
     static String extractUuid(String text) {
-        return ReUtil.getGroup1(REPORT_UUID_PATTERN, StrUtil.nullToEmpty(text));
+        var normalized = StrUtil.nullToEmpty(text);
+        var latest = lastGroup1(LATEST_REPORT_UUID_PATTERN, normalized);
+        return latest != null ? latest : lastGroup1(REPORT_UUID_PATTERN, normalized);
+    }
+
+    /**
+     * 取最后一个匹配：返修上下文把旧 ID 放在前、最新任务 ID 放在末尾。
+     */
+    private static String lastGroup1(String regex, String text) {
+        var matcher = Pattern.compile(regex).matcher(text);
+        String last = null;
+        while (matcher.find()) {
+            last = matcher.group(1);
+        }
+        return last;
     }
 }
