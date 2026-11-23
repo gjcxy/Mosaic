@@ -1,6 +1,7 @@
 package com.xtfcg.orchestraresearch.agent.node;
 
 import cn.hutool.core.date.DateUtil;
+import cn.hutool.core.map.MapUtil;
 import cn.hutool.core.util.StrUtil;
 import com.xtfcg.orchestraresearch.agent.ReActBaseAgent;
 import com.xtfcg.orchestraresearch.agent.prompt.PromptManagement;
@@ -8,6 +9,7 @@ import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import com.xtfcg.orchestraresearch.rag.retrieval.RagSearchService;
 import com.xtfcg.orchestraresearch.tool.RagTool;
+import com.xtfcg.orchestraresearch.tool.SearchCoverageGuard;
 import com.xtfcg.orchestraresearch.tool.SearchTool;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +20,9 @@ import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallbackProvider;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 研究员节点,负责数据采集（网络搜索 + RAG）
@@ -30,6 +34,8 @@ import java.util.Map;
 @Slf4j
 public class ResearcherNode extends ReActBaseAgent {
 
+    private static final int MAX_COVERED_IN_PROMPT = 20;
+
     @Resource
     private PromptManagement promptManagement;
     @Resource
@@ -39,6 +45,8 @@ public class ResearcherNode extends ReActBaseAgent {
     // @Primary 实现（HybridRagSearchService）：向量 + 全文 RRF 融合
     @Resource
     private RagSearchService ragSearchService;
+    // 每个 Researcher 实例独立维护覆盖集（Agent 为 prototype，不能放进单例 SearchTool）
+    private SearchCoverageGuard searchCoverageGuard = new SearchCoverageGuard();
 
     public ResearcherNode(MessageSession messageSession) {
         // 研究员使用独立 schema：动作仅为 done + 采集工具（由 toolCallbackProvider 动态并入）
@@ -47,9 +55,24 @@ public class ResearcherNode extends ReActBaseAgent {
 
     @Override
     protected String getCurrentStatus() {
-        return getPrompt(Constant.Prompts.BROWSER_STATUS_CONTEXT, Map.of(
+        var base = getPrompt(Constant.Prompts.BROWSER_STATUS_CONTEXT, Map.of(
                 "stepData", StrUtil.format("{}/{}", super.currentStep, super.reActConfig.getMaxStep()),
                 "dateTime", DateUtil.now()));
+        var covered = searchCoverageGuard.coveredQueries();
+        var sb = new StringBuilder(base);
+        sb.append("\n# 已覆盖的网络搜索方向（覆盖度 ≥80% 的重复 query 会被系统拒绝）\n");
+        if (covered.isEmpty()) {
+            sb.append("（暂无）\n");
+        } else {
+            covered.stream().limit(MAX_COVERED_IN_PROMPT)
+                    .forEach(query -> sb.append("- ").append(query).append('\n'));
+            if (covered.size() > MAX_COVERED_IN_PROMPT) {
+                sb.append("- …（另有 ")
+                        .append(covered.size() - MAX_COVERED_IN_PROMPT)
+                        .append(" 条省略）\n");
+            }
+        }
+        return sb.toString();
     }
 
     @Override
@@ -78,6 +101,54 @@ public class ResearcherNode extends ReActBaseAgent {
         return List.of(
                 () -> ToolCallbacks.from(searchTool),
                 () -> ToolCallbacks.from(ragTool));
+    }
+
+    @Override
+    protected void initActionMap() {
+        actionRegistry.clear();
+        super.initActionMap();
+        wrapSearchAction();
+    }
+
+    /**
+     * 包装 searchWeb：重复方向直接返回拒绝提示，不调用真实搜索。
+     */
+    void wrapSearchAction() {
+        var delegate = actionRegistry.get("searchWeb");
+        if (delegate == null) {
+            return;
+        }
+        actionRegistry.put("searchWeb", params -> {
+            var query = params == null ? null : MapUtil.getStr(params, "query");
+            Optional<SearchCoverageGuard.Rejection> rejection;
+            try {
+                rejection = searchCoverageGuard.check(query);
+            } catch (Exception e) {
+                log.warn("搜索覆盖度检查失败（放行本次搜索）: {}", e.getMessage());
+                return delegate.apply(params);
+            }
+            if (rejection.isEmpty()) {
+                return delegate.apply(params);
+            }
+            var hit = rejection.get();
+            log.info("🚫 重复搜索已拦截 query={} matched={} similarity={}",
+                    query, hit.matchedQuery(),
+                    String.format(Locale.ROOT, "%.2f", hit.similarity()));
+            return duplicateMessage(hit);
+        });
+    }
+
+    private String duplicateMessage(SearchCoverageGuard.Rejection rejection) {
+        var message = StrUtil.format(
+                "重复搜索已跳过：「{}」与已执行「{}」覆盖度 {}（阈值 {}）。"
+                        + "请更换数据口径、对象、时间范围或来源，不要换词重搜同一维度。",
+                rejection.query(), rejection.matchedQuery(),
+                String.format(Locale.ROOT, "%.2f", rejection.similarity()),
+                String.format(Locale.ROOT, "%.2f", SearchCoverageGuard.DEFAULT_THRESHOLD));
+        if (searchCoverageGuard.consecutiveRejections() >= 3) {
+            message += "连续 3 次重复搜索被跳过；如果已无新的采集方向，请立即使用 done 汇总已有数据并说明缺口。";
+        }
+        return message;
     }
 
     /**
