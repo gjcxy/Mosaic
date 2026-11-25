@@ -56,6 +56,15 @@ public class ReviewerNode extends GenerationBaseAgent {
         super(messageSession);
     }
 
+    /**
+     * 结构化审核 JSON 含逐项检查与返修建议，长报告在 8k 上限下会被截断；
+     * 与 Writer/Analyst 对齐到 16k（max_tokens 是上限，不生成就不计费）。
+     */
+    @Override
+    protected int maxTokens() {
+        return 16384;
+    }
+
     @Override
     protected String solve(String task) {
         // 1. 从任务文本中提取报告文件 ID
