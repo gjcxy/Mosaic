@@ -35,6 +35,15 @@ public class AnalystNode extends GenerationBaseAgent {
     }
 
     /**
+     * 分析输出包含结论、证据表、矩阵与建议，8k 上限实测会被截断；
+     * 与 Writer 一致放宽到 16k（max_tokens 是上限，不生成就不计费）。
+     */
+    @Override
+    protected int maxTokens() {
+        return 16384;
+    }
+
+    /**
      * 分析输出被截断时保留已生成部分：分析结果可被下游部分使用，但必须显式标注未完成。
      */
     @Override
