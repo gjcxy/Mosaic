@@ -372,9 +372,7 @@ public abstract class ReActBaseAgent extends BaseAgent{
         for (int i = 0; i < compressible && after > budget; i++) {
             int index = observationIndexes.get(i);
             var text = StrUtil.nullToEmpty(inputList.get(index).getText());
-            var compacted = StrUtil.subPre(text, COMPACTED_OBSERVATION_KEEP_CHARS)
-                    + "\n" + COMPACTED_OBSERVATION_MARKER + "：原 " + text.length() + " 字符]";
-            inputList.set(index, new UserMessage(compacted));
+            inputList.set(index, new UserMessage(compactObservation(text)));
             compressed++;
             after = TokenEstimator.estimate(inputList);
         }
@@ -385,6 +383,34 @@ public abstract class ReActBaseAgent extends BaseAgent{
             log.info("[{}] 历史压缩：{} -> {} tokens（预算 {}，压缩 {} 条观察）",
                     name(), before, after, budget, compressed);
         }
+    }
+
+    /**
+     * 压缩旧观察：优先保留 action 参数，截断 observation 正文。
+     * 直接从固定字符位置截断可能切断 action JSON（例如 query 字符串中间），
+     * 这里把截断点移到 action 的 ->" 之后，保证历史中的 action 仍可解析。
+     */
+    static String compactObservation(String text) {
+        if (StrUtil.isBlank(text) || text.length() <= COMPACTED_OBSERVATION_KEEP_CHARS) {
+            return text;
+        }
+        int cut = COMPACTED_OBSERVATION_KEEP_CHARS;
+        int firstAction = text.indexOf("\n{");
+        if (firstAction >= 0 && cut < firstAction) {
+            cut = firstAction;
+        }
+        int lastAction = text.lastIndexOf("\n{", cut);
+        if (lastAction >= 0) {
+            int separator = text.indexOf("->\"", lastAction);
+            if (separator >= 0 && separator + 3 > cut) {
+                cut = separator + 3;
+            }
+        }
+        if (cut >= text.length()) {
+            return text;
+        }
+        return text.substring(0, cut)
+                + "\n" + COMPACTED_OBSERVATION_MARKER + "：原 " + text.length() + " 字符]";
     }
 
     private static boolean isActionObservation(Message message) {
@@ -552,30 +578,46 @@ public abstract class ReActBaseAgent extends BaseAgent{
         var processActionList = new LinkedList<Map<String, Object>>();
         var resultBuilder = new StringBuilder();
 
-        // 1.run all action
+        // 1. 展开 action map：模型可能把多个工具塞进同一个 map，
+        //    只取第一个 key 会静默丢弃其余工具（如 searchKnowledgeBase）
+        var flatActions = new ArrayList<Map<String, Object>>();
         for (var action : srcActionList) {
+            if (action == null || action.isEmpty()) {
+                continue;
+            }
+            if (action.size() > 1) {
+                log.warn("同一 action map 包含多个工具，将全部执行: {}", action.keySet());
+            }
+            for (var entry : action.entrySet()) {
+                var single = new LinkedHashMap<String, Object>();
+                single.put(entry.getKey(), entry.getValue());
+                flatActions.add(single);
+            }
+        }
+
+        for (int i = 0; i < flatActions.size(); i++) {
+            var action = flatActions.get(i);
             processActionList.add(action);
             try {
-                // 动作名提取一并放入容错：action 元素为 null/空对象/未注册动作名时均反馈重试，不中断整个任务
                 var actName = action.keySet().stream().findFirst().orElseThrow();
                 var actionResult = actionRegistry.get(actName).apply(BeanUtil.beanToMap(action.get(actName)));
                 resultBuilder.append(action).append("->").append(actionResult).append("\n");
             } catch (Exception e) {
                 log.error("error in running action:{}", action, e);
-                resultBuilder.append(action).append("->").append("Exception:").append(StrUtil.truncateUtf8(e.getMessage(), 32)).append('\n');
+                resultBuilder.append(action).append("->").append("Exception:")
+                        .append(StrUtil.truncateUtf8(e.getMessage(), 32)).append('\n');
                 break;
             }
-            // 如果当前动作不是最后一个动作，并且状态发生了显著变化，则通过 break 提前终止循环。
-            if (srcActionList.indexOf(action) != srcActionList.size() -1 && this.isStatusSignificantChanged()){
+            if (i != flatActions.size() - 1 && this.isStatusSignificantChanged()) {
                 break;
             }
         }
 
-        if (processActionList.size() < srcActionList.size()) {
+        if (processActionList.size() < flatActions.size()) {
             // 如果已经执行的动作数量小于总动作数量，则说明状态发生了显著变化，需要忽略已经执行的动作。
             // 注意：前面的操作会导致上下文发生重大变化，忽略以下操作：
             resultBuilder.append("NOTICE:previous action leads a significant change on context,ignore following action:");
-            var ignore = new ArrayList<>(srcActionList);
+            var ignore = new ArrayList<>(flatActions);
             ignore.removeAll(processActionList);
             ignore.forEach(act -> {
                 resultBuilder.append(act);

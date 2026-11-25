@@ -107,4 +107,31 @@ class ReActHistoryBudgetTest {
         assertThat(list.get(5).getText()).doesNotContain("[历史观察已压缩").contains("数据");
         assertThat(list.get(6).getText()).doesNotContain("[历史观察已压缩").contains("数据");
     }
+
+    @Test
+    void compressionKeepsTruncatedActionJsonIntact() {
+        var text = "思路'" + "长思考".repeat(50) + "'的行动结果如下:\n"
+                + "{searchWeb={\"query\":\"2024届 计算机专业 就业率 不足50% 辟谣 统计口径\"}}->\""
+                + "搜索结果".repeat(100) + "\"";
+        // 构造成“截断点落在 query 中间”的场景
+        assertThat(text.indexOf("\n{")).isLessThan(200);
+        assertThat(text.indexOf("->\"")).isGreaterThan(200);
+
+        var compacted = ReActBaseAgent.compactObservation(text);
+
+        assertThat(compacted).contains("2024届 计算机专业 就业率 不足50% 辟谣 统计口径");
+        assertThat(compacted).contains("[历史观察已压缩");
+        assertThat(compacted).doesNotContain("搜索结果");
+    }
+
+    @Test
+    void compressionTruncatesObservationAfterAction() {
+        var text = "思路'第1步'的行动结果如下:\n{searchWeb={\"query\":\"q\"}}->\"" + "x".repeat(500);
+
+        var compacted = ReActBaseAgent.compactObservation(text);
+
+        assertThat(compacted).contains("{searchWeb={\"query\":\"q\"}}");
+        assertThat(compacted).contains("[历史观察已压缩");
+        assertThat(compacted.length()).isLessThan(text.length());
+    }
 }
