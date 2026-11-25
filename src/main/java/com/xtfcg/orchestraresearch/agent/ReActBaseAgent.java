@@ -585,12 +585,15 @@ public abstract class ReActBaseAgent extends BaseAgent{
             if (action == null || action.isEmpty()) {
                 continue;
             }
-            if (action.size() > 1) {
-                log.warn("同一 action map 包含多个工具，将全部执行: {}", action.keySet());
+            if (action.size() == 1) {
+                // 保留原 map 的 toString（生产环境为 JSONObject），单 key 历史格式与改动前一致
+                flatActions.add(action);
+                continue;
             }
+            log.warn("同一 action map 包含多个工具，将全部执行: {}", action.keySet());
             for (var entry : action.entrySet()) {
-                var single = new LinkedHashMap<String, Object>();
-                single.put(entry.getKey(), entry.getValue());
+                var single = JSONUtil.createObj();
+                single.set(entry.getKey(), entry.getValue());
                 flatActions.add(single);
             }
         }

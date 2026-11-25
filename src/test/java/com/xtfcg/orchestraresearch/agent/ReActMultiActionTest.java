@@ -1,5 +1,6 @@
 package com.xtfcg.orchestraresearch.agent;
 
+import cn.hutool.json.JSONUtil;
 import com.xtfcg.orchestraresearch.agent.bean.ReActInput;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import org.junit.jupiter.api.Test;
@@ -99,5 +100,18 @@ class ReActMultiActionTest {
         assertThat(calls).containsExactly("web:web-q");
         assertThat(observation).contains("searchWeb", "web-result")
                 .doesNotContain("searchKnowledgeBase");
+    }
+
+    @Test
+    void preservesSingleKeyActionHistoryFormat() {
+        var agent = new TestAgent();
+        agent.register("searchWeb", params -> "web-result");
+        var action = JSONUtil.createObj()
+                .set("searchWeb", JSONUtil.createObj().set("query", "web-q"));
+
+        var observation = run(agent, input(action));
+
+        // 单 key action 保留原 JSONObject.toString()，不因展开逻辑退化为 Java map 的 "key=value"
+        assertThat(observation).contains("{\"searchWeb\":{\"query\":\"web-q\"}}");
     }
 }
