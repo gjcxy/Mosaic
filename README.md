@@ -237,6 +237,7 @@ src/main/java/com/xtfcg/orchestraresearch/
 - **导入任务注册表为内存态**：任务状态接口在进程重启后仅能查到 pgvector 持久记录（PENDING/FAILED 残留会在下次启动自动重导）。
 - **Redis 依赖**：短期记忆（键 `MEM:SESSION:{conversationId}`，用户轮次粒度，存用户输入+最终结果）与工作记忆分区（`MEM:WORKING:*`）需要 Redis 在线；未启动时记忆退化为空，任务继续。记忆仅在入口 Agent（Planner）读写，子 Agent 不落记忆，避免子任务污染对话历史。压缩触发的摘要走 plan-model（一次额外 LLM 调用，仅超预算时发生）。
 - **截断与完整性**：生成类 Agent 检查 `finish_reason=length`；Writer/Reviewer 截断直接失败，Analyst 保留部分结果并标注未完成。`xtfcg.ai.report.*` 控制确定性完整性检查（`enabled`、`min-chars`、`required-sections`）：Reviewer 前置检查失败时直接返回 `quality_check.passed=false` 且不调用 LLM；Planner `done` 收尾再校验报告文件，不完整拒绝一次，仍坚持则按 `FAILED` 收尾。
+- **完整性检查的章节别名**：`xtfcg.ai.report.required-sections` 的 `核心结论` 允许用标题 `结论` 替代（别名只匹配标题，不匹配正文）；其余章节仍按可见文本匹配。
 - **ReAct 历史预算**：`xtfcg.ai.react.history-token-budget`（默认 12000）与 `keep-recent-steps`（默认 2）。超预算时压缩最旧的行动结果观察，保留系统/任务/记忆栅栏/当前状态与最近 N 步原文；压缩后仍超预算只告警。
 - **工具结果上限**：`xtfcg.ai.tools.search.max-results`（默认 5）、`content-bytes`（默认 500，UTF-8 字节）；`xtfcg.ai.tools.rag.max-top-k`（默认 5）。
 - **分章节写作（灰度）**：`xtfcg.ai.writer.sectioned-enabled` 默认 `false`；开启后先大纲、再逐章生成，最后拼进 `ReportShell` 模板。任一章截断/为空/含完整 HTML 外壳、或大纲解析失败，整份报告失败且不落盘；`max-sections` 默认 8。分章节会增加大纲 + N 次章节调用。

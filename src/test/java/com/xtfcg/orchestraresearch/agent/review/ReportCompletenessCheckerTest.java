@@ -74,4 +74,24 @@ class ReportCompletenessCheckerTest {
 
         assertThat(checker.check("").passed()).isTrue();
     }
+
+    @Test
+    void conclusionAliasHeadingSatisfiesRequiredSection() {
+        var result = checker.check(html(
+                "<h1>研究背景</h1><h2>结论</h2><h2>关键发现</h2>"
+                        + "<h2>不足与风险</h2><h2>建议</h2><p>正文内容足够长。</p>"));
+
+        assertThat(result.passed()).isTrue();
+        assertThat(result.problems()).isEmpty();
+    }
+
+    @Test
+    void conclusionAliasInBodyTextOnlyDoesNotCount() {
+        var result = checker.check(html(
+                "<h1>研究背景</h1><p>本文结论如下。</p><h2>关键发现</h2>"
+                        + "<h2>不足与风险</h2><h2>建议</h2><p>正文内容足够长。</p>"));
+
+        assertThat(result.passed()).isFalse();
+        assertThat(result.problems()).anyMatch(p -> p.contains("核心结论"));
+    }
 }
