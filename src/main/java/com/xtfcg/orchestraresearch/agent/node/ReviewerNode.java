@@ -4,8 +4,8 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import com.xtfcg.orchestraresearch.agent.CancellableStreamCollector;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
-import com.xtfcg.orchestraresearch.agent.LlmOutputTruncatedException;
 import com.xtfcg.orchestraresearch.agent.review.HtmlReportTextExtractor;
 import com.xtfcg.orchestraresearch.agent.review.ReportCompletenessChecker;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
@@ -17,10 +17,14 @@ import com.xtfcg.orchestraresearch.util.OutputParser;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.deepseek.DeepSeekChatOptions;
+import reactor.core.publisher.Flux;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
@@ -29,7 +33,8 @@ import java.util.regex.Pattern;
  * 职责：对作家生成的 HTML 研究报告进行质量审核，分两步（两步均走计划模型 plan-model，强模型）：
  * 1. 机器评估：自研 LLM-as-a-Judge 一次调用给出相关性/正确性/忠实度分数，
  *    经 {@link OutputParser} 容错解析（免费模型经常用 Markdown 包裹 JSON，库内置评估器零容错会抛异常）；
- * 2. LLM 结构化审核：基于 QualityReviewerPrompt 协议输出维度分、是否通过与修改建议，机器分作为参考注入。
+ * 2. LLM 结构化审核（静默流式聚合，绕开非流式 180s 硬切）：
+ *    基于 QualityReviewerPrompt 协议输出维度分、是否通过与修改建议，机器分作为参考注入。
  * <p>
  * 审核结果由规划器消费：不通过时规划器可派发作家返修子任务，形成审核-返修闭环。
  */
@@ -164,20 +169,48 @@ public class ReviewerNode extends GenerationBaseAgent {
                         Constant.TASK, task,
                         "reportContent", reportText,
                         "machineScores", machineScores));
-        var response = this.planChatClient.prompt()
-                .system(system)
-                .user(user)
-                // 显式设输出上限：判定 JSON 随报告长度与问题数增长，不设会落到服务端默认 4096，
-                // 截断后 Planner 读不到 quality_check.passed，审核-返修闭环失灵
-                .options(DeepSeekChatOptions.builder().maxTokens(this.maxTokens()).build())
-                .call()
-                .chatResponse();
-        var content = response.getResult().getOutput().getText();
+        // 非流式请求会被供应商在约 180s 硬切（kimi 长推理必超），改为静默流式聚合：
+        // 只累计 content delta，不向客户端推送 chunk；截断/取消语义与生成类 Agent 一致。
+        var result = collectReviewStream(
+                this.planChatClient.prompt()
+                        .system(system)
+                        .user(user)
+                        // 显式设输出上限：判定 JSON 随报告长度与问题数增长，不设会落到服务端默认 4096，
+                        // 截断后 Planner 读不到 quality_check.passed，审核-返修闭环失灵
+                        .options(DeepSeekChatOptions.builder().maxTokens(this.maxTokens()).build())
+                        .stream()
+                        .chatResponse(),
+                () -> this.messageSession != null && this.messageSession.isCancelled());
         // 判定 JSON 被 max_tokens 截断：不能把残缺结果返回给 Planner
-        if (isFinishReasonLength(response)) {
-            throw new LlmOutputTruncatedException(name(), content);
+        if (result.truncated()) {
+            return this.onTruncated(result.content());
         }
-        return content;
+        return result.content();
+    }
+
+    /**
+     * 静默收集结构化审核的流式响应：只拼接 content delta，不向客户端推送。
+     * 供应商对非流式请求约 180s 硬切，流式按块到达可绕开；取消由收集器轮询处理。
+     */
+    static ReviewStream collectReviewStream(Flux<ChatResponse> flux, BooleanSupplier cancelled) {
+        var content = new StringBuilder();
+        var truncated = new AtomicBoolean(false);
+        CancellableStreamCollector.consume(flux, chunk -> {
+            if (isFinishReasonLength(chunk)) {
+                truncated.set(true);
+            }
+            var generation = chunk == null ? null : chunk.getResult();
+            if (generation != null && generation.getOutput() != null) {
+                content.append(StrUtil.nullToEmpty(generation.getOutput().getText()));
+            }
+        }, cancelled);
+        return new ReviewStream(content.toString(), truncated.get());
+    }
+
+    /**
+     * 流式审核聚合结果：content 为判定 JSON 全文，truncated 表示 finish_reason=length。
+     */
+    record ReviewStream(String content, boolean truncated) {
     }
 
     /**

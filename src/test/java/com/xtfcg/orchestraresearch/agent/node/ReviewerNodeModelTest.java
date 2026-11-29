@@ -16,6 +16,7 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.deepseek.DeepSeekChatOptions;
 import org.springframework.test.util.ReflectionTestUtils;
+import reactor.core.publisher.Flux;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -85,8 +86,9 @@ class ReviewerNodeModelTest {
     void bothReviewStepsUsePlanModel() {
         var planModel = mock(ChatModel.class);
         var agentModel = mock(ChatModel.class);
-        // 第 1 次调用 = 机器评估 judge，第 2 次 = 结构化判定
-        when(planModel.call(any(Prompt.class))).thenReturn(response(JUDGE_JSON), response(REVIEW_JSON));
+        // 第 1 次调用 = 机器评估 judge（阻塞），第 2 次 = 结构化判定（流式）
+        when(planModel.call(any(Prompt.class))).thenReturn(response(JUDGE_JSON));
+        when(planModel.stream(any(Prompt.class))).thenReturn(Flux.just(response(REVIEW_JSON, "stop")));
 
         var fileStorageService = mock(FileStorageService.class);
         when(fileStorageService.getFileBytes(UUID))
@@ -110,16 +112,18 @@ class ReviewerNodeModelTest {
 
         var result = reviewer.solveTask("审核报告\n报告文件ID:" + UUID);
 
-        // 两步审核都落在强模型上：judge + 判定各一次，且每次都必须显式设输出上限
-        // （不设会落到服务端默认 4096，判定 JSON 被截断后 Planner 读不到 quality_check.passed）
-        var promptCaptor = ArgumentCaptor.forClass(Prompt.class);
-        verify(planModel, times(2)).call(promptCaptor.capture());
-        for (Prompt prompt : promptCaptor.getAllValues()) {
+        // 机器评估走阻塞 call，结构化判定走流式 stream；两步都必须显式设输出上限
+        var callCaptor = ArgumentCaptor.forClass(Prompt.class);
+        verify(planModel, times(1)).call(callCaptor.capture());
+        var streamCaptor = ArgumentCaptor.forClass(Prompt.class);
+        verify(planModel, times(1)).stream(streamCaptor.capture());
+        for (Prompt prompt : List.of(callCaptor.getValue(), streamCaptor.getValue())) {
             assertThat(prompt.getOptions()).isInstanceOf(DeepSeekChatOptions.class);
-            assertThat(((DeepSeekChatOptions) prompt.getOptions()).getMaxTokens()).isNotNull();
+            assertThat(((DeepSeekChatOptions) prompt.getOptions()).getMaxTokens()).isEqualTo(16384);
         }
         // 执行模型完全不参与审核
         verify(agentModel, never()).call(any(Prompt.class));
+        verify(agentModel, never()).stream(any(Prompt.class));
         // 返回的是判定结果本身（不是 judge 的机器分）
         assertThat(result).isEqualTo(REVIEW_JSON);
     }
@@ -127,9 +131,10 @@ class ReviewerNodeModelTest {
     @Test
     void truncatedReviewJsonFailsInsteadOfReturningPassed() {
         var planModel = mock(ChatModel.class);
-        // 第 2 次（结构化判定）被 max_tokens 截断：不能把残缺 JSON 返回给 Planner
-        when(planModel.call(any(Prompt.class)))
-                .thenReturn(response(JUDGE_JSON), response(REVIEW_JSON, "length"));
+        // 结构化判定被 max_tokens 截断：不能把残缺 JSON 返回给 Planner
+        when(planModel.call(any(Prompt.class))).thenReturn(response(JUDGE_JSON));
+        when(planModel.stream(any(Prompt.class)))
+                .thenReturn(Flux.just(response(REVIEW_JSON, "length")));
 
         var fileStorageService = mock(FileStorageService.class);
         when(fileStorageService.getFileBytes(UUID))

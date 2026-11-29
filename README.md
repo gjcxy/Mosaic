@@ -26,7 +26,7 @@ flowchart LR
 - **LLM 网关**：`chatClient` / `planChatClient` 绑定 `GatewayChatModel`，按角色走「主模型 → 备用模型」候选链，统一重试、熔断、降级与 Langfuse 观测（详见下文）。
 - **ReAct 循环**：PlannerNode 通过 `generateNext` 工具在规划循环中交错执行子 Agent（Researcher → Analyst → Writer → Reviewer），子任务产出作为中间结果注入后续上下文。
 - **采集覆盖度**：ResearcherNode 维护已覆盖的网络搜索方向；`searchWeb` 的重复 query（相似度 ≥0.8）不调用真实搜索，直接提示模型换方向，状态栏展示已覆盖方向。
-- **审核返修闭环**：ReviewerNode 对成稿评审（机器评估 + 结构化判定，均走 plan-model），不通过时携带意见回到 Planner 进入返修轮次，直至通过或达到轮次上限。
+- **审核返修闭环**：ReviewerNode 对成稿评审（机器评估 + 结构化判定，均走 plan-model；结构化判定静默流式聚合，绕开非流式 180s 硬切），不通过时携带意见回到 Planner 进入返修轮次，直至通过或达到轮次上限。
 - **双模型**：`agent-model`（执行/采集/写作）+ `plan-model`（规划/评审），角色分离，可分别切换供应商。
 - **统一短期记忆**：会话状态存 `MEM:SESSION:{conversationId}`，保留最近 20 条用户/助手原文，滚动摘要与原文并存；超预算摘要失败进有界 overflow，下轮重试。
 - **统一长期记忆**：任务正常结束后经晋升/准入写入 `memory_record`（语义/情景/审计单表）；规划前按任务语义召回，命中注入记忆栅栏之后。旧 `research_memory` 首次启动一次性迁入 `EPISODIC` 行。
@@ -163,7 +163,7 @@ src/main/java/com/xtfcg/orchestraresearch/
 
 实现为**协作式取消**（不中断工作线程）：ReAct 循环每轮边界 + 流式订阅每 100ms 轮询取消标记，置位即 `dispose()` 断开 HTTP 流并抛 `TaskCancelledException`（`BaseAgent.solveTask` 放行不吞，顶层按取消收尾）。
 
-- 取消边界：流式路径（默认全链路 `stream: true`）毫秒级中断；个别非流式调用（如 Reviewer 审核）不可中断，取消在其返回后生效（有界延迟）。
+- 取消边界：流式路径（默认全链路 `stream: true`）毫秒级中断；机器评估等非流式调用不可中断，取消在其返回后生效（有界延迟）。Reviewer 结构化判定已改静默流式聚合，可毫秒级中断。
 - 取消语义：不落 Redis 记忆（半途结果不污染对话历史）、不保存半成品报告（Writer 取消发生在落盘前）、并行采集批不再派发新任务。
 - 断线即取消：WebSocket 连接断开时（`SessionDisconnectEvent`）自动请求取消该会话在跑的任务——客户端已不在，跑完也无人接收结果，继续跑只是烧 token。
 - 竞态收尾：取消恰在任务自然结束时抵达 → 仍按取消收尾，不推送 result。
@@ -242,6 +242,7 @@ src/main/java/com/xtfcg/orchestraresearch/
 - **工具结果上限**：`xtfcg.ai.tools.search.max-results`（默认 5）、`content-bytes`（默认 500，UTF-8 字节）；`xtfcg.ai.tools.rag.max-top-k`（默认 5）。
 - **分章节写作（灰度）**：`xtfcg.ai.writer.sectioned-enabled` 默认 `false`；开启后先大纲、再逐章生成，最后拼进 `ReportShell` 模板。任一章截断/为空/含完整 HTML 外壳、或大纲解析失败，整份报告失败且不落盘；`max-sections` 默认 8。分章节会增加大纲 + N 次章节调用。
 - **Reviewer 输入**：`HtmlReportTextExtractor` 移除 `<style>/<script>` 与注释，保留 Markdown 标题、列表与表格结构；审核输入不再包含 CSS 噪声。
+- **非流式 180s 硬切**：供应商对非流式请求约 180s 强制断开（应用层 `timeoutMs` 只约束流式块间空闲）。Reviewer 结构化判定走静默流式聚合（不向客户端推 chunk），kimi 长推理不再被切断；机器评估仍为非流式，实测 45s 内完成。
 - **resultStep 语义**：`ReActBaseAgent.consumedSteps()` 返回实际循环步数（`currentStep-1`，至少 1）；Planner 用它估算后续子任务 `maxStep`。
 - **长期记忆 schema 由 Flyway 管理**：`memory_record` / `user_preference` 由 `db/migration/V1__memory_schema.sql` 创建，`flyway_schema_history` 记录版本；已有库从 0 基线接入，重复启动为 no-op。迁移失败只告警、应用继续启动；表不存在时 Store 健康检查失败，长期记忆"不写不读"，短期/工作记忆不受影响。V1 的 `embedding` 固定 1024 维，变更维度必须新增迁移；RAG 三张表仍由 `PgVectorRepository` 运行时维护。
 - **pgvector 版本**：召回在 pgvector ≥ 0.8 时启用 `hnsw.iterative_scan = strict_order`；低版本自动跳过该优化，召回仍可用。情景记忆与审计按 `long-term.episodic-retention-days` / `audit-retention-days` 清理，清理动作写 `PURGE` 审计。旧 `research_memory` 只读迁移一个版本，新写入只走 `memory_record`。
