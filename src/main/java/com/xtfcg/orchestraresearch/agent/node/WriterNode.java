@@ -4,6 +4,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.HtmlUtil;
 import cn.hutool.json.JSONObject;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
+import com.xtfcg.orchestraresearch.agent.review.ReportProperties;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.message.MessageSession;
@@ -39,6 +40,9 @@ public class WriterNode extends GenerationBaseAgent {
     // 大纲最多章节数，防止模型规划过多章节
     @Value("${xtfcg.ai.writer.max-sections:8}")
     private int maxSections = 8;
+    // 报告章节契约：返修建议可能要求改结构，逐章生成前补齐必需章节
+    @Resource
+    private ReportProperties reportProperties;
 
     public WriterNode(MessageSession messageSession) {
         super(messageSession);
@@ -126,7 +130,14 @@ public class WriterNode extends GenerationBaseAgent {
         var user = StrUtil.format(this.promptManagement.getPrompt(Constant.Prompts.REPORT_WRITER_OUTLINE_USER_TASK),
                 Map.of(Constant.TASK, task));
         // 大纲是内部结构数据，不推送到客户端
-        var raw = this.solveWithPrompts(system, user, false, null);
+        return parseOutline(this.solveWithPrompts(system, user, false, null));
+    }
+
+    /**
+     * 解析大纲 JSON，并在逐章生成前补齐必需章节。
+     * 返回结构供单测直接验证，不触发 LLM 调用。
+     */
+    Outline parseOutline(String raw) {
         var json = OutputParser.extractJsonObject(raw);
         if (json == null) {
             throw new IllegalStateException("报告大纲解析失败：模型未返回合法 JSON");
@@ -136,7 +147,7 @@ public class WriterNode extends GenerationBaseAgent {
         if (sectionsJson == null || sectionsJson.isEmpty()) {
             throw new IllegalStateException("报告大纲为空");
         }
-        var sections = new ArrayList<OutlineSection>();
+        List<OutlineSection> sections = new ArrayList<>();
         int limit = Math.max(1, this.maxSections);
         for (Object item : sectionsJson) {
             if (sections.size() >= limit) {
@@ -154,7 +165,90 @@ public class WriterNode extends GenerationBaseAgent {
         if (sections.isEmpty()) {
             throw new IllegalStateException("报告大纲为空");
         }
+        sections = ensureRequiredSections(sections);
         return new Outline(title, List.copyOf(sections), outlineText(sections));
+    }
+
+    /**
+     * 补齐必需章节：按 requiredSections 顺序把缺失章节插到语义相邻位置；
+     * 契约关闭或未注入配置时原样返回。别名沿用完整性检查的匹配口径。
+     */
+    List<OutlineSection> ensureRequiredSections(List<OutlineSection> original) {
+        if (reportProperties == null || !reportProperties.isEnabled()) {
+            return original;
+        }
+        var required = reportProperties.getRequiredSections();
+        var sections = new ArrayList<>(original);
+        for (int i = 0; i < required.size(); i++) {
+            var sectionName = required.get(i);
+            if (StrUtil.isBlank(sectionName) || containsSection(sections, sectionName)) {
+                continue;
+            }
+            sections.add(insertPosition(sections, required, i),
+                    new OutlineSection(sectionName, defaultFocus(sectionName)));
+            log.warn("[{}] 大纲缺少必需章节「{}」，已自动补入", name(), sectionName);
+        }
+        if (sections.size() > Math.max(1, this.maxSections)) {
+            log.warn("[{}] 补齐必需章节后大纲为 {} 章，超过 max-sections={}",
+                    name(), sections.size(), this.maxSections);
+        }
+        return sections;
+    }
+
+    private boolean containsSection(List<OutlineSection> sections, String required) {
+        return sections.stream().anyMatch(section -> matchesHeading(section.heading(), required));
+    }
+
+    private boolean matchesHeading(String heading, String required) {
+        if (StrUtil.isBlank(heading)) {
+            return false;
+        }
+        if (heading.contains(required)) {
+            return true;
+        }
+        for (String alias : reportProperties.getSectionAliases().getOrDefault(required, List.of())) {
+            if (StrUtil.isNotBlank(alias) && heading.contains(alias)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int insertPosition(List<OutlineSection> sections, List<String> required, int index) {
+        if (index == 0) {
+            return 0;
+        }
+        int previous = lastIndexOf(sections, required.get(index - 1));
+        if (previous >= 0) {
+            return previous + 1;
+        }
+        for (int i = index + 1; i < required.size(); i++) {
+            int next = lastIndexOf(sections, required.get(i));
+            if (next >= 0) {
+                return next;
+            }
+        }
+        return sections.size();
+    }
+
+    private int lastIndexOf(List<OutlineSection> sections, String required) {
+        for (int i = sections.size() - 1; i >= 0; i--) {
+            if (matchesHeading(sections.get(i).heading(), required)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static String defaultFocus(String section) {
+        return switch (section) {
+            case "研究背景" -> "说明研究缘起、问题界定、时间与地域范围。";
+            case "核心结论" -> "直接回答用户的核心问题，给出可核验的结论摘要。";
+            case "关键发现" -> "列出经证据支持的主要发现，并标注证据强度。";
+            case "不足与风险" -> "说明证据局限、未核验项与可能的误判风险。";
+            case "建议" -> "按人群或场景给出可执行建议，并标注依据。";
+            default -> "围绕最终任务补充「" + section + "」章节内容。";
+        };
     }
 
     private static String outlineText(List<OutlineSection> sections) {
@@ -169,10 +263,10 @@ public class WriterNode extends GenerationBaseAgent {
         return sb.toString().trim();
     }
 
-    private record Outline(String title, List<OutlineSection> sections, String text) {
+    record Outline(String title, List<OutlineSection> sections, String text) {
     }
 
-    private record OutlineSection(String heading, String focus) {
+    record OutlineSection(String heading, String focus) {
     }
 
     /**
