@@ -239,6 +239,7 @@ src/main/java/com/xtfcg/orchestraresearch/
 - **截断与完整性**：生成类 Agent 检查 `finish_reason=length`；Writer/Reviewer 截断直接失败，Analyst 保留部分结果并标注未完成。`xtfcg.ai.report.*` 控制确定性完整性检查（`enabled`、`min-chars`、`required-sections`）：Reviewer 前置检查失败时直接返回 `quality_check.passed=false` 且不调用 LLM；Planner `done` 收尾再校验报告文件，不完整拒绝一次，仍坚持则按 `FAILED` 收尾。
 - **完整性检查的章节别名**：`xtfcg.ai.report.required-sections` 的 `核心结论` 允许用标题 `结论` 替代（别名只匹配标题，不匹配正文）；其余章节仍按可见文本匹配。
 - **报告章节契约兜底**：Writer 大纲在逐章生成前按 `xtfcg.ai.report.required-sections` 补齐缺失章节（例如返修建议要求改结构时），避免整篇报告生成后才被判缺章；Planner/Reviewer 提示词同时要求不得删除或重命名必需章节。
+- **证据分级**：报告中的「强/中/弱」证据表按信源独立性判断——至少两个相互独立、非转载来源才算「强」；单一来源（含同源转载）标「中/弱」并注明未经交叉核验。Writer/Reviewer/Planner 提示词均已约束。
 - **ReAct 历史预算**：`xtfcg.ai.react.history-token-budget`（默认 12000）与 `keep-recent-steps`（默认 2）。超预算时压缩最旧的行动结果观察，保留系统/任务/记忆栅栏/当前状态与最近 N 步原文；压缩后仍超预算只告警。
 - **工具结果上限**：`xtfcg.ai.tools.search.max-results`（默认 5）、`content-bytes`（默认 500，UTF-8 字节）；`xtfcg.ai.tools.rag.max-top-k`（默认 5）。
 - **分章节写作（灰度）**：`xtfcg.ai.writer.sectioned-enabled` 默认 `false`；开启后先大纲、再逐章生成，最后拼进 `ReportShell` 模板。任一章截断/为空/含完整 HTML 外壳、或大纲解析失败，整份报告失败且不落盘；`max-sections` 默认 8。分章节会增加大纲 + N 次章节调用。
