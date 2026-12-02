@@ -131,6 +131,7 @@ class PlannerParallelExecutionTest {
         ReflectionTestUtils.setField(planner, "executorMax", 2);
         ReflectionTestUtils.setField(planner, "executorQueue", 8);
         ReflectionTestUtils.setField(planner, "maxRevisionRounds", 2);
+        ReflectionTestUtils.setField(planner, "maxContractRetries", 2);
         return planner;
     }
 
@@ -139,6 +140,11 @@ class PlannerParallelExecutionTest {
         Field field = PlannerNode.class.getDeclaredField("subTaskChain");
         field.setAccessible(true);
         return (List<PlannerNode.SubTaskNode>) field.get(planner);
+    }
+
+    private void markLastReviewFailed(PlannerNode planner) throws Exception {
+        var chain = chainList(planner);
+        chain.get(chain.size() - 1).setSummary("审核结果: passed=false, score=68");
     }
 
     private int executedIndex(PlannerNode planner) throws Exception {
@@ -319,32 +325,42 @@ class PlannerParallelExecutionTest {
     @Test
     void revisionGuardBlocksThirdRevisionRound() throws Exception {
         var planner = newPlanner(new CapturingSession());
-        // 初始撰写 1 次 + 返修 2 次 = 链上 3 个 writerAgent 节点（maxRevisionRounds=2）
+        // 初始撰写 + 审核失败 + 返修1 + 审核失败 + 返修2 + 审核失败 = 已用 2 轮返修
         planner.generateNext("writerAgent", "撰写报告", 4, null);
+        planner.generateNext("reviewerAgent", "审核1", 4, null);
+        markLastReviewFailed(planner);
         planner.generateNext("writerAgent", "返修1", 4, null);
+        planner.generateNext("reviewerAgent", "审核2", 4, null);
+        markLastReviewFailed(planner);
         planner.generateNext("writerAgent", "返修2", 4, null);
+        planner.generateNext("reviewerAgent", "审核3", 4, null);
+        markLastReviewFailed(planner);
 
         // 第 3 次返修被拦截：返回提示、不新增节点
         var blocked = planner.generateNext("writerAgent", "返修3", 4, null);
         assertThat(blocked).contains("返修次数已达上限");
-        assertThat(chainList(planner)).hasSize(3);
+        assertThat(chainList(planner)).hasSize(6);
 
         // 其他 Agent（再审/采集）不受影响
-        var ok = planner.generateNext("reviewerAgent", "再审", 4, null);
+        var ok = planner.generateNext("researcherAgent", "补充采集", 4, null);
         assertThat(ok).doesNotContain("返修次数已达上限");
-        assertThat(chainList(planner)).hasSize(4);
+        assertThat(chainList(planner)).hasSize(7);
     }
 
     @Test
     void revisionGuardAllowsUpToConfiguredRounds() throws Exception {
         var planner = newPlanner(new CapturingSession());
         planner.generateNext("writerAgent", "撰写报告", 4, null);
+        planner.generateNext("reviewerAgent", "审核1", 4, null);
+        markLastReviewFailed(planner);
         planner.generateNext("writerAgent", "返修1", 4, null);
+        planner.generateNext("reviewerAgent", "审核2", 4, null);
+        markLastReviewFailed(planner);
 
         // 第 2 次返修（上限内）放行，正常加入链
         var result = planner.generateNext("writerAgent", "返修2", 4, null);
         assertThat(result).doesNotContain("返修次数已达上限");
-        assertThat(chainList(planner)).hasSize(3);
+        assertThat(chainList(planner)).hasSize(5);
     }
 
     @Test

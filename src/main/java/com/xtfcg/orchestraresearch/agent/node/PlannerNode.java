@@ -114,9 +114,12 @@ public class PlannerNode extends ReActBaseAgent {
     private int executorMax;
     @Value("${xtfcg.ai.executor.queue:8}")
     private int executorQueue;
-    // 审核-返修闭环最大返修轮数：链上 writerAgent 节点数达 1+maxRevisionRounds 后拒绝再次派发返修（提示词约束的代码兜底）
+    // 审核-返修闭环最大返修轮数：只统计审核失败后的 writer 返修，门禁格式返工不占额度
     @Value("${xtfcg.ai.revision.max-rounds:2}")
     private int maxRevisionRounds;
+    // 门禁格式返工独立上限：初始失败后最多再重试 maxContractRetries 次
+    @Value("${xtfcg.ai.revision.max-contract-retries:2}")
+    private int maxContractRetries;
     // 并行采集线程池（懒创建，任务结束随实例关闭）
     private volatile ExecutorService parallelExecutor;
 
@@ -609,15 +612,11 @@ public class PlannerNode extends ReActBaseAgent {
                                @ToolParam(description = "子任务内容") String subTask,
                                @ToolParam(description = "完成任务的最大步数") int maxStep,
                                @ToolParam(description = "并行分组标识（可选）：同一轮规划出的、groupId 相同的子任务并行执行；不填则串行执行", required = false) String groupId) {
-        // 返修次数守卫：writerAgent 节点数（初始撰写 1 次 + 返修 N 次）达上限后拒绝再次派发返修，
-        // 返回提示引导模型直接 done 收尾——防"审核-返修"无限循环（提示词约束的代码兜底，防止模型不遵守规则）
-        if (AgentTypeEnum.WRITER_AGENT.getAgentName().equals(agent)
-                && this.subTaskChain.stream()
-                        .filter(n -> AgentTypeEnum.WRITER_AGENT.getAgentName().equals(n.getAgent()))
-                        .count() >= 1L + this.maxRevisionRounds) {
-            log.warn("[{}] 返修次数已达上限（{} 次），拒绝再次派发 writerAgent 返修任务", name(), this.maxRevisionRounds);
-            return StrUtil.format("返修次数已达上限（{} 次）：审核仍不通过也请直接使用 done 结束任务，将最近一次审核结果作为最终交付说明",
-                    this.maxRevisionRounds);
+        // 返修/格式返工守卫：审核后的返修受 maxRevisionRounds 限制；
+        // 门禁格式返工不占返修额度，但受独立的 maxContractRetries 限制。
+        var rejection = checkWriterDispatch(agent);
+        if (rejection != null) {
+            return rejection;
         }
         var res = subTaskChain.stream()
                 .reduce((x,y) -> y) // 获取最后一个元素
@@ -652,6 +651,114 @@ public class PlannerNode extends ReActBaseAgent {
         // 计划骨架先落 PENDING 项：任务中断/重启后可恢复出完整子任务链
         this.onMemoryStepCompleted(this.buildPlannedWrite(subTaskNode));
         return res;
+    }
+
+    /**
+     * 返修/格式返工守卫：审核后的返修受 maxRevisionRounds 限制；
+     * 门禁格式返工不占返修额度，但有独立的 maxContractRetries 上限。
+     *
+     * @return null 表示允许派发；否则返回给模型的拒绝提示
+     */
+    String checkWriterDispatch(String agent) {
+        if (!AgentTypeEnum.WRITER_AGENT.getAgentName().equals(agent)) {
+            return null;
+        }
+        int revisionLimit = Math.max(0, this.maxRevisionRounds);
+        int contractRetryLimit = Math.max(0, this.maxContractRetries);
+        long writerNodes = subTaskChain.stream()
+                .filter(n -> AgentTypeEnum.WRITER_AGENT.getAgentName().equals(n.getAgent()))
+                .count();
+        int maxWriterNodes = (1 + revisionLimit) * (1 + contractRetryLimit);
+        if (writerNodes >= maxWriterNodes) {
+            log.warn("[{}] writerAgent 派发次数已达安全上限（{} 次），拒绝继续派发", name(), maxWriterNodes);
+            return StrUtil.format("writerAgent 派发次数已达安全上限（{} 次）：请直接使用 done 结束任务，并说明未完成原因",
+                    maxWriterNodes);
+        }
+        if (isContractRetryDispatch()) {
+            int retries = contractRetriesAttempted();
+            if (retries >= contractRetryLimit) {
+                log.warn("[{}] 报告契约格式返工已达上限（{} 次），拒绝再次派发 writerAgent",
+                        name(), contractRetryLimit);
+                return StrUtil.format("报告契约格式返工已达上限（{} 次）：请直接使用 done 结束任务，并在结果中说明违规项",
+                        contractRetryLimit);
+            }
+            return null;
+        }
+        if (isRevisionDispatch() && revisionCount() >= revisionLimit) {
+            log.warn("[{}] 返修次数已达上限（{} 次），拒绝再次派发 writerAgent 返修任务",
+                    name(), revisionLimit);
+            return StrUtil.format("返修次数已达上限（{} 次）：审核仍不通过也请直接使用 done 结束任务，将最近一次审核结果作为最终交付说明",
+                    revisionLimit);
+        }
+        return null;
+    }
+
+    /**
+     * 统计审核后的返修次数：reviewer passed=false 之后的首个 writer 算一次；
+     * 同一返修内的门禁格式重试不重复计数。
+     */
+    int revisionCount() {
+        int count = 0;
+        boolean pendingRevision = false;
+        for (var node : subTaskChain) {
+            if (AgentTypeEnum.REVIEWER_AGENT.getAgentName().equals(node.getAgent())) {
+                pendingRevision = reviewFailed(node);
+            } else if (AgentTypeEnum.WRITER_AGENT.getAgentName().equals(node.getAgent()) && pendingRevision) {
+                count++;
+                pendingRevision = false;
+            }
+        }
+        return count;
+    }
+
+    private boolean isRevisionDispatch() {
+        if (subTaskChain.isEmpty()) {
+            return false;
+        }
+        var last = subTaskChain.get(subTaskChain.size() - 1);
+        return AgentTypeEnum.REVIEWER_AGENT.getAgentName().equals(last.getAgent()) && reviewFailed(last);
+    }
+
+    private boolean isContractRetryDispatch() {
+        if (subTaskChain.isEmpty()) {
+            return false;
+        }
+        var last = subTaskChain.get(subTaskChain.size() - 1);
+        return AgentTypeEnum.WRITER_AGENT.getAgentName().equals(last.getAgent()) && contractFailed(last);
+    }
+
+    /**
+     * 链尾连续 writer 契约失败后已经尝试过的格式重试次数（不含首次失败），
+     * 用于和 maxContractRetries 比较。
+     */
+    int contractRetriesAttempted() {
+        int failures = 0;
+        for (int i = subTaskChain.size() - 1; i >= 0; i--) {
+            var node = subTaskChain.get(i);
+            if (!AgentTypeEnum.WRITER_AGENT.getAgentName().equals(node.getAgent()) || !contractFailed(node)) {
+                break;
+            }
+            failures++;
+        }
+        return Math.max(0, failures - 1);
+    }
+
+    private static boolean reviewFailed(SubTaskNode node) {
+        var summary = StrUtil.nullToEmpty(node.getSummary());
+        if (summary.contains("审核结果: passed=false")) {
+            return true;
+        }
+        if (summary.contains("审核结果: passed=true")) {
+            return false;
+        }
+        var text = StrUtil.nullToEmpty(node.getResult());
+        return text.contains("passed=false") || text.contains("\"passed\":false")
+                || text.contains("\"passed\": false");
+    }
+
+    private static boolean contractFailed(SubTaskNode node) {
+        var text = StrUtil.nullToEmpty(node.getResult()) + " " + StrUtil.nullToEmpty(node.getSummary());
+        return text.contains("报告契约校验失败");
     }
 
     @Override
