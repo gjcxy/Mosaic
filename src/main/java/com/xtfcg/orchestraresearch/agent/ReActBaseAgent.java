@@ -495,12 +495,12 @@ public abstract class ReActBaseAgent extends BaseAgent{
             var tool = CollUtil.getFirst(assistantMessage.getToolCalls());
             if (StrUtil.equalsIgnoreCase(tool.name(), AGENT_OUTPUT_METHOD)) {
                 ReActInput reActInput;
+                var rawArgs = normalizeToolArguments(tool.arguments());
                 try {
-                    reActInput = JSONUtil.toBean(tool.arguments(), ReActInput.class);
+                    reActInput = JSONUtil.toBean(rawArgs, ReActInput.class);
                 } catch (RuntimeException e) {
                     // JSON 解析失败（通常是输出被截断，也可能是模型生成了非法 JSON）：
                     // 不中断整个任务，将失败反馈给模型，令其在下一轮重新生成完整输出
-                    var rawArgs = StrUtil.nullToEmpty(tool.arguments());
                     log.error("AgentOutput 参数解析失败，arguments 长度:{}, 尾部内容:{}",
                             rawArgs.length(), StrUtil.subSuf(rawArgs, 300), e);
                     this.retryAfterParseFailure(assistantMessage, tool, inputList);
@@ -513,7 +513,6 @@ public abstract class ReActBaseAgent extends BaseAgent{
                     return;
                 }
                 if (reActInput.getStatus() == null) {
-                    var rawArgs = StrUtil.nullToEmpty(tool.arguments());
                     log.warn("AgentOutput current_state 为空，arguments 长度:{}，内容:{}",
                             rawArgs.length(), StrUtil.subPre(rawArgs, 1000));
                 }
@@ -523,6 +522,31 @@ public abstract class ReActBaseAgent extends BaseAgent{
             }
             return;
         }
+    }
+
+    /**
+     * 部分模型（如 DeepSeek）会把工具参数再包一层 {"arguments": "<json 字符串>"}；
+     * 解析前解包，避免 current_state/action 全部为空。
+     */
+    static String normalizeToolArguments(String raw) {
+        var text = StrUtil.nullToEmpty(raw).trim();
+        if (!text.startsWith("{")) {
+            return text;
+        }
+        try {
+            var json = JSONUtil.parseObj(text);
+            if (json.containsKey("current_state") || json.containsKey("action")) {
+                return text;
+            }
+            var inner = json.getStr("arguments");
+            if (StrUtil.isNotBlank(inner)
+                    && (inner.trim().startsWith("{") || inner.trim().startsWith("["))) {
+                return inner;
+            }
+        } catch (RuntimeException ignored) {
+            // 非法 JSON 交给后续解析报错/重试
+        }
+        return text;
     }
 
     /**
