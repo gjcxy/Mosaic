@@ -8,6 +8,7 @@ import com.xtfcg.orchestraresearch.agent.ReportContractViolationException;
 import com.xtfcg.orchestraresearch.agent.review.EvidenceTableValidator;
 import com.xtfcg.orchestraresearch.agent.review.ReportCompletenessChecker;
 import com.xtfcg.orchestraresearch.agent.review.ReportProperties;
+import com.xtfcg.orchestraresearch.agent.review.RevisionItems;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
 import com.xtfcg.orchestraresearch.message.MessageSession;
@@ -99,6 +100,7 @@ public class WriterNode extends GenerationBaseAgent {
      */
     private void validateReportContract(String task, String html) {
         var problems = new ArrayList<String>();
+        var revisionItems = RevisionItems.parse(task);
         if (this.completenessChecker != null) {
             var result = this.completenessChecker.check(html);
             if (!result.passed()) {
@@ -110,8 +112,22 @@ public class WriterNode extends GenerationBaseAgent {
             var text = StrUtil.nullToEmpty(task);
             boolean evidenceGradingRequired = text.contains("证据强度") || text.contains("证据分级")
                     || text.contains("不得回退")
+                    || revisionItems.requiresEvidenceTable()
                     || this.evidenceTableValidator.hasStrengthColumn(previousHtml);
             problems.addAll(this.evidenceTableValidator.validate(html, evidenceGradingRequired));
+        }
+        for (var item : revisionItems.mustKeep()) {
+            switch (item.target().toLowerCase(Locale.ROOT)) {
+                case "evidence_table", "required_sections" -> {
+                    // 已由证据表校验 / 完整性检查覆盖
+                }
+                case "source_links" -> {
+                    if (!html.contains("http://") && !html.contains("https://")) {
+                        problems.add("返修项 " + item.id() + " 要求保留来源链接，但报告没有可点击 URL");
+                    }
+                }
+                default -> log.warn("[{}] 未识别的 must_keep 返修目标: {}", name(), item.target());
+            }
         }
         if (html.contains("已补全") && html.contains("链接")
                 && !html.contains("http://") && !html.contains("https://")) {

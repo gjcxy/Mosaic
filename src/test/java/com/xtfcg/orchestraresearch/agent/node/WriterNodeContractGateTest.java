@@ -97,6 +97,36 @@ class WriterNodeContractGateTest {
         assertThat(result).contains("new-report-id");
     }
 
+    @Test
+    void structuredMustKeepEvidenceTableIsEnforced() {
+        var model = mock(ChatModel.class);
+        when(model.call(any(Prompt.class))).thenReturn(response(NEW_WITHOUT_COLUMN, "stop"));
+        var storage = mock(FileStorageService.class);
+
+        var writer = writer(model, storage);
+        var result = writer.solveTask("第2轮返修\nREVISION_ITEMS:\n"
+                + "[{\"id\":\"R1\",\"type\":\"must_keep\",\"target\":\"evidence_table\","
+                + "\"instruction\":\"保留独立列\"}]");
+
+        assertThat(result).contains("报告契约校验失败").contains("证据强度");
+        verify(storage, never()).saveFile(any(byte[].class));
+    }
+
+    @Test
+    void structuredMustKeepSourceLinksIsEnforced() {
+        var model = mock(ChatModel.class);
+        when(model.call(any(Prompt.class))).thenReturn(response(PREVIOUS_WITH_COLUMN, "stop"));
+        var storage = mock(FileStorageService.class);
+
+        var writer = writer(model, storage);
+        var result = writer.solveTask("第2轮返修\nREVISION_ITEMS:\n"
+                + "[{\"id\":\"R2\",\"type\":\"must_keep\",\"target\":\"source_links\","
+                + "\"instruction\":\"保留可点击链接\"}]");
+
+        assertThat(result).contains("报告契约校验失败").contains("来源链接");
+        verify(storage, never()).saveFile(any(byte[].class));
+    }
+
     private static WriterNode writer(ChatModel model, FileStorageService storage) {
         var writer = new WriterNode(mock(MessageSession.class));
         ReflectionTestUtils.setField(writer, "chatClient", ChatClient.builder(model).build());

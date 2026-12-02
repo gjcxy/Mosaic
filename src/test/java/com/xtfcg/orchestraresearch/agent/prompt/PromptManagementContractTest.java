@@ -42,6 +42,7 @@ class PromptManagementContractTest {
         promptManagement.init();
 
         for (String name : List.of(Constant.Prompts.REPORT_WRITER_OUTLINE_SYSTEM,
+                Constant.Prompts.REPORT_WRITER_SYSTEM,
                 Constant.Prompts.RESEARCH_PLANNER_SYSTEM,
                 Constant.Prompts.QUALITY_REVIEWER)) {
             var prompt = promptManagement.getPrompt(name);
@@ -81,11 +82,14 @@ class PromptManagementContractTest {
     void rawPromptsDoNotHardcodeContractText() throws Exception {
         var outline = raw("/prompts/writer/ReportWriterOutlineSystem.txt");
         var section = raw("/prompts/writer/ReportWriterSectionSystem.txt");
+        var writer = raw("/prompts/writer/ReportWriterSystem.txt");
         var planner = raw("/prompts/planner/ResearchPlannerSystem.txt");
         var reviewer = raw("/prompts/reviewer/QualityReviewerPrompt.txt");
 
         assertThat(outline).contains("{{REPORT_CONTRACT}}")
                 .doesNotContain("研究背景、核心结论、关键发现、不足与风险、建议");
+        assertThat(writer).contains("{{REPORT_CONTRACT}}")
+                .doesNotContain("研究背景与目标、核心结论");
         assertThat(section).contains("{{REPORT_SECTION_CONTRACT}}")
                 .doesNotContain("至少两个相互独立、非转载来源");
         assertThat(planner).contains("{{REPORT_CONTRACT}}")

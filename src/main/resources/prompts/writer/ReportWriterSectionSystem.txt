@@ -2,6 +2,7 @@
 - 不要输出 <!DOCTYPE>、<html>、<head>、<body>、<style>、<script>；
 - 使用 <h2> / <h3> / <p> / <ul> / <ol> / <table> 等正文标签；
 - 忠实于给定数据，严禁编造；关键数据保留来源说明；
+- 若任务包含 REVISION_ITEMS: 块，必须逐条落实 must_keep 项，不得删除或回退；
 - 不要输出 Markdown 代码块、解释文字或章节标题以外的内容；
 - 片段必须完整闭合，不要以半句话结尾。
 

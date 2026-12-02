@@ -52,6 +52,15 @@ class PlannerRevisionGuardTest {
                 "审核结果: passed=false, score=68");
     }
 
+    private static PlannerNode.SubTaskNode reviewFailureWithItems() {
+        return node("reviewerAgent",
+                "{\"quality_check\":{\"passed\":false},"
+                        + "\"revision_items\":["
+                        + "{\"id\":\"R1\",\"type\":\"must_keep\",\"target\":\"evidence_table\","
+                        + "\"instruction\":\"保留独立证据强度列\"}]}",
+                "审核结果: passed=false, score=68");
+    }
+
     private static PlannerNode.SubTaskNode reviewPass() {
         return node("reviewerAgent", "{\"quality_check\":{\"passed\":true}}",
                 "审核结果: passed=true, score=88");
@@ -124,6 +133,33 @@ class PlannerRevisionGuardTest {
         }
 
         assertThat(planner.checkWriterDispatch("writerAgent")).contains("安全上限");
+    }
+
+    @Test
+    void appendsRevisionItemsFromFailedReview() throws Exception {
+        var planner = planner();
+        var chain = chain(planner);
+        chain.add(writerSuccess("initial"));
+        chain.add(reviewFailureWithItems());
+
+        planner.generateNext("writerAgent", "返修", 4, null);
+
+        var last = chain.get(chain.size() - 1);
+        assertThat(last.getSubTask())
+                .contains("REVISION_ITEMS:")
+                .contains("\"target\":\"evidence_table\"");
+    }
+
+    @Test
+    void doesNotAppendItemsWhenReviewPassed() throws Exception {
+        var planner = planner();
+        var chain = chain(planner);
+        chain.add(writerSuccess("initial"));
+        chain.add(reviewPass());
+
+        planner.generateNext("writerAgent", "补充说明", 4, null);
+
+        assertThat(chain.get(chain.size() - 1).getSubTask()).doesNotContain("REVISION_ITEMS:");
     }
 
     @Test

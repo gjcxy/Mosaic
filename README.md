@@ -26,7 +26,8 @@ flowchart LR
 - **LLM 网关**：`chatClient` / `planChatClient` 绑定 `GatewayChatModel`，按角色走「主模型 → 备用模型」候选链，统一重试、熔断、降级与 Langfuse 观测（详见下文）。
 - **ReAct 循环**：PlannerNode 通过 `generateNext` 工具在规划循环中交错执行子 Agent（Researcher → Analyst → Writer → Reviewer），子任务产出作为中间结果注入后续上下文。
 - **采集覆盖度**：ResearcherNode 维护已覆盖的网络搜索方向；`searchWeb` 的重复 query（相似度 ≥0.8）不调用真实搜索，直接提示模型换方向，状态栏展示已覆盖方向。
-- **审核返修闭环**：ReviewerNode 对成稿评审（机器评估 + 结构化判定，均走 plan-model；结构化判定静默流式聚合，绕开非流式 180s 硬切），不通过时携带意见回到 Planner 进入返修轮次，直至通过或达到轮次上限（`xtfcg.ai.revision.max-rounds`，默认 2）；Writer 门禁格式返工不计入返修轮次，由独立的 `xtfcg.ai.revision.max-contract-retries`（默认 2）限制，另有 writerAgent 派发安全上限 `(1+max-rounds)*(1+max-contract-retries)`。
+- **审核返修闭环**：ReviewerNode 对成稿评审（机器评估 + 结构化判定，均走 plan-model；结构化判定静默流式聚合，绕开非流式 180s 硬切），不通过时输出 `revision_items`（must_keep / must_change）并携带意见回到 Planner 进入返修轮次，直至通过或达到轮次上限（`xtfcg.ai.revision.max-rounds`，默认 2）；Writer 门禁格式返工不计入返修轮次，由独立的 `xtfcg.ai.revision.max-contract-retries`（默认 2）限制，另有 writerAgent 派发安全上限 `(1+max-rounds)*(1+max-contract-retries)`。
+- **结构化返修项**：Planner 在审核失败后的 writer 子任务末尾追加 `REVISION_ITEMS:` 块（Reviewer 的 `revision_items` 原样传递）；Writer 门禁逐条机械校验 must_keep 的 `evidence_table` / `required_sections` / `source_links`，未知 target 仅告警；缺少该块时按旧逻辑兼容。
 - **双模型**：`agent-model`（执行/采集/写作）+ `plan-model`（规划/评审），角色分离，可分别切换供应商。
 - **统一短期记忆**：会话状态存 `MEM:SESSION:{conversationId}`，保留最近 20 条用户/助手原文，滚动摘要与原文并存；超预算摘要失败进有界 overflow，下轮重试。
 - **统一长期记忆**：任务正常结束后经晋升/准入写入 `memory_record`（语义/情景/审计单表）；规划前按任务语义召回，命中注入记忆栅栏之后。旧 `research_memory` 首次启动一次性迁入 `EPISODIC` 行。

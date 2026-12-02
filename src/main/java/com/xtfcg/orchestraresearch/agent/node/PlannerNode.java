@@ -14,6 +14,8 @@ import com.xtfcg.orchestraresearch.agent.ReActBaseAgent;
 import com.xtfcg.orchestraresearch.agent.TaskCancelledException;
 import com.xtfcg.orchestraresearch.agent.prompt.PromptManagement;
 import com.xtfcg.orchestraresearch.agent.review.ReportCompletenessChecker;
+import com.xtfcg.orchestraresearch.agent.review.RevisionItem;
+import com.xtfcg.orchestraresearch.agent.review.RevisionItems;
 import com.xtfcg.orchestraresearch.config.ModelConfig;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
@@ -627,6 +629,9 @@ public class PlannerNode extends ReActBaseAgent {
                 // 没有子任务，就生成新的任务
                 .orElseGet(() -> StrUtil.format("成功规划下一个子任务节点:{}", subTask));
 
+        // 审核后的返修：系统追加结构化 revision_items，避免 Planner 改写时丢失 must_keep 项
+        var nodeSubTask = appendRevisionItems(subTask, agent);
+
         // 生成新的子任务节点（round=当前规划轮次，与 groupId 共同构成并行批分组键；空串归一为 null 表示串行）
         var batchId = StrUtil.blankToDefault(groupId, null);
         var ordinal = this.subTaskChain.size();
@@ -636,7 +641,7 @@ public class PlannerNode extends ReActBaseAgent {
                 : GroupIdAllocator.parallel(batchId, ordinal);
         SubTaskNode subTaskNode = SubTaskNode.builder()
                 .agent(agent)
-                .subTask(subTask)
+                .subTask(nodeSubTask)
                 .maxStep(maxStep)
                 .groupId(batchId)
                 .round(this.currentStep)
@@ -647,7 +652,7 @@ public class PlannerNode extends ReActBaseAgent {
         // 将子任务加入到任务链
         this.subTaskChain.add(subTaskNode);
         this.onMemoryStepStarted(new PartitionStartRequest(partitionGroupId, batchId, ordinal,
-                this.currentStep, agent, subTask));
+                this.currentStep, agent, nodeSubTask));
         // 计划骨架先落 PENDING 项：任务中断/重启后可恢复出完整子任务链
         this.onMemoryStepCompleted(this.buildPlannedWrite(subTaskNode));
         return res;
@@ -759,6 +764,32 @@ public class PlannerNode extends ReActBaseAgent {
     private static boolean contractFailed(SubTaskNode node) {
         var text = StrUtil.nullToEmpty(node.getResult()) + " " + StrUtil.nullToEmpty(node.getSummary());
         return text.contains("报告契约校验失败");
+    }
+
+    /**
+     * 审核后的返修：把 Reviewer 的 revision_items 原样追加到 writer 子任务，
+     * 避免 Planner 自由改写导致 must_keep 项丢失；任务已包含该块时不重复追加。
+     */
+    String appendRevisionItems(String subTask, String agent) {
+        if (!AgentTypeEnum.WRITER_AGENT.getAgentName().equals(agent)
+                || !isRevisionDispatch()
+                || subTask.contains(RevisionItems.MARKER)) {
+            return subTask;
+        }
+        var last = subTaskChain.get(subTaskChain.size() - 1);
+        var items = RevisionItems.parse(last.getResult());
+        if (items.isEmpty()) {
+            return subTask;
+        }
+        var array = new JSONArray();
+        for (RevisionItem item : items.all()) {
+            array.add(new JSONObject()
+                    .set("id", item.id())
+                    .set("type", item.type())
+                    .set("target", item.target())
+                    .set("instruction", item.instruction()));
+        }
+        return subTask + "\n\n" + RevisionItems.MARKER + "\n" + array;
     }
 
     @Override

@@ -7,5 +7,6 @@
 3. sections 为 4~7 个；章节标题必须符合下方「报告硬契约」；关键发现可拆成多个 section。
 4. heading 用简洁中文；focus 说明本章要使用的关键数据/论点。
 5. 严禁编造数据；不确定的内容在 focus 中标注为待核验。
+6. 若任务包含 REVISION_ITEMS: 块，大纲必须保留其中 must_keep 的章节/证据结构。
 
 {{REPORT_CONTRACT}}
