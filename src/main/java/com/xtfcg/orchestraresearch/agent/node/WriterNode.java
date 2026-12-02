@@ -5,6 +5,7 @@ import cn.hutool.http.HtmlUtil;
 import cn.hutool.json.JSONObject;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
 import com.xtfcg.orchestraresearch.agent.ReportContractViolationException;
+import com.xtfcg.orchestraresearch.agent.review.EvidenceTableNormalizer;
 import com.xtfcg.orchestraresearch.agent.review.EvidenceTableValidator;
 import com.xtfcg.orchestraresearch.agent.review.ReportCompletenessChecker;
 import com.xtfcg.orchestraresearch.agent.review.ReportContract;
@@ -54,6 +55,9 @@ public class WriterNode extends GenerationBaseAgent {
     private ReportCompletenessChecker completenessChecker;
     @Resource
     private EvidenceTableValidator evidenceTableValidator;
+    // 弱模型 Writer 兜底：违反契约的「强」证据行确定性降为「中」
+    @Resource
+    private EvidenceTableNormalizer evidenceTableNormalizer;
 
     public WriterNode(MessageSession messageSession) {
         super(messageSession);
@@ -76,6 +80,9 @@ public class WriterNode extends GenerationBaseAgent {
         if (StrUtil.isBlank(html)) {
             log.error("[{}] 模型输出为空，无法生成报告", name());
             return "[WriterNode] 生成报告失败：模型输出为空";
+        }
+        if (this.evidenceTableNormalizer != null) {
+            html = this.evidenceTableNormalizer.normalize(html);
         }
         this.validateReportContract(task, html);
         // 写入文件存储，得到在线预览链接

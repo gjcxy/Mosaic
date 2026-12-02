@@ -1,6 +1,7 @@
 package com.xtfcg.orchestraresearch.agent.node;
 
 import com.xtfcg.orchestraresearch.agent.prompt.PromptManagement;
+import com.xtfcg.orchestraresearch.agent.review.EvidenceTableNormalizer;
 import com.xtfcg.orchestraresearch.agent.review.EvidenceTableValidator;
 import com.xtfcg.orchestraresearch.agent.review.ReportCompletenessChecker;
 import com.xtfcg.orchestraresearch.agent.review.ReportProperties;
@@ -9,6 +10,7 @@ import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import com.xtfcg.orchestraresearch.service.FileStorageService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
@@ -78,17 +80,58 @@ class WriterNodeContractGateTest {
             </body></html>
             """;
 
+    private static final String BODY_CLAIMS_STRONG_ROW = """
+            <html><body>
+            <h2>研究背景</h2><p>背景</p>
+            <h2>核心结论</h2><p>结论</p>
+            <h2>关键发现</h2><p>该数据来自独立第三方机构，具备强信源支持。</p>
+            <h2>不足与风险</h2><p>风险</p>
+            <h2>建议</h2><p>建议</p>
+            <table>
+              <tr><th>数据项</th><th>原始来源</th><th>是否交叉验证</th><th>证据强度</th><th>备注</th></tr>
+              <tr><td>85%</td><td>掘金</td><td>否</td><td>强</td><td>单一来源</td></tr>
+            </table>
+            </body></html>
+            """;
+
     @Test
-    void bodyClaimingStrongSupportWithoutStrongRowFails() {
+    void bodyClaimingStrongSupportIsNormalizedAndSaved() {
         var model = mock(ChatModel.class);
         when(model.call(any(Prompt.class))).thenReturn(response(BODY_CLAIMS_STRONG, "stop"));
         var storage = mock(FileStorageService.class);
+        when(storage.saveFile(any(byte[].class))).thenReturn("new-report-id");
+        when(storage.generateOpenUrl("new-report-id"))
+                .thenReturn("http://localhost:8090/content/open/new-report-id");
 
         var writer = writer(model, storage);
         var result = writer.solveTask("返修报告");
 
-        assertThat(result).contains("报告契约校验失败").contains("强信源");
-        verify(storage, never()).saveFile(any(byte[].class));
+        var captor = ArgumentCaptor.forClass(byte[].class);
+        verify(storage).saveFile(captor.capture());
+        var saved = new String(captor.getValue(), StandardCharsets.UTF_8);
+        assertThat(saved).doesNotContain("强信源支持").contains("证据等级见证据表");
+        assertThat(result).contains("new-report-id");
+    }
+
+    @Test
+    void strongSingleSourceRowIsDowngradedAndSaved() {
+        var model = mock(ChatModel.class);
+        when(model.call(any(Prompt.class))).thenReturn(response(BODY_CLAIMS_STRONG_ROW, "stop"));
+        var storage = mock(FileStorageService.class);
+        when(storage.saveFile(any(byte[].class))).thenReturn("new-report-id");
+        when(storage.generateOpenUrl("new-report-id"))
+                .thenReturn("http://localhost:8090/content/open/new-report-id");
+
+        var writer = writer(model, storage);
+        var result = writer.solveTask("返修报告");
+
+        var captor = ArgumentCaptor.forClass(byte[].class);
+        verify(storage).saveFile(captor.capture());
+        var saved = new String(captor.getValue(), StandardCharsets.UTF_8);
+        assertThat(saved).contains("<td>中</td>")
+                .doesNotContain("<td>强</td>")
+                .doesNotContain("强信源支持");
+        assertThat(result).contains("new-report-id");
     }
 
     @Test
@@ -163,6 +206,7 @@ class WriterNodeContractGateTest {
         ReflectionTestUtils.setField(writer, "completenessChecker",
                 new ReportCompletenessChecker(props()));
         ReflectionTestUtils.setField(writer, "evidenceTableValidator", new EvidenceTableValidator());
+        ReflectionTestUtils.setField(writer, "evidenceTableNormalizer", new EvidenceTableNormalizer());
         var cfg = new ModelConfig.BaseModelConfig();
         cfg.setStream(false);
         ReflectionTestUtils.setField(writer, "modelConfig", cfg);
