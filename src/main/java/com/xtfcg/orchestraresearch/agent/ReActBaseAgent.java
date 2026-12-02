@@ -512,6 +512,11 @@ public abstract class ReActBaseAgent extends BaseAgent{
                     this.retryAfterParseFailure(assistantMessage, tool, inputList);
                     return;
                 }
+                if (reActInput.getStatus() == null) {
+                    var rawArgs = StrUtil.nullToEmpty(tool.arguments());
+                    log.warn("AgentOutput current_state 为空，arguments 长度:{}，内容:{}",
+                            rawArgs.length(), StrUtil.subPre(rawArgs, 1000));
+                }
                 this.agentOutput(reActInput, inputList, assistantMessage);
             } else {
                 log.error("未知工具名称:{}", tool.name());
@@ -547,11 +552,20 @@ public abstract class ReActBaseAgent extends BaseAgent{
 
     private void agentOutput(ReActInput reActInput, List<Message> inputList, AssistantMessage assistantMessage) {
         var status = reActInput.getStatus();
-        // current_state 为空时同样反馈给模型重试，避免空指针
+        // DeepSeek 等模型可能省略 current_state 但仍给出 action：
+        // 不能因此丢弃整轮动作，否则 Planner 会空转直到步数耗尽
         if (status == null) {
-            log.warn("current_state 为空，可能模型未生成有效状态");
-            inputList.add(new UserMessage("你的输出缺少有效的 current_state 字段，请重新输出包含完整思考状态的 JSON"));
-            return;
+            if (CollUtil.isEmpty(reActInput.getAction())) {
+                log.warn("current_state 为空且 action 缺失，可能模型未生成有效状态");
+                inputList.add(new UserMessage("你的输出缺少有效的 current_state 字段，请重新输出包含完整思考状态的 JSON"));
+                return;
+            }
+            log.warn("current_state 为空但 action 存在，按 action 继续执行");
+            status = new ReActInput.Status();
+            status.setEvaluationPreviousGoal("Unknown - 模型未返回 current_state");
+            status.setThinking("模型未返回 current_state，已按 action 继续执行");
+            status.setMemory("");
+            reActInput.setStatus(status);
         }
         log.info("🏹 previous goal:{}", status.getEvaluationPreviousGoal());
         log.info("💾 memory:{}", status.getMemory());
