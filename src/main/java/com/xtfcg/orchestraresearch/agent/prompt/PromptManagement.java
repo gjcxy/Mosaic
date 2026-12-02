@@ -2,6 +2,7 @@ package com.xtfcg.orchestraresearch.agent.prompt;
 
 import cn.hutool.core.io.IoUtil;
 import cn.hutool.core.util.StrUtil;
+import com.xtfcg.orchestraresearch.agent.review.ReportContract;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +22,9 @@ public class PromptManagement {
 
     @Value("${prompt.locale:/prompts}")
     private String locale;
+
+    @jakarta.annotation.Resource
+    private ReportContract reportContract;
 
     private static final Map<String, String> PROMPT_MAP = new ConcurrentHashMap<>();
 
@@ -91,6 +95,23 @@ public class PromptManagement {
                     "提示词不存在: {}（已加载 {} 个文件，请检查 Constant.Prompts 中的名称与 prompts 目录下的文件名）",
                     key, PROMPT_MAP.size()));
         }
-        return prompt;
+        return applyReportContract(prompt);
+    }
+
+    /**
+     * 运行时注入报告硬契约：只有包含占位符的提示词才替换，其余提示词逐字返回。
+     */
+    private String applyReportContract(String prompt) {
+        boolean fullContract = prompt.contains("{{REPORT_CONTRACT}}");
+        boolean sectionContract = prompt.contains("{{REPORT_SECTION_CONTRACT}}");
+        if (!fullContract && !sectionContract) {
+            return prompt;
+        }
+        if (reportContract == null) {
+            throw new IllegalStateException("提示词包含报告契约占位符，但 ReportContract 未注入");
+        }
+        return prompt
+                .replace("{{REPORT_CONTRACT}}", reportContract.renderForPrompt())
+                .replace("{{REPORT_SECTION_CONTRACT}}", reportContract.renderForSectionPrompt());
     }
 }

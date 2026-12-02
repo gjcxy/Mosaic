@@ -1,6 +1,8 @@
 package com.xtfcg.orchestraresearch.agent.prompt;
 
 import com.xtfcg.orchestraresearch.agent.ReActBaseAgent;
+import com.xtfcg.orchestraresearch.agent.review.ReportContract;
+import com.xtfcg.orchestraresearch.agent.review.ReportProperties;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -22,6 +24,8 @@ class PromptManagementTest {
     private PromptManagement newPromptManagement() {
         var promptManagement = new PromptManagement();
         ReflectionTestUtils.setField(promptManagement, "locale", "/prompts");
+        ReflectionTestUtils.setField(promptManagement, "reportContract",
+                new ReportContract(new ReportProperties()));
         return promptManagement;
     }
 
