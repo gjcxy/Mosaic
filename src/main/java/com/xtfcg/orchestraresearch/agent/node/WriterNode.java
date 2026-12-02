@@ -4,6 +4,9 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.HtmlUtil;
 import cn.hutool.json.JSONObject;
 import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
+import com.xtfcg.orchestraresearch.agent.ReportContractViolationException;
+import com.xtfcg.orchestraresearch.agent.review.EvidenceTableValidator;
+import com.xtfcg.orchestraresearch.agent.review.ReportCompletenessChecker;
 import com.xtfcg.orchestraresearch.agent.review.ReportProperties;
 import com.xtfcg.orchestraresearch.constants.Constant;
 import com.xtfcg.orchestraresearch.dto.DialogMessageDTO;
@@ -20,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * 作家节点
@@ -43,6 +47,11 @@ public class WriterNode extends GenerationBaseAgent {
     // 报告章节契约：返修建议可能要求改结构，逐章生成前补齐必需章节
     @Resource
     private ReportProperties reportProperties;
+    // 落盘前契约门禁：必需章节、证据强度表、返修不得回退
+    @Resource
+    private ReportCompletenessChecker completenessChecker;
+    @Resource
+    private EvidenceTableValidator evidenceTableValidator;
 
     public WriterNode(MessageSession messageSession) {
         super(messageSession);
@@ -66,6 +75,7 @@ public class WriterNode extends GenerationBaseAgent {
             log.error("[{}] 模型输出为空，无法生成报告", name());
             return "[WriterNode] 生成报告失败：模型输出为空";
         }
+        this.validateReportContract(task, html);
         // 写入文件存储，得到在线预览链接
         var uuid = this.fileStorageService.saveFile(html.getBytes(StandardCharsets.UTF_8));
         var openUrl = this.fileStorageService.generateOpenUrl(uuid);
@@ -81,6 +91,60 @@ public class WriterNode extends GenerationBaseAgent {
                 .build());
         // 返回结构化结果：文件ID供 ReviewerNode 读回报告内容，链接供客户端预览
         return formatReportResult(uuid, openUrl);
+    }
+
+    /**
+     * 落盘前契约门禁：必需章节、证据强度表、返修不得回退、来源链接。
+     * 失败抛异常，不保存文件，由 BaseAgent 标记任务失败。
+     */
+    private void validateReportContract(String task, String html) {
+        var problems = new ArrayList<String>();
+        if (this.completenessChecker != null) {
+            var result = this.completenessChecker.check(html);
+            if (!result.passed()) {
+                problems.addAll(result.problems());
+            }
+        }
+        if (this.evidenceTableValidator != null) {
+            var previousHtml = readPreviousReport(task);
+            var text = StrUtil.nullToEmpty(task);
+            boolean evidenceGradingRequired = text.contains("证据强度") || text.contains("证据分级")
+                    || text.contains("不得回退")
+                    || this.evidenceTableValidator.hasStrengthColumn(previousHtml);
+            problems.addAll(this.evidenceTableValidator.validate(html, evidenceGradingRequired));
+        }
+        if (html.contains("已补全") && html.contains("链接")
+                && !html.contains("http://") && !html.contains("https://")) {
+            problems.add("报告声称已补全链接，但没有可点击 URL");
+        }
+        if (!problems.isEmpty()) {
+            throw new ReportContractViolationException(name(), problems);
+        }
+    }
+
+    /**
+     * 读取返修任务引用的上一稿 HTML；没有文件 ID 或读取失败时返回空串。
+     */
+    private String readPreviousReport(String task) {
+        if (this.fileStorageService == null) {
+            return "";
+        }
+        var matcher = Pattern.compile("(?:报告文件ID|文件ID)[:：]\\s*([0-9a-f]{32})")
+                .matcher(StrUtil.nullToEmpty(task));
+        String id = null;
+        while (matcher.find()) {
+            id = matcher.group(1);
+        }
+        if (id == null) {
+            return "";
+        }
+        try {
+            var bytes = this.fileStorageService.getFileBytes(id);
+            return bytes == null ? "" : new String(bytes, StandardCharsets.UTF_8);
+        } catch (RuntimeException e) {
+            log.warn("[{}] 读取上一稿失败，跳过返修回退校验: {}", name(), id, e);
+            return "";
+        }
     }
 
     /**
