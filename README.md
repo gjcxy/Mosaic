@@ -44,7 +44,7 @@ flowchart LR
 |---|---|---|
 | 运行时 | Java 17 · Spring Boot 3.5.14 | spring-ai-alibaba BOM 1.1.2 |
 | AI 框架 | spring-ai-alibaba（agent/graph）+ spring-ai-deepseek | OpenAI 兼容 ChatModel |
-| 大模型 | 开发期按 `application.yaml` 配置：执行/写作 `agent-model=deepseek-flash`，规划/评审 `plan-model=deepseek-v4-pro`（DeepSeek 原生 `https://api.deepseek.com`）；百炼/智谱/ARK 配置保留为注释 | 见 application.yaml |
+| 大模型 | 开发期按 `application.yaml` 配置（当前执行/规划走百炼兼容端点，额度不足时切备用模型）；生产 ARK 配置注释保留 | 见 application.yaml |
 | 向量存储 | pgvector（Docker :5433） | 语义检索 + 语义去重（HNSW 索引） |
 | 全文检索 | Elasticsearch 8.13.4（:9201） | 混合检索全文通道 |
 | 会话记忆 | Redis（:6379, db=2） | 多轮对话上下文 |
@@ -71,8 +71,7 @@ docker compose up -d
 
 | 变量 | 必填 | 默认值 | 说明 |
 |---|---|---|---|
-| `DEEP_SEEK_API_KEY` | ✅ | — | DeepSeek 原生 Key（执行/规划模型与网关备用；变量名带下划线） |
-| `DASH_SCOPE_API_KEY` | 可选 | — | 阿里云百炼 Key：仅 embedding（qwen3.7-text-embedding-flash）使用；未配置时知识库降级 |
+| `DASH_SCOPE_API_KEY` | ✅ | — | 阿里云百炼 Key（执行/规划模型、embedding 与备用候选；变量名带下划线） |
 | `ZHIPU_API_KEY` | 可选 | 空 | 智谱开放平台 Key：仅在切回智谱执行模型时需要 |
 | `AGENT_API_KEY` | 可选 | 空 | 火山 ARK Key：仅注释中的生产配置使用，开发期不引用 |
 | `TAVILY_API_KEY` | 可选 | 空 | 网络搜索；未配置时 SearchTool 自动跳过 |
@@ -206,7 +205,7 @@ src/main/java/com/xtfcg/orchestraresearch/
 `LlmProvider` 接缝后挂一层进程内网关：`AiConfig`、Agent、提示词均不感知，所有 `ChatClient` 调用自动经过统一策略。
 
 - **开关**：`xtfcg.ai.gateway.enabled`（默认 `true`，`LLM_GATEWAY_ENABLED=false` 一键回退 `DefaultLlmProvider`）。调用点已不自行重试，关闭网关即失去重试/熔断保护。
-- **角色与候选**：`main-agent`（执行/采集/写作）、`plan-agent`（规划/评审）。`primary` 复用 `agent-model` / `plan-model`；备用候选在 `xtfcg.ai.gateway.roles.*` 中配置（当前主/备均走 DeepSeek 原生：main-agent → deepseek-flash，备用 deepseek-v4-pro；plan-agent → deepseek-v4-pro，备用 deepseek-flash）。`DEEP_SEEK_API_KEY` 缺失时备用候选告警跳过；primary 需要该 Key。
+- **角色与候选**：`main-agent`（执行/采集/写作）、`plan-agent`（规划/评审）。`primary` 复用 `agent-model` / `plan-model`；备用候选在 `xtfcg.ai.gateway.roles.*` 中配置（当前主/备均走百炼：main-agent → qwen3.8-max-0902，plan-agent → deepseek-v4.1-flash），缺 `DASH_SCOPE_API_KEY` 时告警跳过，不阻断启动。
 - **错误分类与重试**：优先级 `CANCELLED → TIMEOUT → RATE_LIMIT → TRANSIENT → AUTH → BAD_REQUEST → UNKNOWN`；429 最多 6 次尝试、5xx/超时 3 次、未知 2 次，4xx/取消/闸门超时不重试。退避 1s→2s→4s…封顶 20s，带抖动，优先 `Retry-After`；按 `(角色, 候选)` 令牌桶限制重试预算（默认 60 次/分钟）。
 - **熔断**：每个 `(角色, 候选)` 独立滑动窗口（默认 20 次、至少 5 次、失败率 ≥ 50%），打开 30s 后半开放 1 个试探请求；取消、参数错误、闸门超时不计失败。
 - **降级**：重试耗尽 / 熔断 / 鉴权失败 → 下一候选；全部失败按角色终结降级 `FAIL`（抛 `LlmGatewayException`）或 `EMPTY`（空响应）。取消与闸门超时不降级。
@@ -257,6 +256,5 @@ src/main/java/com/xtfcg/orchestraresearch/
 - **userId 可选**：入站消息可带 `{"userId":"user-1"}`（字母/数字/下划线/连字符、≤128）；非法或未传按无 userId 处理。GLOBAL 偏好的读取与写入归属都优先 `userId`，否则 `default-owner`，未配置回退 `conversationId`。
 - **端口占用**：5432 为本机原生 PG17，pgvector 容器固定映射 5433。
 - **网关为单实例策略**：熔断、并发闸门、重试预算均在单 JVM 内生效，多实例部署时各实例独立统计；重启后熔断状态清零。
-- **备用模型只保证传输层可用**：备用候选是否支持同样的 `tool_choice` / JSON Schema / 流式协议需用真实提示词 canary（DeepSeek 原生候选待验证）；关键角色默认 `FAIL`，不强行用备用模型产出。
-- **DeepSeek 原生模型 ID**：API 仅支持 `deepseek-flash` / `deepseek-v4-pro`（不存在 `deepseek-pro` 别名）；切换前先用 `/models` 或 canary 校验。
+- **备用模型只保证传输层可用**：备用候选是否支持同样的 `tool_choice` / JSON Schema / 流式协议需用真实提示词 canary（当前百炼备用候选已验证函数调用与强制 `tool_choice`）；关键角色默认 `FAIL`，不强行用备用模型产出。
 - **Langfuse 内容隐私**：`LANGFUSE_CAPTURE_CONTENT=true` 会把 prompt/completion 发往 Langfuse；敏感场景关闭内容采集或只采样元数据，并确认数据出境策略。
