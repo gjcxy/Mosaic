@@ -41,6 +41,12 @@ class ReportContractTest {
     }
 
     @Test
+    void defaultFocusCoversKnownSectionsAndFallsBack() {
+        assertThat(ReportContract.defaultFocus("研究背景")).contains("研究缘起");
+        assertThat(ReportContract.defaultFocus("自定义章节")).contains("自定义章节");
+    }
+
+    @Test
     void configChangePropagatesToRenderedContract() {
         var props = new ReportProperties();
         var contract = new ReportContract(props);

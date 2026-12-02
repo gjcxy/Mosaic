@@ -241,7 +241,7 @@ src/main/java/com/xtfcg/orchestraresearch/
 - **完整性检查的章节别名**：`xtfcg.ai.report.required-sections` 的 `核心结论` 允许用标题 `结论` 替代（别名只匹配标题，不匹配正文）；其余章节仍按可见文本匹配。
 - **报告章节契约兜底**：Writer 大纲在逐章生成前按 `xtfcg.ai.report.required-sections` 补齐缺失章节（例如返修建议要求改结构时），避免整篇报告生成后才被判缺章；Planner/Reviewer 提示词同时要求不得删除或重命名必需章节。
 - **证据分级**：报告中的「强/中/弱」证据表按信源独立性判断——至少两个相互独立、非转载来源才算「强」；单一来源（含同源转载）标「中/弱」并注明未经交叉核验。Writer/Reviewer/Planner 提示词均已约束。
-- **Writer 落盘前契约门禁**：报告保存前确定性校验必需章节、证据强度表（要求分级时必须有独立列；「强」行不得为单一/同源来源或“否/部分/间接”交叉验证）、返修「不得回退」项与来源链接；失败不落盘、任务按失败收尾，结果文本列出违规项。
+- **Writer 落盘前契约门禁**：报告保存前确定性校验必需章节、证据强度表（要求分级时必须有独立列；「强」行不得为单一/同源来源或“否/部分/间接”交叉验证）、返修「不得回退」项、正文「强信源支持」与证据表定级一致性、来源链接；失败不落盘、任务按失败收尾，结果文本列出违规项。
 - **报告契约单一来源**：`xtfcg.ai.report.*` 由 `ReportContract` 渲染，注入 Planner / Writer 大纲 / Writer 章节 / Reviewer 提示词的 `{{REPORT_CONTRACT}}` / `{{REPORT_SECTION_CONTRACT}}` 占位符；提示词文件不再重复维护章节与证据规则。缺少占位符的提示词原样返回；占位符存在但契约未注入时直接报错，避免未渲染规则流向模型。
 - **ReAct 历史预算**：`xtfcg.ai.react.history-token-budget`（默认 12000）与 `keep-recent-steps`（默认 2）。超预算时压缩最旧的行动结果观察，保留系统/任务/记忆栅栏/当前状态与最近 N 步原文；压缩后仍超预算只告警。
 - **工具结果上限**：`xtfcg.ai.tools.search.max-results`（默认 5）、`content-bytes`（默认 500，UTF-8 字节）；`xtfcg.ai.tools.rag.max-top-k`（默认 5）。

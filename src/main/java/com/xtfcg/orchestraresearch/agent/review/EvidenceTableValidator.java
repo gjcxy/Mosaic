@@ -72,6 +72,28 @@ public class EvidenceTableValidator {
                 .anyMatch(rows -> indexOf(rows.get(0), "证据强度") >= 0);
     }
 
+    /**
+     * 报告中是否存在任一「强」证据行；用于检查正文“具备强信源支持”与表格定级是否一致。
+     */
+    public boolean hasStrongRow(String html) {
+        for (var table : all(html, TABLE)) {
+            var rows = rows(table);
+            if (rows.isEmpty()) {
+                continue;
+            }
+            int strengthCol = indexOf(rows.get(0), "证据强度");
+            if (strengthCol < 0) {
+                continue;
+            }
+            for (int r = 1; r < rows.size(); r++) {
+                if (cell(rows.get(r), strengthCol).contains("强")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private List<String> all(String html, Pattern pattern) {
         var result = new ArrayList<String>();
         var matcher = pattern.matcher(StrUtil.nullToEmpty(html));

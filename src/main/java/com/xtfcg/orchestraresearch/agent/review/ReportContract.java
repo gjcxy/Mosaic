@@ -37,6 +37,18 @@ public class ReportContract {
         return props.getSectionAliases() == null ? Map.of() : Map.copyOf(props.getSectionAliases());
     }
 
+    /** 补入必需章节时的默认 focus；未知章节使用通用提示。 */
+    public static String defaultFocus(String section) {
+        return switch (section) {
+            case "研究背景" -> "说明研究缘起、问题界定、时间与地域范围。";
+            case "核心结论" -> "直接回答用户的核心问题，给出可核验的结论摘要。";
+            case "关键发现" -> "列出经证据支持的主要发现，并标注证据强度。";
+            case "不足与风险" -> "说明证据局限、未核验项与可能的误判风险。";
+            case "建议" -> "按人群或场景给出可执行建议，并标注依据。";
+            default -> "围绕最终任务补充「" + section + "」章节内容。";
+        };
+    }
+
     /** Planning / Reviewer / 大纲提示词使用的完整契约块。 */
     public String renderForPrompt() {
         var sections = String.join("、", requiredSections());

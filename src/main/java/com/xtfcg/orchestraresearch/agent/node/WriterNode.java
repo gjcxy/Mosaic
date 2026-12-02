@@ -7,6 +7,7 @@ import com.xtfcg.orchestraresearch.agent.GenerationBaseAgent;
 import com.xtfcg.orchestraresearch.agent.ReportContractViolationException;
 import com.xtfcg.orchestraresearch.agent.review.EvidenceTableValidator;
 import com.xtfcg.orchestraresearch.agent.review.ReportCompletenessChecker;
+import com.xtfcg.orchestraresearch.agent.review.ReportContract;
 import com.xtfcg.orchestraresearch.agent.review.ReportProperties;
 import com.xtfcg.orchestraresearch.agent.review.RevisionItems;
 import com.xtfcg.orchestraresearch.constants.Constant;
@@ -115,6 +116,13 @@ public class WriterNode extends GenerationBaseAgent {
                     || revisionItems.requiresEvidenceTable()
                     || this.evidenceTableValidator.hasStrengthColumn(previousHtml);
             problems.addAll(this.evidenceTableValidator.validate(html, evidenceGradingRequired));
+            boolean bodyClaimsStrong = html.contains("强信源支持") || html.contains("具备强信源")
+                    || html.contains("强证据支持");
+            if (this.evidenceTableValidator.hasStrengthColumn(html)
+                    && bodyClaimsStrong
+                    && !this.evidenceTableValidator.hasStrongRow(html)) {
+                problems.add("正文宣称「强信源支持」，但证据表没有任何「强」证据项");
+            }
         }
         for (var item : revisionItems.mustKeep()) {
             switch (item.target().toLowerCase(Locale.ROOT)) {
@@ -265,7 +273,7 @@ public class WriterNode extends GenerationBaseAgent {
                 continue;
             }
             sections.add(insertPosition(sections, required, i),
-                    new OutlineSection(sectionName, defaultFocus(sectionName)));
+                    new OutlineSection(sectionName, ReportContract.defaultFocus(sectionName)));
             log.warn("[{}] 大纲缺少必需章节「{}」，已自动补入", name(), sectionName);
         }
         if (sections.size() > Math.max(1, this.maxSections)) {
@@ -318,17 +326,6 @@ public class WriterNode extends GenerationBaseAgent {
             }
         }
         return -1;
-    }
-
-    private static String defaultFocus(String section) {
-        return switch (section) {
-            case "研究背景" -> "说明研究缘起、问题界定、时间与地域范围。";
-            case "核心结论" -> "直接回答用户的核心问题，给出可核验的结论摘要。";
-            case "关键发现" -> "列出经证据支持的主要发现，并标注证据强度。";
-            case "不足与风险" -> "说明证据局限、未核验项与可能的误判风险。";
-            case "建议" -> "按人群或场景给出可执行建议，并标注依据。";
-            default -> "围绕最终任务补充「" + section + "」章节内容。";
-        };
     }
 
     private static String outlineText(List<OutlineSection> sections) {

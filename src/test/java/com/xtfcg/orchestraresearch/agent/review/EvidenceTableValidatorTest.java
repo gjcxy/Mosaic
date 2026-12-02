@@ -45,6 +45,16 @@ class EvidenceTableValidatorTest {
     }
 
     @Test
+    void detectsWhetherAnyStrongRowExists() {
+        var weak = "<table><tr><th>数据项</th><th>原始来源</th><th>证据强度</th></tr>"
+                + "<tr><td>a</td><td>掘金</td><td>弱</td></tr></table>";
+        var strong = weak.replace("<td>弱</td>", "<td>强</td>");
+
+        assertThat(validator.hasStrongRow(weak)).isFalse();
+        assertThat(validator.hasStrongRow(strong)).isTrue();
+    }
+
+    @Test
     void detectsContradictingRemarkOnStrongRow() {
         var html = "<table><tr><th>数据项</th><th>原始来源</th><th>证据强度</th><th>备注</th></tr>"
                 + "<tr><td>85%</td><td>掘金、CSDN、36氪</td><td>强</td><td>单一来源，未经交叉核验</td></tr></table>";

@@ -64,6 +64,33 @@ class WriterNodeContractGateTest {
             </body></html>
             """;
 
+    private static final String BODY_CLAIMS_STRONG = """
+            <html><body>
+            <h2>研究背景</h2><p>背景</p>
+            <h2>核心结论</h2><p>结论</p>
+            <h2>关键发现</h2><p>该数据来自独立第三方机构，具备强信源支持。</p>
+            <h2>不足与风险</h2><p>风险</p>
+            <h2>建议</h2><p>建议</p>
+            <table>
+              <tr><th>数据项</th><th>原始来源</th><th>是否交叉验证</th><th>证据强度</th></tr>
+              <tr><td>85%</td><td>掘金</td><td>否</td><td>弱</td></tr>
+            </table>
+            </body></html>
+            """;
+
+    @Test
+    void bodyClaimingStrongSupportWithoutStrongRowFails() {
+        var model = mock(ChatModel.class);
+        when(model.call(any(Prompt.class))).thenReturn(response(BODY_CLAIMS_STRONG, "stop"));
+        var storage = mock(FileStorageService.class);
+
+        var writer = writer(model, storage);
+        var result = writer.solveTask("返修报告");
+
+        assertThat(result).contains("报告契约校验失败").contains("强信源");
+        verify(storage, never()).saveFile(any(byte[].class));
+    }
+
     @Test
     void revisionDroppingEvidenceColumnFailsBeforeSave() {
         var model = mock(ChatModel.class);
