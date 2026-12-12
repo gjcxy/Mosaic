@@ -31,3 +31,13 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Python ###
+__pycache__/
+*.pyc
+
+### benchmark 运行产物 ###
+*.log
+*.jsonl
+benchmark/verify_reviewer16k/*.json
+benchmark/p1_4/channels_kb36.json
