@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrchestraResearch 架构解析 · 多智能体协作机制</title>
+<style>
+/* ============ 调色板（参考可视化规范，亮/暗两套已验证步骤） ============ */
+:root{
+  color-scheme: light;
+  --surface-1:#fcfcfb;      /* 卡片/图表面 */
+  --plane:#f9f9f7;          /* 页面底 */
+  --ink-1:#0b0b0b;
+  --ink-2:#52514e;
+  --ink-3:#898781;
+  --grid:#e1e0d9;
+  --baseline:#c3c2b7;
+  --border:rgba(11,11,11,.10);
+  --code-bg:#f2f1ec;
+  /* 类别色（固定顺序，不循环）：Planner=1 Researcher=2 Analyst=3 Writer=4 Reviewer=5 */
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4;
+  /* 状态色（保留语义，不挪用为系列色） */
+  --good:#0ca30c; --warning:#fab219; --serious:#ec835a; --critical:#d03b3b;
+  --good-ink:#006300;
+  --a-planner:var(--s1); --a-researcher:var(--s2); --a-analyst:var(--s3);
+  --a-writer:var(--s4); --a-reviewer:var(--s5);
+  --shadow:0 1px 2px rgba(11,11,11,.04),0 6px 18px rgba(11,11,11,.05);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --surface-1:#1a1a19; --plane:#0d0d0d;
+    --ink-1:#ffffff; --ink-2:#c3c2b7; --ink-3:#898781;
+    --grid:#2c2c2a; --baseline:#383835; --border:rgba(255,255,255,.10);
+    --code-bg:#141413;
+    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181;
+    --good-ink:#0ca30c;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.5);
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --surface-1:#1a1a19; --plane:#0d0d0d;
+  --ink-1:#ffffff; --ink-2:#c3c2b7; --ink-3:#898781;
+  --grid:#2c2c2a; --baseline:#383835; --border:rgba(255,255,255,.10);
+  --code-bg:#141413;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181;
+  --good-ink:#0ca30c;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.5);
+}
+
+/* ============ 基础排版 ============ */
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
+body{
+  margin:0;background:var(--plane);color:var(--ink-1);
+  font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased;
+}
+main{max-width:1080px;margin:0 auto;padding:0 20px 96px}
+h1,h2,h3,h4{line-height:1.35;margin:0 0 .5em}
+h2{font-size:24px;margin-top:0;display:flex;align-items:center;gap:10px}
+h3{font-size:17px;margin-top:1.6em}
+h4{font-size:15px;margin-top:1.3em}
+p{margin:.6em 0}
+a{color:var(--s1);text-decoration:none}
+a:hover{text-decoration:underline}
+code,kbd,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Cascadia Mono","Courier New",monospace}
+code{background:var(--code-bg);border:1px solid var(--border);border-radius:5px;padding:1px 5px;font-size:12.5px;white-space:nowrap}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:10px;padding:14px 16px;overflow:auto;font-size:12.5px;line-height:1.7;margin:.8em 0}
+pre code{background:none;border:none;padding:0;white-space:pre}
+.small{font-size:13px;color:var(--ink-2)}
+.muted{color:var(--ink-3)}
+
+/* ============ 顶栏与导航 ============ */
+header.top{
+  position:sticky;top:0;z-index:50;backdrop-filter:blur(10px);
+  background:color-mix(in srgb,var(--plane) 82%,transparent);
+  border-bottom:1px solid var(--border);
+}
+.top-inner{max-width:1080px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:14px}
+.brand{font-weight:700;font-size:15px;white-space:nowrap}
+.brand em{font-style:normal;color:var(--ink-3);font-weight:500;font-size:12.5px;margin-left:8px}
+nav{display:flex;gap:2px;overflow-x:auto;flex:1;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav a{color:var(--ink-2);font-size:13px;padding:5px 10px;border-radius:8px;white-space:nowrap}
+nav a:hover{background:var(--code-bg);color:var(--ink-1);text-decoration:none}
+#themeBtn{border:1px solid var(--border);background:var(--surface-1);color:var(--ink-2);
+  border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer;white-space:nowrap}
+#themeBtn:hover{color:var(--ink-1)}
+
+/* ============ 区块与卡片 ============ */
+section{margin-top:56px}
+.card{background:var(--surface-1);border:1px solid var(--border);border-radius:14px;padding:22px 24px;box-shadow:var(--shadow);margin-top:16px}
+.card>h3:first-child,.card>h4:first-child{margin-top:0}
+.hero{padding:40px 0 8px}
+.hero h1{font-size:34px;letter-spacing:-.01em;margin-bottom:10px}
+.hero .lede{font-size:16.5px;color:var(--ink-2);max-width:780px}
+.meta-line{margin-top:14px;font-size:12.5px;color:var(--ink-3)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:12px;border:1px solid var(--border);border-radius:999px;padding:2px 10px;color:var(--ink-2);background:var(--surface-1);margin:0 6px 6px 0}
+.tag .dot{width:8px;height:8px;border-radius:50%;flex:none}
+
+/* ============ KPI 统计块 ============ */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:12px;margin-top:22px}
+.kpi{background:var(--surface-1);border:1px solid var(--border);border-radius:14px;padding:16px 16px 14px;box-shadow:var(--shadow)}
+.kpi .v{font-size:30px;font-weight:700;line-height:1.15;letter-spacing:-.01em}
+.kpi .v small{font-size:14px;font-weight:600;color:var(--ink-2);margin-left:3px}
+.kpi .k{font-size:13px;font-weight:600;margin-top:4px}
+.kpi .n{font-size:12px;color:var(--ink-3);margin-top:2px;line-height:1.5}
+
+/* ============ 流程图 ============ */
+.flow{margin:20px 0 6px}
+.flow-row{display:flex;align-items:stretch;justify-content:center;gap:10px;flex-wrap:wrap}
+/* 主链路（四个子 Agent）：桌面端强制单行等宽，窄屏退化为单列 */
+.flow-row.pipeline{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr;width:100%}
+.flow-row.pipeline .node{min-width:0}
+@media (max-width:820px){
+  .flow-row.pipeline{grid-template-columns:1fr}
+  .flow-row.pipeline .arrow{transform:rotate(90deg);padding:4px 0}
+}
+.node{
+  background:var(--surface-1);border:1px solid var(--border);border-radius:12px;
+  padding:10px 16px;text-align:center;min-width:150px;box-shadow:var(--shadow);
+}
+.node .t{font-weight:650;font-size:13.5px;display:block}
+.node .sub{display:block;font-size:11.5px;color:var(--ink-3);margin-top:2px}
+.node.agent{border-top:3px solid var(--baseline)}
+.node.planner{border-top:3px solid var(--a-planner)}
+.node.researcher{border-top:3px solid var(--a-researcher)}
+.node.analyst{border-top:3px solid var(--a-analyst)}
+.node.writer{border-top:3px solid var(--a-writer)}
+.node.reviewer{border-top:3px solid var(--a-reviewer)}
+.arrow{display:flex;align-items:center;justify-content:center;color:var(--ink-3);font-size:13px;padding:0 2px;white-space:nowrap}
+.arrow.down{flex-direction:column;padding:6px 0;font-size:12.5px}
+.panel{border:1.5px dashed var(--s1);border-radius:14px;padding:14px 18px;background:color-mix(in srgb,var(--s1) 5%,var(--surface-1))}
+.panel .pt{font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px}
+.panel .pb{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.chip{border:1px solid var(--border);background:var(--surface-1);border-radius:9px;padding:6px 12px;font-size:12.5px}
+.chip b{font-weight:650}
+.chip .mono{font-size:12px}
+.loopback{margin-top:12px;border:1px solid var(--border);border-left:3px solid var(--s5);border-radius:10px;background:var(--surface-1);padding:10px 14px;font-size:13px}
+.infra-row{margin-top:6px}
+.node.infra{border-style:dashed;min-width:190px;background:transparent;box-shadow:none}
+
+/* ============ 时间线 ============ */
+.timeline{margin-top:18px;border-left:2px solid var(--grid);padding-left:22px;display:flex;flex-direction:column;gap:14px}
+.tl{position:relative}
+.tl::before{content:"";position:absolute;left:-28px;top:16px;width:11px;height:11px;border-radius:50%;
+  background:var(--surface-1);border:2.5px solid var(--tl,var(--s1));}
+.tl .tl-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.tl .tl-t{font-weight:700;font-size:13.5px}
+.tl .tl-badge{font-size:11.5px;border:1px solid var(--border);border-radius:999px;padding:1px 9px;color:var(--ink-2)}
+.tl .tl-body{border:1px solid var(--border);border-radius:12px;background:var(--surface-1);padding:12px 15px;margin-top:6px;box-shadow:var(--shadow)}
+.tl .row{display:grid;grid-template-columns:76px 1fr;gap:4px 12px;font-size:13px;margin:3px 0}
+.tl .row .lb{color:var(--ink-3);font-size:12px;padding-top:1px}
+
+/* ============ Agent 卡片 ============ */
+.agents{display:flex;flex-direction:column;gap:16px;margin-top:16px}
+.agent-card{background:var(--surface-1);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.agent-head{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.agent-head .badge{width:12px;height:12px;border-radius:4px;flex:none}
+.agent-head .nm{font-weight:750;font-size:16px}
+.agent-head .cls{font-size:12.5px;color:var(--ink-3)}
+.agent-head .spacer{flex:1}
+.agent-body{padding:6px 20px 18px}
+.agent-body h4{margin:14px 0 4px;font-size:13.5px;color:var(--ink-2)}
+.io-table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}
+.io-table th{text-align:left;font-size:12px;color:var(--ink-3);font-weight:600;border-bottom:1px solid var(--grid);padding:5px 8px 5px 0}
+.io-table td{border-bottom:1px solid var(--grid);padding:7px 8px 7px 0;vertical-align:top}
+.io-table tr:last-child td{border-bottom:none}
+.io-table td:first-child{white-space:nowrap;color:var(--ink-2);width:120px}
+
+/* ============ 表格 ============ */
+.tbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+.tbl th{text-align:left;font-size:12px;letter-spacing:.02em;color:var(--ink-3);border-bottom:1px solid var(--baseline);padding:7px 10px;white-space:nowrap}
+.tbl td{border-bottom:1px solid var(--grid);padding:8px 10px;vertical-align:top}
+.tbl tr:last-child td{border-bottom:none}
+.tbl td.num{font-variant-numeric:tabular-nums}
+.tbl code{white-space:normal}
+
+/* ============ 状态/提示块 ============ */
+.callout{border:1px solid var(--border);border-left:4px solid var(--cl,var(--s1));border-radius:10px;background:var(--surface-1);padding:12px 16px;margin:12px 0;font-size:13.5px}
+.callout .ct{font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:8px;margin-bottom:2px}
+.callout .ic{width:16px;height:16px;flex:none}
+.callout.warn{--cl:var(--critical)}
+.callout.ok{--cl:var(--good)}
+.callout.info{--cl:var(--s1)}
+.callout.tip{--cl:var(--s4)}
+.sev{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;border-radius:6px;padding:1px 8px}
+.sev.good{color:var(--good-ink);background:rgba(12,163,12,.10)}
+.sev.crit{color:var(--critical);background:rgba(208,59,59,.10)}
+ul.tight{margin:.4em 0;padding-left:1.3em}
+ul.tight li{margin:.25em 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:760px){
+  .grid2{grid-template-columns:1fr}
+  .hero h1{font-size:26px}
+  .tl .row{grid-template-columns:1fr}
+}
+footer{margin-top:72px;padding-top:20px;border-top:1px solid var(--border);font-size:12.5px;color:var(--ink-3)}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">OrchestraResearch<em>架构解析</em></div>
+    <nav>
+      <a href="#overview">总览</a>
+      <a href="#coordination">协作机制</a>
+      <a href="#walkthrough">时序走查</a>
+      <a href="#agents">Agent 详解</a>
+      <a href="#context">上下文传递</a>
+      <a href="#protocol">消息协议</a>
+      <a href="#memory">记忆与历史</a>
+      <a href="#resilience">运行保障</a>
+      <a href="#config">配置速查</a>
+      <a href="#codemap">代码地图</a>
+      <a href="#caveats">注意事项</a>
+    </nav>
+    <button id="themeBtn" type="button" aria-label="切换深浅色">◐ 主题</button>
+  </div>
+</header>
+
+<main>
+
+<!-- ================================================== 1 总览 -->
+<div class="hero" id="overview">
+  <h1>多智能体协同的研究报告生成系统</h1>
+  <p class="lede">
+    输入一个研究任务，系统通过「规划 → 采集 → 分析 → 撰写 → 审核」五段式智能体链路自动产出 HTML 研究报告；
+    审核不通过自动返修，直到通过或达到返修上限。内置 RAG 知识库（向量 + 全文双通道融合检索）供采集环节引用。
+  </p>
+  <p class="meta-line">本页基于仓库 <code>master @ 22e4e23</code> 的静态代码分析整理（2026-10-11），供团队成员快速理解协作机理；与 README 互为补充（README 讲"怎么跑"，本页讲"怎么转"）。</p>
+
+  <div class="kpis">
+    <div class="kpi"><div class="v">5</div><div class="k">个智能体</div><div class="n">Planner / Researcher / Analyst / Writer / Reviewer</div></div>
+    <div class="kpi"><div class="v">2</div><div class="k">条模型通道</div><div class="n">plan-model（规划+评审）· agent-model（执行）</div></div>
+    <div class="kpi"><div class="v">19</div><div class="k">份提示词模板</div><div class="n">启动期全量校验，缺一即启动失败</div></div>
+    <div class="kpi"><div class="v">6</div><div class="k">类下行消息</div><div class="n">thinking / stream / status / result / error / end</div></div>
+    <div class="kpi"><div class="v">2</div><div class="k">份 ReAct 动作 schema</div><div class="n">基础版（规划）· 研究员版（采集）</div></div>
+    <div class="kpi"><div class="v">3</div><div class="k">种智能体工具</div><div class="n">searchWeb · searchKnowledgeBase · generateNext</div></div>
+  </div>
+</div>
+
+<section>
+  <h2>全景图</h2>
+  <div class="card">
+    <div class="flow">
+      <div class="flow-row">
+        <div class="node"><span class="t">前端 / STOMP 客户端</span><span class="sub">订阅 /user/queue/dialog</span></div>
+        <div class="arrow">──</div>
+        <div class="node"><span class="t">WebSocketController</span><span class="sub">/app/enhanced-dialog · /app/enhanced-cancel</span></div>
+        <div class="arrow">→</div>
+        <div class="node"><span class="t">WebSocketServiceImpl</span><span class="sub">会话守卫 · 任务线程 · 收尾推送</span></div>
+      </div>
+      <div class="arrow down">▼ 构造入口 Agent（PLANNING_AGENT，prototype）交给缓存线程池执行</div>
+      <div class="panel">
+        <div class="pt"><span class="dot" style="width:10px;height:10px;border-radius:3px;background:var(--a-planner);display:inline-block"></span>PlannerNode — 唯一的编排者（ReAct 循环 · plan-model）</div>
+        <div class="pb">
+          <div class="chip"><b>动作 generateNext</b> <span class="mono">(agent, subTask, maxStep, groupId?)</span> → 子任务入链</div>
+          <div class="chip"><b>动作 done</b> <span class="mono">(success, text)</span> → 结束并交付</div>
+          <div class="chip">每轮开头自动执行「链上待办子任务」，结果写进状态文本</div>
+          <div class="chip">同轮同 groupId 的子任务 → 并行批（≤3）</div>
+        </div>
+      </div>
+      <div class="arrow down">▼ executePendingSubTasks：每轮循环开头执行游标之后的待办子任务</div>
+      <div class="flow-row pipeline">
+        <div class="node agent researcher"><span class="t">ResearcherNode</span><span class="sub">ReAct · 采集 · agent-model</span></div>
+        <div class="arrow">→</div>
+        <div class="node agent analyst"><span class="t">AnalystNode</span><span class="sub">单轮生成 · 分析 · agent-model</span></div>
+        <div class="arrow">→</div>
+        <div class="node agent writer"><span class="t">WriterNode</span><span class="sub">单轮生成 · 撰写 · agent-model</span></div>
+        <div class="arrow">→</div>
+        <div class="node agent reviewer"><span class="t">ReviewerNode</span><span class="sub">两步评审 · plan-model</span></div>
+      </div>
+      <div class="loopback">↺ 返修回路：<code>quality_check.passed=false</code> → Planner 规划 <code>writerAgent</code> 返修子任务（须携带修改建议）→ 再次审核；代码兜底最多 2 轮返修，超限强制收尾。</div>
+      <div class="flow-row infra-row" style="margin-top:14px">
+        <div class="node infra"><span class="t">Tavily 网络搜索</span><span class="sub">SearchTool.searchWeb · 未配 Key 自动跳过</span></div>
+        <div class="node infra"><span class="t">RAG 混合检索</span><span class="sub">RagTool → 向量(pgvector:5433) + 全文(ES:9201) RRF 融合</span></div>
+        <div class="node infra"><span class="t">Redis 会话记忆</span><span class="sub">键 CHAT:{conversationId} · 仅 Planner 读写</span></div>
+        <div class="node infra"><span class="t">文件存储</span><span class="sub">报告 HTML 落盘 → /content/open/{uuid} 预览</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================== 2 协作机制 -->
+<section id="coordination">
+  <h2>协作机制：单循环编排 + 子任务链</h2>
+  <p>本项目<b>没有</b>工作流引擎（<code>agent/flow/ResearchWorkflow.java</code> 是空类）。真正的编排只有一件事：
+    <b>PlannerNode 一个 ReAct 循环，加上一条叫「子任务链」的数据结构</b>。其余四个 Agent 都是被 Planner
+    按需实例化、执行、回收的"函数"。</p>
+
+  <div class="card">
+    <h3>核心数据结构：子任务链</h3>
+    <p>Planner 每次执行 <code>generateNext(agent, subTask, maxStep, groupId)</code>，就往链尾追加一个节点：</p>
+<pre><code>SubTaskNode {
+  agent:      "researcherAgent"   // 由 Planner 从「可选 Agent 列表」中挑选
+  subTask:    "检索 2026 年 AI Agent 行业规模数据"  // Planner 撰写的子任务描述
+  maxStep:    5                   // 该子 Agent 的最大 ReAct 步数（Planner 预估，建议 4~6）
+  groupId:    "g1" | null         // 并行分组；null/不传 = 串行
+  round:      3                   // 规划轮次（与 groupId 构成并行批分组键）
+  result:     "……"                // 执行后回写的结果文本
+  resultStep: 4                   // 实际消耗步数，供 Planner 预估后续 maxStep
+}</code></pre>
+    <p class="small">链上节点以 <code>executedIndex</code> 游标区分「已执行 / 待执行」；游标在批执行<i>前</i>推进（防重入：解析失败重试轮不会重复执行已完成的节点）。</p>
+  </div>
+
+  <div class="card">
+    <h3>关键设计：子任务在「构建状态」这一步被执行</h3>
+    <p>ReAct 循环每轮开头会调用 <code>getCurrentStatus()</code> 生成一条状态消息塞进上下文。Planner 重写了这个方法，
+      在生成状态文本<b>之前</b>先调用 <code>executePendingSubTasks()</code>——
+      也就是把上一轮规划出、尚未执行的子任务真正跑掉，再把结果写进状态文本。于是循环的节奏是：</p>
+    <ol>
+      <li><b>规划轮 n</b>：模型看到子任务链 + 上一批结果 → 输出 <code>generateNext×N</code>（只入链，不执行）；</li>
+      <li><b>规划轮 n+1 开头</b>：<code>getCurrentStatus()</code> 触发批执行 → 子 Agent 真正干活 → 结果回写节点 → 状态文本携带结果 → 模型看到效果后再规划下一步。</li>
+    </ol>
+    <div class="callout info">
+      <div class="ct">为什么这么绕？</div>
+      规划动作本身是"纯记账"，真正的工作全部发生在下一轮的状态构建里。好处是：规划与执行严格分轮，
+      同一轮内模型无论规划多少节点，都不会出现"边规划边执行"的乱序；坏处是读代码时容易漏掉
+      <code>getCurrentStatus()</code> 里的副作用——它是整个系统的执行入口（<code>PlannerNode.java:131</code>）。
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>一轮 ReAct 循环内部发生了什么</h3>
+    <table class="tbl">
+      <thead><tr><th>#</th><th>动作</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td class="num">L1</td><td>状态消息入列</td><td><code>buildCurrentParse()</code>：在消息列表末尾追加 <code>getCurrentStatus()</code> 文本（规划器 = 子任务链摘要 + 批结果摘要 + 步数/时间；研究员 = 步数/时间）。上一步追加的状态消息会在回填时被移除，每轮重算。</td></tr>
+        <tr><td class="num">L2</td><td>调用 LLM</td><td><code>tool_choice</code> 强制输出 <code>AgentOutput</code> 工具调用；<code>maxTokens=16384</code>（防长 JSON 截断）；流式聚合（<code>mergeStreamingChunks</code>）；429 限流自动退避重试（见「运行保障」）。</td></tr>
+        <tr><td class="num">L3</td><td>解析响应</td><td>取 <code>current_state.thinking</code> 推给客户端（type=thinking，带 agent/step）；解析失败（截断/非法 JSON）走"反馈重试"自愈，不中断任务。</td></tr>
+        <tr><td class="num">L4</td><td>按序执行动作</td><td>动作注册表里的函数逐个执行：<code>generateNext</code> 只入链；<code>done</code> 结束循环；研究员侧还有 <code>searchWeb</code> / <code>searchKnowledgeBase</code> 真正干活。动作异常不中断，异常文本拼进观察结果。</td></tr>
+        <tr><td class="num">L5</td><td>回填消息列表</td><td>移除旧状态消息 → 追加「助手消息（AgentOutput 调用）」+「工具响应：success」+「观察消息：<code>思路'…'的行动结果如下:…</code>」。这就是模型下一轮看到的"历史"。</td></tr>
+        <tr><td class="num">L6</td><td>边界检查</td><td>步数 +1；检查取消标记与 <code>maxStep</code>。步数耗尽时追加"立即 done 收尾"指令，强制再调一次 LLM 产出结论。</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>并行采集批</h3>
+    <ul class="tight">
+      <li>Planner 在同一轮输出多个 <code>generateNext</code> 且给相同 <code>groupId</code> → 形成一批；执行时用独立线程池（core 2 / max 4 / 队列 8，<code>CallerRunsPolicy</code> 兜底）<b>并行</b>跑，单批上限 3（<code>max-batch</code>）。</li>
+      <li>只执行「链首分组」：批执行完即返回，同轮其后规划的节点（比如依赖采集结果的分析节点）留到下一轮——"先采集后分析"的顺序永不被破坏。</li>
+      <li>全局 LLM 并发闸门（默认 2 个许可）在调用点排队：并行批的多个 Researcher 错峰发请求，避免撞免费模型限流。</li>
+      <li>批开始/完成时向客户端推 <code>status</code>（"开始并行采集 3 个子任务" / "3 项子任务采集完成"）。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>审核-返修闭环</h3>
+    <p>ReviewerNode 的输出是一个 JSON 文本，其中含 <code>quality_check.passed</code>。Planner 从子任务链结果里"读"到这个 JSON 后：</p>
+    <ul class="tight">
+      <li><span class="sev good">✔ 通过</span> → 规划 <code>done</code> 收尾；</li>
+      <li><span class="sev crit">✘ 不通过</span> → 规划新的 <code>writerAgent</code> 返修子任务（subTask 里必须携带审核给出的具体修改建议）→ 返修后再次规划 reviewerAgent 审核。</li>
+    </ul>
+    <p>提示词层约定最多 2 轮返修；代码层双保险：<code>generateNext</code> 里统计链上 writerAgent 节点数，达到 <code>1 + maxRevisionRounds(2)</code> 后拒绝再派发，并返回提示引导模型直接 done 收尾（<code>PlannerNode.java:428</code>）。</p>
+  </div>
+</section>
+
+<!-- ================================================== 3 时序走查 -->
+<section id="walkthrough">
+  <h2>一次任务的时序走查</h2>
+  <p class="small">示例任务：<i>"调研 2026 年国内 AI Agent 行业趋势并输出研究报告"</i>。每一步标注了输入、输出与此刻推给客户端的消息。</p>
+
+  <div class="timeline">
+    <div class="tl" style="--tl:var(--ink-3)">
+      <div class="tl-head"><span class="tl-t">T0 · 客户端发起</span><span class="tl-badge">上行</span></div>
+      <div class="tl-body"><div class="row"><span class="lb">输入</span><span>STOMP 发往 <code>/app/enhanced-dialog</code>：<code>{"type":"client","text":"调研…","conversationId":"tab-abc123"}</code></span></div>
+      <div class="row"><span class="lb">输出</span><span>—（异步执行，无同步响应）</span></div></div>
+    </div>
+
+    <div class="tl" style="--tl:var(--ink-3)">
+      <div class="tl-head"><span class="tl-t">T1 · 会话与并发守卫</span><span class="tl-badge">WebSocketServiceImpl</span></div>
+      <div class="tl-body">
+        <div class="row"><span class="lb">处理</span><span>取连接 sessionId → 取/建会话对象；写入客户端传入的 <code>conversationId</code>（校验 <code>[A-Za-z0-9_-]{1,128}</code>，非法/不传则回退连接 ID）；<code>tryStartTask()</code> CAS 占位——上一任务还在跑则丢弃本条消息并回执"上一任务仍在执行，请稍候"。</span></div>
+        <div class="row"><span class="lb">推送</span><span>（被拒时）<code>status</code></span></div>
+      </div>
+    </div>
+
+    <div class="tl" style="--tl:var(--a-planner)">
+      <div class="tl-head"><span class="tl-t">T2 · 构造入口 Agent，交给线程池</span><span class="tl-badge">AgentFactory(prototype)</span></div>
+      <div class="tl-body">
+        <div class="row"><span class="lb">处理</span><span><code>AgentFactory.getAgent(PLANNING_AGENT).apply(wsSession)</code> 新建 PlannerNode 实例（prototype，一任务一实例）；占位线程从缓冲队列取出用户文本，调 <code>agent.solveTask(rawInput)</code>。</span></div>
+      </div>
+    </div>
+
+    <div class="tl" style="--tl:var(--a-planner)">
+      <div class="tl-head"><span class="tl-t">T3 · Planner 组装初始消息</span><span class="tl-badge">ReAct 起点</span></div>
+      <div class="tl-body">
+        <div class="row"><span class="lb">输入列表</span><span>① <code>System</code>：ResearchPlannerSystem（思考-行动-观察规则、JSON 输出格式、拆解规范）<br>② <code>User</code>：ResearchPlannerUserTask（最终目标 + 可选 Agent 列表，由 AgentTypeEnum 自动汇总）<br>③ <code>User</code>：记忆栅栏起始标记 <code>[你的历史记忆从此处开始]</code><br>④ 注入 Redis 历史对话（若有，追加在栅栏之后）</span></div>
+        <div class="row"><span class="lb">输出</span><span>首轮状态消息（子任务链为空 → <code>[Empty]</code>）</span></div>
+      </div>
+    </div>
+
+    <div class="tl" style="--tl:var(--a-planner)">
+      <div class="tl-head"><span class="tl-t">T4 · 第 1 轮规划：并行采集</span><span class="tl-badge">plan-model</span></div>
+      <div class="tl-body">
+        <div class="row"><span class="lb">输出</span><span><code>current_state</code>（评估/记忆/思考）+ 3 个 <code>generateNext</code>：researcherAgent × 3，同 <code>groupId:"g1"</code>，maxStep 各 4~5 → 三个节点入链</span></div>
+        <div class="row"><span class="lb">推送</span><span><code>thinking</code>（text = 规划思路）</span></div>
+      </div>
+    </div>
+
+    <div class="tl" style="--tl:var(--a-researcher)">
+      <div class="tl-head"><span class="tl-t">T5 · 第 2 轮开头：执行批（3 个研究员并行）</span><span class="tl-badge">agent-model ×3</span></div>
+      <div class="tl-body">
+        <div class="row"><span class="lb">执行</span><span>批内每个节点：工厂新建 ResearcherNode → <code>resetReActConfig(maxStep=节点值)</code> → 组装子任务信封（见「上下文传递」）→ 各自 ReAct 循环调用 <code>searchWeb</code>/<code>searchKnowledgeBase</code> → <code>done(text)</code> 输出采集数据 → 结果/实际步数回写节点</span></div>
+        <div class="row"><span class="lb">推送</span><span>各研究员的 <code>thinking</code>（步级）+ Planner 的 <code>status</code>（批开始/完成）</span></div>
+      </div>
+    </div>
+
+    <div class="tl" style="--tl:var(--a-analyst)">
+      <div class="tl-head"><span class="tl-t">T6 · 规划并执行分析</span><span class="tl-badge">agent-model</span></div>
+      <div class="tl-body">
+        <div class="row"><span class="lb">输入</span><span>状态文本携带「链摘要（每节点 20 字）+ 上批结果摘要（每节点 400 字）」→ 模型规划 <code>generateNext(analystAgent)</code> → 下一轮执行</span></div>
+        <div class="row"><span class="lb">执行</span><span>AnalystNode 单轮生成（无工具循环）：System=DataAnalystSystem，User=子任务信封；按"核心结论/关键发现/数据支撑/不足与风险/建议"输出 Markdown</span></div>
+        <div class="row"><span class="lb">推送</span><span><code>stream</code> 增量（含 streamId，客户端按批拼接）</span></div>
+      </div>
+    </div>
+
+    <div class="tl" style="--tl:var(--a-writer)">
+      <div class="tl-head"><span class="tl-t">T7 · 规划并执行撰写</span><span class="tl-badge">agent-model</span></div>
+      <div class="tl-body">
+        <div class="row"><span class="lb">执行</span><span>WriterNode 单轮生成完整 HTML（maxTokens=16384）→ <code>extractHtml()</code> 清洗围栏/前导文字 → 落盘文件存储 → 生成预览链接</span></div>
+        <div class="row"><span class="lb">推送</span><span><code>stream</code> 增量；生成完毕推 <code>result</code>（带 openUrl）——<b>报告链接在此时就已直达客户端</b>，不依赖后续流程</span></div>
+        <div class="row"><span class="lb">回写结果</span><span><code>报告文件ID:{32位uuid}\n预览链接:{url}</code> —— 这个短文本就是传给下游的"报告句柄"</span></div>
+      </div>
+    </div>
+
+    <div class="tl" style="--tl:var(--a-reviewer)">
+      <div class="tl-head"><span class="tl-t">T8 · 规划并执行审核</span><span class="tl-badge">plan-model ×2 次调用</span></div>
+      <div class="tl-body">
+        <div class="row"><span class="lb">执行</span><span>ReviewerNode 从任务文本正则提取报告 uuid → <b>读回报告全文</b>（HTML 转纯文本）→ ① 机器评估：一次调用产出 relevancy/correctness/faithfulness 三维分数（容错解析，失败降级不阻断）→ ② 结构化审核：五维度打分 + <code>quality_check.passed</code> + 修改建议，机器分作为参考注入</span></div>
+        <div class="row"><span class="lb">推送</span><span><code>status</code>（"机器评估完成：…"）</span></div>
+        <div class="row"><span class="lb">回写结果</span><span>审核 JSON 文本（Planner 不解析代码，直接"读 JSON"做判断）</span></div>
+      </div>
+    </div>
+
+    <div class="tl" style="--tl:var(--a-planner)">
+      <div class="tl-head"><span class="tl-t">T9 · 分支与收尾</span><span class="tl-badge">done / 返修</span></div>
+      <div class="tl-body">
+        <div class="row"><span class="lb">通过</span><span>模型输出 <code>done(success:true, text:…)</code> → 循环结束 → Planner 返回 done.text → 服务端推 <code>result</code>（最终文本）+ <code>end</code>（"任务流程结束"哨兵）</span></div>
+        <div class="row"><span class="lb">不通过</span><span>规划 <code>generateNext(writerAgent, 含修改建议)</code> → 回到 T7 返修 → 再次 T8 审核；最多 2 轮返修，超限由代码兜底强制收尾</span></div>
+        <div class="row"><span class="lb">收尾</span><span><code>finally</code>：记录耗时与 LLM 调用次数；<code>endTask()</code> 复位占用与取消标记；<code>clean(sessionId)</code> 移除会话对象。取消请求恰逢自然结束 → 按取消收尾，不推 result。</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================== 4 Agent 详解 -->
+<section id="agents">
+  <h2>五个 Agent 详解</h2>
+  <p class="small">所有 Agent 都实现 <code>Agent.solveTask(String) → String</code> 契约；异常统一在 <code>BaseAgent</code> 兜底为
+    <code>[Agent名]:错误信息</code> 字符串（取消信号除外，会原样上抛）。子 Agent 由 Planner 每个子任务新建一个实例（prototype 作用域）。</p>
+
+  <div class="agents">
+
+  <!-- Planner -->
+  <div class="agent-card">
+    <div class="agent-head" style="border-left:4px solid var(--a-planner)">
+      <span class="badge" style="background:var(--a-planner)"></span>
+      <span class="nm">PlannerNode · 任务规划智能体</span>
+      <span class="cls">PlannerNode.java · ReActBaseAgent · plan-model（planChatClient）</span>
+      <span class="spacer"></span>
+      <span class="tag"><span class="dot" style="background:var(--a-planner)"></span>编排者 · 唯一启用对话记忆</span>
+    </div>
+    <div class="agent-body">
+      <h4>接收</h4>
+      <table class="io-table">
+        <tr><td>solveTask 入参</td><td>用户原始任务文本（<code>wsSession.readMessage()</code> 取出）</td></tr>
+        <tr><td>System 消息</td><td><code>ResearchPlannerSystem</code>：思考-行动-观察循环、返回值 JSON 结构、动作定义（generateNext/done）、并行规则、子任务拆解规范（maxStep 4~6、报告后必须审核、返修规则）</td></tr>
+        <tr><td>User 消息（初始）</td><td><code>ResearchPlannerUserTask</code>：<code>{task}</code>=最终目标，<code>{agentData}</code>=可选 Agent 列表（由 AgentTypeEnum 自动生成，排除规划器自身与未注册的 supervisor，共 4 个）</td></tr>
+        <tr><td>User 消息（每轮）</td><td><code>PlanningStatusContext</code>：子任务链（每节点：agent/Task/Result 前 20 字/resultStep）、上批结果摘要（单节点截断 400 字；并行批逐节点各 400 字）、步数、时间</td></tr>
+        <tr><td>历史记忆</td><td>Redis 中同 conversationId 的用户轮次（见「记忆与历史」），注入在记忆栅栏之后</td></tr>
+      </table>
+      <h4>产出</h4>
+      <table class="io-table">
+        <tr><td>返回值</td><td><code>done</code> 动作的 <code>text</code> —— 最终交付文本，由服务端作为 <code>result</code> 推给客户端</td></tr>
+        <tr><td>内部动作</td><td><code>generateNext(agent, subTask, maxStep, groupId?)</code> 入链；<code>done(success, text)</code> 结束</td></tr>
+        <tr><td>推送消息</td><td>每步 <code>thinking</code>（agent+step+思考文本）；批执行时 <code>status</code></td></tr>
+      </table>
+      <h4>关键配置 / 代码锚点</h4>
+      <p class="small">
+        <code>xtfcg.ai.parallel.*</code>（并行开关/批上限/线程池）、<code>xtfcg.ai.revision.max-rounds:2</code> ·
+        锚点：<code>getCurrentStatus→executePendingSubTasks</code> PlannerNode.java:131/166、<code>executeNode</code>:208、
+        <code>buildContext/contextLimit</code>:352/383、<code>generateNext</code>:424、<code>done</code> 守卫:473
+      </p>
+    </div>
+  </div>
+
+  <!-- Researcher -->
+  <div class="agent-card">
+    <div class="agent-head" style="border-left:4px solid var(--a-researcher)">
+      <span class="badge" style="background:var(--a-researcher)"></span>
+      <span class="nm">ResearcherNode · 信息采集智能体</span>
+      <span class="cls">ResearcherNode.java · ReActBaseAgent · agent-model（chatClient）</span>
+      <span class="spacer"></span>
+      <span class="tag">工具循环 · 独立 schema</span>
+    </div>
+    <div class="agent-body">
+      <h4>接收</h4>
+      <table class="io-table">
+        <tr><td>solveTask 入参</td><td><b>子任务信封</b>：<code>SubTaskExecutor</code> 模板合并的三段文本（上下文 = 前序采集结果切片 + 最终任务 + 子任务），由 Planner 组装</td></tr>
+        <tr><td>System 消息</td><td><code>BrowserCollectorSystem</code>：采集策略、数据质量要求（保留来源 URL、交叉验证）、动作格式（可一次最多 3 个动作）</td></tr>
+        <tr><td>User 消息（初始）</td><td><code>BrowserCollectorUserTask</code>：<code>{task}</code>=合并信封，<code>{context}</code>=<b>知识库预检索</b>结果（以任务文本为 query 检索 3 条、每条截 800 字；失败降级为空，不阻断）</td></tr>
+        <tr><td>User 消息（每轮）</td><td><code>BrowserStatusContext</code>：步数、时间</td></tr>
+      </table>
+      <h4>产出</h4>
+      <table class="io-table">
+        <tr><td>动作</td><td><code>searchWeb(query)</code>（Tavily，每结果截 500 字）/ <code>searchKnowledgeBase(query, topK)</code>（双通道融合检索）/ <code>done(text)</code></td></tr>
+        <tr><td>返回值</td><td><code>done.text</code> = 采集到的完整数据 + 来源（关键数值/结论/URL 不得丢失；超约 5000 字可适度归纳次要细节）</td></tr>
+        <tr><td>推送消息</td><td>每步 <code>thinking</code></td></tr>
+      </table>
+      <p class="small">动作 schema：<code>schemaResearcher.json</code> 仅含 done，采集工具在运行期由 <code>toolCallbackProvider</code> 并入动作表。锚点：ResearcherNode.java:56/89（预检索）。</p>
+    </div>
+  </div>
+
+  <!-- Analyst -->
+  <div class="agent-card">
+    <div class="agent-head" style="border-left:4px solid var(--a-analyst)">
+      <span class="badge" style="background:var(--a-analyst)"></span>
+      <span class="nm">AnalystNode · 数据分析智能体</span>
+      <span class="cls">AnalystNode.java · GenerationBaseAgent · agent-model</span>
+      <span class="spacer"></span>
+      <span class="tag">单轮生成 · 无工具</span>
+    </div>
+    <div class="agent-body">
+      <h4>接收</h4>
+      <table class="io-table">
+        <tr><td>solveTask 入参</td><td>子任务信封（<code>SubTaskExecutorGeneration</code> 模板：无 done 指令的版本）。目标 Agent 为 Analyst 时，上下文里<b>全量</b>注入前序采集结果</td></tr>
+        <tr><td>System 消息</td><td><code>DataAnalystSystem</code>：职责（提炼结论/指出矛盾/严禁编造）+ 固定 Markdown 结构（核心结论/关键发现/数据支撑/不足与风险/建议）</td></tr>
+        <tr><td>User 消息</td><td><code>DataAnalystUserTask</code>：<code>{task}</code>=信封全文</td></tr>
+      </table>
+      <h4>产出</h4>
+      <table class="io-table">
+        <tr><td>返回值</td><td>结构化中文分析文本（用于后续 Writer 上下文）</td></tr>
+        <tr><td>推送消息</td><td><code>stream</code> 增量（streamId 标识本次生成）</td></tr>
+      </table>
+      <p class="small">单轮路径无 ReAct 循环、无 done —— <code>GenerationBaseAgent.solve()</code> 一次 LLM 调用即返回；流式开关由 <code>agent-model.stream</code> 控制。</p>
+    </div>
+  </div>
+
+  <!-- Writer -->
+  <div class="agent-card">
+    <div class="agent-head" style="border-left:4px solid var(--a-writer)">
+      <span class="badge" style="background:var(--a-writer)"></span>
+      <span class="nm">WriterNode · 报告撰写智能体</span>
+      <span class="cls">WriterNode.java · GenerationBaseAgent · agent-model</span>
+      <span class="spacer"></span>
+      <span class="tag">单轮生成 · 落盘交付</span>
+    </div>
+    <div class="agent-body">
+      <h4>接收</h4>
+      <table class="io-table">
+        <tr><td>solveTask 入参</td><td>子任务信封；作为 Writer 目标时，上下文 = 分析结果<b>全量</b> + 采集结果切片（每份 600 字）。返修轮的任务里含审核给出的修改建议</td></tr>
+        <tr><td>System 消息</td><td><code>ReportWriterSystem</code>：完整可独立打开的 HTML 要求（DOCTYPE/内嵌 CSS/CDN 限国内）/内容覆盖项/只输出 HTML 本体</td></tr>
+        <tr><td>User 消息</td><td><code>FinalReportGenerator</code>：<code>{task}</code>=信封全文</td></tr>
+      </table>
+      <h4>产出</h4>
+      <table class="io-table">
+        <tr><td>副作用</td><td>① <code>extractHtml()</code> 清洗（剥 <code>```html</code> 围栏与 HTML 前导解释文字）→ ② 落盘文件存储（uuid）→ ③ <b>直接推 <code>result</code> 消息（含 openUrl）给客户端</b></td></tr>
+        <tr><td>返回值</td><td><code>报告文件ID:{uuid}\n预览链接:{openUrl}</code> —— 下游 Reviewer 靠这个"句柄"读回报告</td></tr>
+        <tr><td>推送消息</td><td><code>stream</code> 增量 + <code>result</code>（openUrl）</td></tr>
+      </table>
+      <p class="small">maxTokens 单独放宽到 16384（整篇 HTML 是最长输出）。锚点：WriterNode.java:37/42/75/97。</p>
+    </div>
+  </div>
+
+  <!-- Reviewer -->
+  <div class="agent-card">
+    <div class="agent-head" style="border-left:4px solid var(--a-reviewer)">
+      <span class="badge" style="background:var(--a-reviewer)"></span>
+      <span class="nm">ReviewerNode · 质量审核智能体</span>
+      <span class="cls">ReviewerNode.java · GenerationBaseAgent · plan-model（两处调用都走 planChatClient）</span>
+      <span class="spacer"></span>
+      <span class="tag">两步评审 · 决定返修</span>
+    </div>
+    <div class="agent-body">
+      <h4>接收</h4>
+      <table class="io-table">
+        <tr><td>solveTask 入参</td><td>子任务信封；作为 Reviewer 目标时，上下文<b>只</b>注入 Writer 的完整结果——正文里含 <code>报告文件ID:xxx</code></td></tr>
+        <tr><td>报告正文</td><td>代码用正则从任务文本提取 uuid → 从文件存储<b>读回报告全文</b>（HTML 转纯文本）——不依赖上下文字符串携带全文</td></tr>
+        <tr><td>第一步 System/User</td><td><code>MachineEvaluationPrompt</code> / <code>MachineEvaluationUserTask</code>：三维度打分（relevancy / correctness / faithfulness），输出单行 JSON</td></tr>
+        <tr><td>第二步 System/User</td><td><code>QualityReviewerPrompt</code> / <code>QualityReviewerUserTask</code>：五维度加权协议（结构 25% / 数据 30% / 表达 15% / 格式 10% / 价值 20%）+ 通过判定标准 + <code>{machineScores}</code> 参考注入</td></tr>
+      </table>
+      <h4>产出</h4>
+      <table class="io-table">
+        <tr><td>返回值</td><td>结构化审核 JSON 原文（含 <code>dimension_score</code> / <code>quality_check.passed</code> / <code>revision_suggestions</code>）——<b>代码不解析它，由 Planner 的模型直接阅读后决定返修</b></td></tr>
+        <tr><td>推送消息</td><td><code>status</code>（"机器评估完成：…"）</td></tr>
+        <tr><td>降级</td><td>机器评估解析失败 → 返回"机器评估失败：…（已降级，仅以结构化审核为准）"，不阻断</td></tr>
+      </table>
+      <p class="small">两步都显式设置 maxTokens（判定 JSON 被截断会导致 Planner 读不到 passed、闭环失灵）。锚点：ReviewerNode.java:37（uuid 正则）/52/87/128/151。</p>
+    </div>
+  </div>
+
+  </div>
+</section>
+
+<!-- ================================================== 5 上下文传递 -->
+<section id="context">
+  <h2>Agent 之间传了什么、怎么传</h2>
+
+  <div class="callout tip">
+    <div class="ct">先纠正一个常见误解</div>
+    Agent 之间<b>不传递彼此的"思考"</b>（<code>current_state.thinking</code>）。思考只出现在两个地方：① 本 Agent 自己的循环历史里（上一轮的 Assistant 消息还在上下文）；② 实时推给客户端的 <code>thinking</code> 消息（供人看）。
+    跨 Agent 流动的只有<b>子任务结果文本</b>。Reviewer 连结果文本都不靠传递，而是按 uuid 读回报告原文。
+  </div>
+
+  <div class="card">
+    <h3>传递链路：三层注入</h3>
+<pre><code>① Planner 的"视野"（状态文本，每轮重算）
+   subTaskChain 摘要：每节点 20 字 + resultStep
+   latestResult   ：本轮批结果摘要，每节点截断 400 字
+   （注意：Planner 看到的永远是摘要，完整结果不出现在它眼前）
+
+② 子任务信封（Planner → 子 Agent 的 task 文本）
+   SubTaskExecutor（ReAct 类，结尾含"完成后立刻 done"指令）
+   SubTaskExecutorGeneration（生成类，无 done 指令）
+   ┌─────────────────────────────┐
+   │ # 上下文  {context}          │ ← 按下方切片矩阵挑选/截断的历史结果
+   │ # 最终任务 {targetTask}      │ ← 用户原始任务（保持全局目标不失真）
+   │ # 子任务   {subTask}         │ ← 本次要干的活
+   └─────────────────────────────┘
+
+③ 子 Agent 自己的初始提示词（System 规则 + User 模板 + KB 预检索等）</code></pre>
+  </div>
+
+  <div class="card">
+    <h3>上下文切片矩阵（<code>contextLimit</code>，PlannerNode.java:383）</h3>
+    <p class="small">Planner 给每个目标 Agent 注入历史结果时按「来源节点类型」切片，控制上下文体积（否则 4 份采集全文会全量灌给每个后续节点）：</p>
+    <table class="tbl">
+      <thead><tr><th>目标 Agent ↓ \ 来源节点 →</th><th>researcherAgent 结果</th><th>analystAgent 结果</th><th>writerAgent 结果</th></tr></thead>
+      <tbody>
+        <tr><td>researcherAgent（采集）</td><td class="num">每份截 1200 字（防并行重复采集）</td><td>不注入</td><td>不注入</td></tr>
+        <tr><td>analystAgent（分析）</td><td class="num">全量</td><td>不注入</td><td>不注入</td></tr>
+        <tr><td>writerAgent（撰写）</td><td class="num">每份截 600 字</td><td class="num">全量</td><td>不注入</td></tr>
+        <tr><td>reviewerAgent（审核）</td><td>不注入</td><td>不注入</td><td class="num">全量（只含短句柄，正文按 uuid 读回）</td></tr>
+      </tbody>
+    </table>
+    <ul class="tight small">
+      <li>未执行节点（未来规划）结果为空 → 自动跳过；注入格式 <code>[agent名]子任务:\n内容</code>。</li>
+      <li>整体再有 <code>MAX_CONTEXT_CHARS=20000</code> 字符硬上限，超限截断并打 WARN。</li>
+      <li>并行批内节点并发执行，彼此的结果此时尚为空 → 同批内互不可见，只能看到"更早执行完"的节点结果。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>四条"数据接力"实例</h3>
+    <table class="tbl">
+      <thead><tr><th>接力</th><th>载体</th><th>形式</th></tr></thead>
+      <tbody>
+        <tr><td>Researcher → Analyst</td><td>子任务信封 #上下文</td><td>采集数据全文（含来源 URL）</td></tr>
+        <tr><td>Analyst → Writer</td><td>子任务信封 #上下文</td><td>分析全文（核心结论/关键发现/…）+ 采集数据每份 600 字</td></tr>
+        <tr><td>Writer → Reviewer</td><td>文件句柄</td><td><code>报告文件ID:{uuid}</code> 一句；Reviewer 按 uuid 从文件存储读回 HTML 原文并转纯文本（正则 <code>ReviewerNode.java:37</code>）</td></tr>
+        <tr><td>Reviewer → Planner → Writer(返修)</td><td>审核 JSON + 计划</td><td>passed=false 时，Planner 把 <code>revision_suggestions</code> 写进返修子任务的 subTask</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================================================== 6 消息协议 -->
+<section id="protocol">
+  <h2>客户端消息协议（STOMP）</h2>
+
+  <div class="card">
+    <h3>连接与上行</h3>
+    <table class="tbl">
+      <thead><tr><th>方向</th><th>地址</th><th>载荷</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>连接端点</td><td><code>/bs-dialog-websocket</code></td><td>—</td><td>允许任意 Origin；下行订阅 <code>/user/queue/dialog</code></td></tr>
+        <tr><td>上行 · 提问</td><td><code>/app/enhanced-dialog</code></td><td><code>{"type":"client","text":"研究任务","conversationId":"tab-abc123"}</code></td><td>text 必填（空消息直接丢弃）；conversationId 选填（跨连接复用记忆，非法则回退连接 ID）</td></tr>
+        <tr><td>上行 · 停止</td><td><code>/app/enhanced-cancel</code></td><td>任意 body（如 <code>{}</code>）</td><td>复用同一连接与 sessionId；回执：先 <code>status</code>"已收到停止请求…"，停止后 <code>status</code>"任务已取消" + <code>end</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>下行消息类型（每条都带会话内单调递增的 <code>seq</code>）</h3>
+    <table class="tbl">
+      <thead><tr><th>type</th><th>关键字段</th><th>由谁产生 / 用途</th></tr></thead>
+      <tbody>
+        <tr><td><code>thinking</code></td><td>agent, step, text</td><td>ReAct 类 Agent 每步推一次思考过程（text = current_state.thinking）</td></tr>
+        <tr><td><code>stream</code></td><td>agent, streamId, text</td><td>生成类 Agent 的增量文本（按 flush-chars=40 字符批量推）；客户端按 streamId 分桶拼接</td></tr>
+        <tr><td><code>status</code></td><td>text（agent 可选）</td><td>进度、重试提示、并行批开始/完成、机器评估完成、取消回执</td></tr>
+        <tr><td><code>result</code></td><td>text, openUrl?, streamId?, agent?</td><td>两处：① Writer 生成完推报告链接（带 streamId，是该流的终止标记）；② 服务端任务结束时推最终文本</td></tr>
+        <tr><td><code>error</code></td><td>agent, text</td><td>生成类 Agent 流式路径重试耗尽后的错误推送</td></tr>
+        <tr><td><code>end</code></td><td>text="任务流程结束"</td><td>任务结束哨兵（正常完成或取消收尾，均会收到）</td></tr>
+      </tbody>
+    </table>
+    <div class="grid2" style="margin-top:14px">
+      <div>
+        <p class="small"><b>thinking 示例</b></p>
+<pre><code>{
+  "type": "thinking",
+  "agent": "plannerAgent",
+  "step": 2,
+  "text": "第 1 轮已规划 3 个并行采集子任务…",
+  "seq": 7
+}</code></pre>
+      </div>
+      <div>
+        <p class="small"><b>stream / result 示例</b></p>
+<pre><code>{ "type":"stream", "agent":"writerAgent",
+  "streamId":"writerAgent-8f2c…", "text":"&lt;section&gt;…", "seq":42 }
+
+{ "type":"result", "agent":"writerAgent",
+  "streamId":"writerAgent-8f2c…",
+  "text":"报告已生成，点击预览:http://…/content/open/…",
+  "openUrl":"http://localhost:8090/content/open/…", "seq":43 }</code></pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================== 7 记忆与历史 -->
+<section id="memory">
+  <h2>记忆与历史：三种"历史记录"要分清</h2>
+
+  <div class="card">
+    <table class="tbl">
+      <thead><tr><th></th><th>① ReAct 循环消息列表</th><th>② 子任务链</th><th>③ Redis 对话记忆</th></tr></thead>
+      <tbody>
+        <tr><td>形态</td><td><code>List&lt;Message&gt;</code>（进程内存）</td><td><code>CopyOnWriteArrayList&lt;SubTaskNode&gt;</code></td><td>Redis List，键 <code>CHAT:{conversationId}</code></td></tr>
+        <tr><td>生命周期</td><td>单个 Agent 单次执行，任务结束即销毁</td><td>单次任务（Planner 实例私有）</td><td>跨任务、跨连接（同一 conversationId 复用）</td></tr>
+        <tr><td>内容粒度</td><td><b>全过程</b>：思考、动作调用、工具观察</td><td>每节点一行摘要 + 完整结果</td><td><b>仅用户轮次</b>：用户输入 + 最终结果</td></tr>
+        <tr><td>谁读写</td><td>该 Agent 自己</td><td>Planner</td><td>仅入口 Agent（Planner），子 Agent 不落记忆</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>① ReAct 循环内的消息列表（模型的"短期记忆"）</h3>
+    <p class="small">以 Planner 为例，一轮结束后列表的形态（简写）：</p>
+<pre><code>[System]  规划规则（ResearchPlannerSystem）
+[User]    最终目标 + 可选 Agent 列表
+[User]    [你的历史记忆从此处开始]            ← MEMORY_FENCE_START
+[User]    （历史对话轮流落在此处，见 ③）
+[User]    [任务历史记忆到此结束][当前状态信息…]   ← 状态消息，每轮移除后重算
+[Assistant] AgentOutput 工具调用 JSON
+          └ current_state { evaluation_previous_goal, memory, thinking }
+          └ action: [ { "generateNext": {…} } ]
+[Tool]     success
+[User]     思路'…'的行动结果如下:
+           { "generateNext": {…} }->成功规划下一个子任务节点:…
+           ↑ 观察消息：动作 + 执行返回值，拼成文本回给模型</code></pre>
+    <ul class="tight small">
+      <li>模型的 <code>thinking</code> / <code>memory</code> 字段<b>没有单独的状态存储</b>——它们留在上一轮的 Assistant 消息里，被下一轮自然看到；代码只在日志里打印。</li>
+      <li>观察消息里工具结果按 <code>动作名-&gt;返回值</code> 拼接；动作抛异常时拼入 <code>Exception:…</code>，不中断循环。</li>
+      <li>流式场景下多 chunk 的 tool call 参数按 id 合并成完整 JSON 后再解析（<code>mergeStreamingChunks</code>）。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>③ Redis 对话记忆（跨轮追问的"长期记忆"）</h3>
+    <div class="grid2">
+      <div>
+        <ul class="tight small">
+          <li>键：<code>CHAT:{conversationId}</code>；conversationId 由客户端提供（<code>[A-Za-z0-9_-]{1,128}</code>），不传/非法回退 WebSocket 连接 ID。</li>
+          <li>写入时机：入口 Agent 本轮结束 <code>saveDialogue()</code> —— 只存 <code>User(用户输入) + Assistant(最终结果)</code>，<b>循环内部过程消息一律不落库</b>。</li>
+          <li>读取时机：下一轮开始 <code>injectDialogueHistory()</code>，追加到记忆栅栏之后。</li>
+          <li>窗口：<code>MessageWindowChatMemory(maxMessages=100)</code>，超窗裁最旧；保存时整窗重写（先删键再右推全部）。</li>
+          <li>故障容错：Redis 不可用 → 降级为无记忆，不阻断对话。</li>
+        </ul>
+      </div>
+      <div>
+        <p class="small"><b>存储单条（MyMessage 的 JSON 形态）</b></p>
+<pre><code>{ "messageType":"USER",
+  "textContent":"调研 2026 年…",
+  "metadata":{},
+  "media":[],
+  "toolCalls":[],
+  "toolResponses":[] }</code></pre>
+        <p class="small">反序列化按 <code>messageType</code> 还原成 Spring AI 的 Message 对象（SYSTEM/USER/ASSISTANT/TOOL 四型）。</p>
+      </div>
+    </div>
+
+    <h4>记忆栅栏：历史必须夹在两个标记之间</h4>
+<pre><code>[User] 最终目标 + 可选 Agent 列表
+[User] [你的历史记忆从此处开始]          ← ReActBaseAgent.MEMORY_FENCE_START
+[User] 历史：用户输入 / 助手结果 …        ← injectDialogueHistory 追加于此
+[User] [任务历史记忆到此结束] …          ← 状态模板首行，每轮重扫
+[User] [当前状态信息从此处开始] …</code></pre>
+    <div class="callout warn">
+      <div class="ct">⚠ 为什么强调"夹住"</div>
+      历史若插在栅栏标记<i>之前</i>（早前版本的问题，已在 22e4e23 修复），它会落到记忆区之外、紧贴当前任务，
+      模型会把历史内容读成<b>本轮指令</b>——表现为追问答非所问或重复执行旧任务。修复方式是把历史追加在标记之后，
+      并补了两条"旧代码下必失败"的排布回归用例。改动栅栏字样时必须同步状态模板首行。
+    </div>
+  </div>
+</section>
+
+<!-- ================================================== 8 运行保障 -->
+<section id="resilience">
+  <h2>运行保障机制</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>限流与重试</h3>
+      <ul class="tight small">
+        <li>全局并发闸门（<code>max-concurrency:2</code>）：每次 LLM 尝试前先排队取许可——并行采集的多个 Researcher 错峰发请求，把"事后重试"变"事前节流"。</li>
+        <li>429 判定：异常链命中 <code>429/1305/并发/rate limit…</code> 任一特征才重试；其余错误（鉴权/参数）直接抛出，不掩盖真实故障。</li>
+        <li>退避：最多 6 次尝试，抖动指数退避（1s→2s→…封顶 20s，全随机防惊群）。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>协作式取消</h3>
+      <ul class="tight small">
+        <li>轮询点：ReAct 循环每轮边界 + 流式订阅每 100ms。置位后断开 HTTP 流并抛 <code>TaskCancelledException</code>，顶层按"任务已取消"收尾。</li>
+        <li>语义：不落 Redis 记忆、不保存半成品报告、不再派发新批；断线（SessionDisconnectEvent）自动取消在跑任务。</li>
+        <li>个别非流式调用（如 Reviewer 审核）不可中断，取消在其返回后生效；取消恰逢自然结束 → 仍按取消收尾、不推 result。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>ReAct 健壮性</h3>
+      <ul class="tight small">
+        <li><code>maxStep</code> 兜底：由 Planner 每节点指定（建议 4~6）；步数耗尽时追加"立即 done 收尾"强制指令。</li>
+        <li>输出截断自愈：AgentOutput 参数 JSON 解析失败 → 保留助手消息 + 工具失败响应 + "内容过长被截断，请精简后重试"指令，下一轮重生成（修复前会原样重写、步步截断直到步数耗尽）。</li>
+        <li>动作执行异常 → 异常文本进观察结果；单节点失败不影响同批其他节点。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>依赖降级</h3>
+      <ul class="tight small">
+        <li>RAG 检索：向量 / 全文任一通道不可用 → 单通道直接排序，只降级不阻断；ES 写入失败不影响导入成功。</li>
+        <li>Redis 不可用 → 对话退化为无记忆；Tavily 未配 Key → 搜索工具自动跳过。</li>
+        <li>PG 不可用 → 连接池惰性初始化，应用照常启动，知识导入降级为不可用。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================== 9 配置速查 -->
+<section id="config">
+  <h2>配置速查（application.yaml）</h2>
+  <div class="card">
+    <table class="tbl">
+      <thead><tr><th>键</th><th>默认</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td><code>agent-model.*</code></td><td>GLM-4.7-Flash（智谱）</td><td>执行模型：Researcher / Analyst / Writer（含 <code>stream:true</code> 流式开关）</td></tr>
+        <tr><td><code>plan-model.*</code></td><td>GLM-4.7-Flash</td><td>规划与评审模型：Planner / Reviewer（生产切火山 ARK：flash 执行 + pro 规划评审）</td></tr>
+        <tr><td><code>xtfcg.ai.memory.max</code></td><td>100</td><td>Redis 记忆窗口条数</td></tr>
+        <tr><td><code>xtfcg.ai.stream.flush-chars</code></td><td>40</td><td>流式文本按多少字符批量推一条消息</td></tr>
+        <tr><td><code>xtfcg.ai.parallel.enabled / max-batch</code></td><td>true / 3</td><td>并行采集开关 / 单批上限（false 一键回退纯串行）</td></tr>
+        <tr><td><code>xtfcg.ai.executor.core/max/queue</code></td><td>2 / 4 / 8</td><td>Planner 私有并行线程池</td></tr>
+        <tr><td><code>xtfcg.ai.llm.max-concurrency</code></td><td>2</td><td>全局 LLM 并发闸门许可数</td></tr>
+        <tr><td><code>xtfcg.ai.revision.max-rounds</code></td><td>2</td><td>审核-返修闭环最大返修轮数（代码兜底）</td></tr>
+        <tr><td><code>ReActConfig.maxStep / maxTokens</code></td><td>16 / 16384</td><td>ReAct 步数兜底（正常由 generateNext 指定）/ 单次输出上限</td></tr>
+        <tr><td><code>xtfcg.rag.*</code></td><td>见 yaml</td><td>分块 800/100、语义去重 0.92、RRF k=60、ES 索引名 knowledge 等</td></tr>
+        <tr><td><code>file.base / file.domain</code></td><td>D:\tmp\my-manus\ / localhost:8090</td><td>报告落盘目录与预览链接域名</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================================================== 10 代码地图 -->
+<section id="codemap">
+  <h2>代码地图（按阅读顺序）</h2>
+  <div class="card">
+    <table class="tbl">
+      <thead><tr><th>文件</th><th>职责</th><th>建议关注</th></tr></thead>
+      <tbody>
+        <tr><td><code>service/impl/WebSocketServiceImpl.java</code></td><td>入口：会话守卫、构造 Planner、线程池执行、result/end/取消收尾</td><td>:29 主流程 · :55 Agent 获取 · :80 取消分支</td></tr>
+        <tr><td><code>agent/AgentFactory.java</code></td><td>5 个 Agent 的 prototype 注册与获取</td><td>:27 注册表 · :74 getAgent</td></tr>
+        <tr><td><code>agent/ReActBaseAgent.java</code></td><td>ReAct 引擎：循环、动作注册表、响应解析、记忆注入/保存、流式聚合</td><td>:109 reActSolve · :358 agentOutput · :163/:189 记忆</td></tr>
+        <tr><td><code>agent/GenerationBaseAgent.java</code></td><td>单轮生成引擎：system+user 一次调用，流式增量推送</td><td>:54 solve · :85 solveStreaming</td></tr>
+        <tr><td><code>agent/node/PlannerNode.java</code></td><td><b>编排核心</b>：子任务链、批执行、上下文切片、generateNext/done</td><td>:131 → :166 → :208 执行链 · :383 切片矩阵</td></tr>
+        <tr><td><code>agent/node/ResearcherNode.java</code></td><td>采集：工具合并、KB 预检索兜底</td><td>:89 prebuildKnowledgeContext</td></tr>
+        <tr><td><code>agent/node/AnalystNode.java</code> / <code>WriterNode.java</code></td><td>分析 / 撰写（含 HTML 清洗与落盘、openUrl 推送）</td><td>WriterNode :42/:75/:97</td></tr>
+        <tr><td><code>agent/node/ReviewerNode.java</code></td><td>两步评审 + uuid 读回报告</td><td>:37 正则 · :87 机器评估 · :128 结构化审核</td></tr>
+        <tr><td><code>agent/prompt/PromptManagement.java</code></td><td>加载 prompts/**/*.txt 并做启动期全量校验</td><td>:34 init · :56 校验</td></tr>
+        <tr><td><code>agent/LLMCallRetry.java</code></td><td>限流判定 + 抖动退避 + 全局并发闸门</td><td>:42 闸门 · :96 executeWithRetry</td></tr>
+        <tr><td><code>agent/bean/ReActInput.java</code> + <code>resources/schema/*.json</code></td><td>AgentOutput 的 JSON 结构与两份动作 schema</td><td>current_state / action</td></tr>
+        <tr><td><code>tool/SearchTool.java</code> / <code>RagTool.java</code></td><td>研究员的两个采集工具</td><td>@Tool 注解即 schema 来源</td></tr>
+        <tr><td><code>rag/**</code></td><td>知识库：导入流水线（指纹→解析→分块→嵌入→去重→双写）与混合检索（RRF）</td><td>retrieval/HybridRagSearchService · ingest/KnowledgeImportService</td></tr>
+        <tr><td><code>memory/**</code></td><td>Redis 记忆仓库与 Message 双向序列化</td><td>RedisChatMemoryRepository :17 · MessageUtil</td></tr>
+        <tr><td><code>message/WSSession.java</code></td><td>会话对象：消息缓冲、并发/取消标记、conversationId 回退</td><td>:47 tryStartTask · :58 cancel · :95 getId</td></tr>
+        <tr><td><code>config/ModelConfig.java</code> / <code>AiConfig.java</code></td><td>两条模型通道与两个 ChatClient；Redis 记忆装配</td><td>ModelConfig :30-33 常量</td></tr>
+        <tr><td><code>dto/DialogMessageDTO.java</code></td><td>上下行消息体（6 类 type + seq/streamId/openUrl/conversationId）</td><td>:14-26 类型常量</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================================================== 11 注意事项 -->
+<section id="caveats">
+  <h2>值得注意的实现细节</h2>
+  <p class="small">以下为静态分析中发现的、读源码时容易踩坑或容易误判的点，供维护者复核。</p>
+
+  <div class="callout warn">
+    <div class="ct">① Planner 的 done 防呆守卫在运行路径上未接线</div>
+    <code>PlannerNode.done(Map)</code>（PlannerNode.java:473，含"子任务未执行完拒绝结束"守卫）是<b>另一个重载</b>；
+    动作注册表里注册的是基类 lambda 调用的 <code>done(String)</code>（ReActBaseAgent.java:544-547 → :580）。
+    private 重载在运行期无法被基类回调命中，目前仅被 <code>PlannerParallelExecutionTest</code> 通过反射单独测试（:137）。
+    也就是说：模型若违规在同一轮同时输出 <code>generateNext</code> + <code>done</code>，"新节点永不执行"的防呆当前只靠提示词约束，代码兜底未生效。
+    修复成本很小：在 <code>PlannerNode</code> 覆盖 <code>initActionMap()</code>，<code>super</code> 之后重新 <code>actionRegistry.put("done", …)</code> 指向带守卫的实现即可。
+  </div>
+
+  <div class="callout info">
+    <div class="ct">② "Planner 眼里只有摘要"是有意为之</div>
+    链摘要每节点 20 字、批结果摘要每节点 400 字——完整数据只进子 Agent 上下文。因此 <code>done.text</code>（最终 result 文本）
+    本质是模型基于摘要的收尾陈述，不应被当作数据全集；报告的真正交付物是 Writer 提前直推的 <code>openUrl</code>。
+  </div>
+
+  <div class="callout info">
+    <div class="ct">③ 未接线的占位件（历史遗留）</div>
+    <code>flow/ResearchWorkflow</code>、<code>tool/ReportTool</code> 为空类；<code>SUPERVISOR_AGENT</code> 已注册枚举但未进工厂；
+    提示词 <code>ContentExtractor / ReportTableGenerator / ReportChartGenerator</code> 已加载但无代码引用（Constant 注释标注"暂搁置"）；
+    <code>resources/js/buildDomTree.js</code> 为旧浏览器方案的残留。均不影响现运行链路。
+  </div>
+
+  <div class="callout tip">
+    <div class="ct">④ 记忆只存"用户轮次"，是特性不是缺陷</div>
+    追问能延续对话，但中间过程（工具调用、思考）刻意不落库，避免污染后续轮次的上下文；同理，子 Agent 不写记忆，
+    防止子任务中间产物串进用户对话历史。
+  </div>
+</section>
+
+<footer>
+  OrchestraResearch 架构解析 · 单文件页面（无外部依赖，可直接双击打开，也可放到任意静态托管/GitHub Pages 预览）<br>
+  基于 <code>master @ 22e4e23</code> 静态分析 · 生成于 2026-10-11 · 行号锚点如与后续提交不符，请以代码为准
+</footer>
+
+</main>
+
+<script>
+(function(){
+  var root = document.documentElement;
+  var btn = document.getElementById('themeBtn');
+  var saved = null;
+  try { saved = localStorage.getItem('or-theme'); } catch(e){}
+  if (saved === 'dark' || saved === 'light') { root.setAttribute('data-theme', saved); }
+  btn.addEventListener('click', function(){
+    var cur = root.getAttribute('data-theme');
+    if (!cur) {
+      cur = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    var next = cur === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('or-theme', next); } catch(e){}
+  });
+})();
+</script>
+</body>
+</html>
