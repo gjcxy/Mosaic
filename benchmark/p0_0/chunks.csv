@@ -1,0 +1,246 @@
+13,"# Zephyr Sprocket 维护手册（ES 双写验证文档）
+Zephyr Sprocket is a proprietary rotor component used in the QuantumQuill thruster assembly.
+本手册描述 QuantumQuill 推进器使用的 Zephyr Sprocket 转子组件的维护流程与润滑规范。## 维护流程
+1. 使用 KX-9000 型润滑剂，每运行 500 小时加注一次。2. 检查转子间隙，标准值为 0.15mm 至 0.25mm。3. 每年校准一次 QuantumQuill 的推力矢量控制器。## 安全事项
+维护前必须断开 QuantumQuill 的氢燃料管路，并确认压力表读数低于 0.5 bar。"
+25,"# 2026 年中国人工智能产业发展趋势报告
+## 执行摘要
+2026年，中国人工智能产业进入""规模化落地""阶段。大模型技术从文本生成向多模态、具身智能演进，行业应用从互联网向制造业、医疗、金融等实体产业纵深渗透。预计全年产业规模突破 8000 亿元，同比增长 35%。## 关键趋势
+### 趋势一：多模态大模型成为主流
+2026年，多模态大模型（文本+图像+视频+3D）取代纯文本模型成为行业焦点。头部厂商如阿里、百度、腾讯均已发布多模态基础模型，参数规模集中在 1000亿 - 5000亿 之间。多模态能力使得 AI 在自动驾驶、医疗影像、工业质检等场景的落地效率提升 40% 以上。### 趋势二：端侧 AI 爆发式增长
+受高通、联发科等芯片厂商推动，端侧 AI（手机、PC、IoT设备）算力在 2026 年实现 3 倍增长。AI PC 渗透率突破 30%，AI 手机渗透率超过 45%。端侧 AI 的普及大幅降低了对云端算力的依赖，推理成本下降 60%。### 趋势三：AI 智能体（Agent）成为应用新范式
+2026 年被业界称为""AI Agent 元年""。从单 Agent 到多 Agent 协作，从 ReAct 模式到 Plan-and-Execute 模式，智能体架构持续演进。企业级 Agent 在客服、研发、营销等场景的部署量同比增长 200%。### 趋势四：AI 监管政策密集落地
+2026 年上半年，国家网信办、工信部联合发布《生成式人工智能服务管理办法（修订版）》，明确要求 AI 生成内容必须添加显式标识，大模型训练数据需通过合规审查。预计下半年将出台 AI 分级分类管理细则。## 市场规模预测
+| 细分领域 | 2025年规模 | 2026年E | 2027年E | CAGR |
+"
+26,"容必须添加显式标识，大模型训练数据需通过合规审查。预计下半年将出台 AI 分级分类管理细则。## 市场规模预测
+| 细分领域 | 2025年规模 | 2026年E | 2027年E | CAGR |
+|---------|-----------|---------|---------|------|
+| 大模型服务 | 1200亿 | 1800亿 | 2600亿 | 47% |
+| AI 芯片 | 800亿 | 1100亿 | 1500亿 | 37% |
+| AI 应用软件 | 600亿 | 900亿 | 1300亿 | 47% |
+| AI 智能体 | 200亿 | 500亿 | 1000亿 | 124% |
+| 具身智能 | 100亿 | 250亿 | 500亿 | 124% |
+## 投资建议
+1. 重点关注具备多模态大模型自主研发能力的企业
+2. 看好 AI Agent 平台型公司（如阿里、字节）
+3. 端侧 AI 芯片及边缘计算基础设施值得布局
+4. 关注 AI 数据服务、AI 安全等配套产业
+---
+来源：中国信通院《2026人工智能产业白皮书》| 报告日期：2026年7月
+"
+27,"# 多智能体协作框架研究：基于 Plan-Execute-Reflect 模式
+作者：张伟, 李明, 王浩
+来源：计算机学报, 2026年 Vol.49 No.4
+摘要编号：CN-2026-049-004
+## 摘要
+随着大语言模型（LLM）的快速发展，基于 LLM 的智能体（Agent）在复杂任务处理中展现出强大潜力。然而，单一智能体在处理多步骤、多领域任务时存在规划能力不足、工具调用混乱、缺乏自我纠错机制等问题。本文提出了一种基于 **Plan-Execute-Reflect** 模式的多智能体协作框架（PER-MAF），通过规划器、执行器、评估器三个核心组件的协作，实现了复杂任务的自主规划、执行与反思优化。## 核心贡献
+1. **Plan-Execute-Reflect 模式**：将任务处理分解为规划、执行、反思三个阶段，形成闭环优化
+2. **动态任务分解算法**：基于 LLM 的层次化任务分解，支持子任务依赖关系自动识别
+3. **多智能体协调机制**：基于状态共享的轻量级协调协议，通信开销低
+4. **自动反思与修正**：评估器自动检测执行结果质量，触发重新规划
+## 实验评估
+在 5 个复杂研究任务上的评估结果表明：
+- 任务完成率：PER-MAF **87.3%** vs 传统 ReAct 模式 **62.1%**
+- 平均执行步骤：PER-MAF **12.4** 步 vs 传统 ReAct 模式 **18.7** 步
+- 用户满意度评分：PER-MAF **4.3/5.0** vs 传统 ReAct 模式 **3.2/5.0**
+## 与本研究的关系
+本文提出的 PER-MAF 模式是智能研究助手的核心理论基础。"
+28,"
+- 用户满意度评分：PER-MAF **4.3/5.0** vs 传统 ReAct 模式 **3.2/5.0**
+## 与本研究的关系
+本文提出的 PER-MAF 模式是智能研究助手的核心理论基础。项目中 PlannerNode、AnalystNode、ReviewerNode 的分工协作，正是 Plan-Execute-Reflect 模式的工程化落地。## 关键词
+多智能体协作；Plan-Execute-Reflect；大语言模型；任务规划；自我反思
+---
+引用格式：张伟, 李明, 王浩. 多智能体协作框架研究：基于 Plan-Execute-Reflect 模式[J]. 计算机学报, 2026, 49(4): 823-838.
+"
+29,"## 📄 文档 3：产品功能说明
+```text
+# 智能研究助手 - 产品功能说明书 v2.1
+## 1. 产品概述
+智能研究助手是一款面向分析师、研究员和产品经理的 AI 驱动研究工具，支持从多源数据采集、智能分析到报告生成的全流程自动化。产品核心定位为""研究副驾驶""，帮助用户将研究效率提升 3-5 倍。## 2. 核心功能模块
+### 2.1 智能任务规划（Planner）
+- 用户输入研究主题，Agent 自动拆解为子任务链
+- 支持 Plan-and-Execute 模式，先规划后执行
+- 任务依赖关系管理，确保子任务按正确顺序执行
+### 2.2 多源数据采集（Researcher）
+- 网络搜索：集成 Tavily API，实时获取互联网信息
+- 知识库检索：基于向量数据库（pgvector）的 RAG 检索
+- 混合检索：向量检索 + BM25 关键词检索（RRF 融合）
+- 支持 PDF、Word、Markdown 等多格式文档加载
+### 2.3 智能分析（Analyst）
+- 自动提炼数据中的关键洞察和趋势
+- 支持对比分析、因果分析、SWOT 分析等
+- 分析结果以结构化 JSON 输出，供下游使用
+### 2.4 报告生成（Writer）
+- 支持 Markdown / HTML / PDF 多格式导出
+- 自动生成数据表格和图表（ECharts）
+- 报告模板可配置，支持公司品牌样式
+### 2.5 质量审核（Reviewer）
+- 自动事实核查，比对报告内容与原始数据
+- 相关性评估，确保报告紧扣研究主题
+- 生成审核报告和修改建议
+## 3. 技术架构
+| 层级 | 技术选型 |
+|------|---------|
+| AI 框架 | Spring AI Alibaba 1.1.2.0 |
+"
+30,"究主题
+- 生成审核报告和修改建议
+## 3. 技术架构
+| 层级 | 技术选型 |
+|------|---------|
+| AI 框架 | Spring AI Alibaba 1.1.2.0 |
+| 多智能体 | ReactAgent + LlmNode |
+| 向量数据库 | PostgreSQL 17 + pgvector |
+| 搜索引擎 | Elasticsearch（混合检索） |
+| 模型服务 | 阿里云百炼（DashScope） |
+| 前端 | Vue 3 + ECharts |
+## 4. 用户操作流程
+1. 用户输入研究主题（如""2026年大模型行业趋势""）
+2. Planner 自动拆解为 3-5 个子任务
+3. Researcher 依次执行搜索和知识库检索
+4. Analyst 提炼关键洞察
+5. Writer 生成结构化报告
+6. Reviewer 自动审核，通过后交付用户
+---
+版本：v2.1 | 更新日期：2026-08-01
+"
+31,"# Spring Boot 微服务开发规范（内部版 v4.2）
+## 1. 项目结构规范
+所有微服务模块必须遵循以下包结构：
+com.company.{service-name}/
+├── controller/          # REST API 控制器
+├── service/             # 业务逻辑层
+│   ├── impl/            # 服务实现类
+│   └── model/           # 业务模型类
+├── repository/          # 数据访问层（JPA/MyBatis）
+├── config/              # 配置类（Redis、MQ、Security）
+├── dto/                 # 数据传输对象
+├── enums/               # 枚举常量
+├── exception/           # 自定义异常
+├── util/                # 工具类
+├── aop/                 # AOP切面（日志、鉴权）
+└── job/                 # 定时任务
+## 2. 命名规范
+| 类型 | 规范 | 示例 |
+|------|------|------|
+| Controller | XxxController | UserController |
+| Service接口 | XxxService | UserService |
+| Service实现 | XxxServiceImpl | UserServiceImpl |
+| Repository | XxxRepository | UserRepository |
+"
+32," |
+| Service实现 | XxxServiceImpl | UserServiceImpl |
+| Repository | XxxRepository | UserRepository |
+| DTO | XxxRequest / XxxResponse | LoginRequest |
+| 枚举 | XxxEnum | StatusEnum |
+| 常量类 | XxxConstants | RedisConstants |
+| 工具类 | XxxUtils | DateUtils |
+## 3. 依赖注入规范
+- 优先使用**构造器注入**（Constructor Injection），禁止使用 Field 注入（@Autowired on fields）
+- 对于必需依赖，使用构造器参数；对于可选依赖，使用 Setter 注入
+✅ 正确示例：
+```java
+@RestController
+public class UserController {
+private final UserService userService;public UserController(UserService userService) {
+this.userService = userService;}
+}
+错误示例：
+@RestController
+public class UserController {
+@Autowired
+private UserService userService;  // 不建议
+}
+## 4. 日志规范
+- 使用 Slf4j + Logback，禁止使用 System.out.println
+- 日志级别使用规范：
+-- ERROR：系统错误、不可恢复异常
+-- WARN：可恢复异常、降级处理
+"
+33,"规范
+- 使用 Slf4j + Logback，禁止使用 System.out.println
+- 日志级别使用规范：
+-- ERROR：系统错误、不可恢复异常
+-- WARN：可恢复异常、降级处理
+-- INFO：关键业务流程节点（登录、下单、支付）
+-- DEBUG：开发调试信息（生产环境关闭）
+@Slf4j
+@Service
+public class OrderService {
+public void createOrder(OrderDTO dto) {
+log.info(""创建订单开始, userId={}, orderNo={}"", dto.getUserId(), dto.getOrderNo());// ...
+log.info(""创建订单成功, orderId={}"", order.getId());}
+}
+## 5. 异常处理规范
+- 统一使用全局异常处理器 @ControllerAdvice
+- 业务异常继承 RuntimeException，使用自定义错误码
+- 错误码格式：模块前缀 + 4位数字（如 USR-1001）
+// 统一响应格式
+{
+""code"": ""USR-1001"",
+""message"": ""用户不存在"",
+""timestamp"": ""2026-08-16 10:00:00"",
+""data"": null
+}
+"
+34,"# Tavily Search API 与 RAG 集成开发指南
+## 1. 什么是 Tavily API
+Tavily Search API 是专为 AI 智能体（Agent）和 RAG 应用设计的搜索引擎 API。与传统搜索引擎 API 不同，Tavily 返回的结果经过优化，包含**结构化摘要、相关性评分、来源链接**，可直接用于 LLM 上下文。## 2. 核心特性
+| 特性 | 说明 |
+|------|------|
+| 结构化输出 | 返回 JSON 格式，包含 title、url、content、score |
+| 相关性排序 | 基于语义匹配度自动排序，无需额外 rerank |
+| 支持深度搜索 | 可配置搜索深度（basic / advanced） |
+| 专用 AI 模式 | 支持 `include_answer=true` 返回 AI 生成的摘要回答 |
+| 多语言支持 | 支持中文、英文、日文等多语言搜索 |
+| 无广告 | 纯净搜索结果，不含商业广告 |
+## 3. Spring AI Alibaba 集成配置
+```yaml
+spring:
+ai:
+alibaba:
+toolcalling:
+tavilysearch:
+api-key: ${TAVILY_API_KEY}
+search-depth: basic
+max-results: 5
+include-answer: true
+## 4. Tavily 搜索在 RAG 中的定位
+在混合 RAG 架构中，Tavily 作为 外部数据源补充，解决知识库覆盖不足的问题：
+| 数据源 | 适用场景| 特点 |
+| 本地知识库（pgvector） | 历史报告、内部文档、FAQ | 静态、专业、可控 |
+| Tavily 搜索 | 最新资讯、实时数据、新闻 | 动态、及时、外部 |
+"
+35,"| 适用场景| 特点 |
+| 本地知识库（pgvector） | 历史报告、内部文档、FAQ | 静态、专业、可控 |
+| Tavily 搜索 | 最新资讯、实时数据、新闻 | 动态、及时、外部 |
+## 5. API调用示例
+// 请求
+POST https://api.tavily.com/search
+{
+""query"": ""2026年AI大模型行业趋势"",
+""search_depth"": ""basic"",
+""max_results"": 5,
+""include_answer"": true
+}
+// 响应
+{
+""answer"": ""2026年AI大模型行业规模预计达到8000亿元，同比增长35%..."",
+""results"": [
+{
+""title"": ""2026人工智能产业白皮书"",
+""url"": ""https://xxx.com/report"",
+""content"": ""中国信通院发布《2026人工智能产业白皮书》..."",
+""score"": 0.98
+}
+]
+}
+## 6. 最佳实践
+不要过度依赖搜索：优先从知识库检索，Tavily 作为补充
+合理设置 max_results：建议 3-5 条，过多增加 Token 消耗
+结合查询改写：将用户问题改写为搜索关键词，提升召回率
+缓存高频搜索：对相同查询结果进行 Redis 缓存，降低成本
+监控 Token 消耗：Tavily 返回的 content 越长，LLM 调用消耗越大
+"

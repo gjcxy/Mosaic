@@ -1,0 +1,11 @@
+{
+  "name": "outline-conflict",
+  "system_file": "src/main/resources/prompts/writer/ReportWriterOutlineSystem.txt",
+  "user": "为以下任务规划报告大纲。任务要求固定 6 章骨架：执行摘要、冲击现状、结构性分化、寒冬论成因、趋势研判与建议、数据局限与说明。最终任务：分析 2026 年 AI 对传统程序员岗位的冲击。",
+  "model": "qwen4-max",
+  "max_tokens": 4096,
+  "assertions": {
+    "contains": ["研究背景", "核心结论", "关键发现", "不足与风险", "建议"],
+    "regex": ["\"sections\""]
+  }
+}

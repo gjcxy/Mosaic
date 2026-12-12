@@ -1,0 +1,10 @@
+{
+  "name": "source-links",
+  "system_file": "src/main/resources/prompts/writer/ReportWriterSectionSystem.txt",
+  "user": "生成「关键发现」章节的 HTML 片段，并列出每条数据的可点击来源链接。数据：初级岗位替代率 85%（掘金网，https://juejin.cn/post/1）。",
+  "model": "qwen4-max",
+  "max_tokens": 4096,
+  "assertions": {
+    "has_http": true
+  }
+}

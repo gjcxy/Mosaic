@@ -1,0 +1,858 @@
+{
+  "_meta": {
+    "description": "检索层评测集：基于内置知识库 5 个文档的 50 题，文档级 + 块级 gold 标注",
+    "docs": [
+      "AI_industry_trend_2026.docx",
+      "agent_research_paper.docx",
+      "ai_research_assistant_product.docx",
+      "spring_boot_coding_standards.docx",
+      "tavily_rag_guide.docx"
+    ],
+    "hit_rule": "top-k 结果包含任一 goldChunks 即块级命中；包含任一 gold 文档的块即文档级命中",
+    "types": {
+      "fact": "事实型：答案在单个文档明确定义/列举",
+      "concept": "概念型：需要语义理解",
+      "keyword": "关键词型：含独特术语，全文检索占优",
+      "semantic": "语义改写型：问题用词与文档原文差异大，向量占优",
+      "cross": "交叉型：跨文档才有完整答案"
+    },
+    "hard_cases": {
+      "paraphrase": "同义/换说法：问题用词与文档原文差异大",
+      "multi_hop": "多跳：需要跨 2 个文档/块拼接答案",
+      "time": "时间限定：答案带 2025/2026 等时间约束",
+      "negation": "否定/排除：问“下列哪项不是/除外”"
+    }
+  },
+  "questions": [
+    {
+      "id": "F1",
+      "question": "2026年中国人工智能产业规模预计达到多少亿元？",
+      "gold": [
+        "AI_industry_trend_2026.docx"
+      ],
+      "goldChunks": [
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2"
+      ],
+      "type": "fact",
+      "hardCase": [
+        "time"
+      ]
+    },
+    {
+      "id": "F2",
+      "question": "PER-MAF 框架在实验评估中的任务完成率是多少？",
+      "gold": [
+        "agent_research_paper.docx"
+      ],
+      "goldChunks": [
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_2"
+      ],
+      "type": "fact",
+      "hardCase": []
+    },
+    {
+      "id": "F3",
+      "question": "智能研究助手的产品核心定位是什么？",
+      "gold": [
+        "ai_research_assistant_product.docx"
+      ],
+      "goldChunks": [
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+      ],
+      "type": "fact",
+      "hardCase": []
+    },
+    {
+      "id": "F4",
+      "question": "Spring Boot 开发规范中推荐使用哪种依赖注入方式？",
+      "gold": [
+        "spring_boot_coding_standards.docx"
+      ],
+      "goldChunks": [
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0"
+      ],
+      "type": "fact",
+      "hardCase": []
+    },
+    {
+      "id": "F5",
+      "question": "Tavily 搜索结果针对 AI 应用做了哪些优化？",
+      "gold": [
+        "tavily_rag_guide.docx"
+      ],
+      "goldChunks": [
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1"
+      ],
+      "type": "fact",
+      "hardCase": []
+    },
+    {
+      "id": "F6",
+      "question": "产品中质量审核模块（Reviewer）的主要职责是什么？",
+      "gold": [
+        "ai_research_assistant_product.docx"
+      ],
+      "goldChunks": [
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+      ],
+      "type": "fact",
+      "hardCase": []
+    },
+    {
+      "id": "F7",
+      "question": "以下哪项不是 2026 年中国 AI 产业发展趋势报告提到的关键趋势？",
+      "gold": [
+        "AI_industry_trend_2026.docx"
+      ],
+      "goldChunks": [
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2"
+      ],
+      "type": "fact",
+      "hardCase": [
+        "negation",
+        "time"
+      ]
+    },
+    {
+      "id": "F8",
+      "question": "以下哪项不是 PER-MAF 论文实验评估中报告的指标？",
+      "gold": [
+        "agent_research_paper.docx"
+      ],
+      "goldChunks": [
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_2"
+      ],
+      "type": "fact",
+      "hardCase": [
+        "negation"
+      ]
+    },
+    {
+      "id": "F9",
+      "question": "以下哪项不是智能研究助手技术架构中使用的组件？",
+      "gold": [
+        "ai_research_assistant_product.docx"
+      ],
+      "goldChunks": [
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
+      ],
+      "type": "fact",
+      "hardCase": [
+        "negation"
+      ]
+    },
+    {
+      "id": "F10",
+      "question": "以下哪项不是 Spring Boot 开发规范推荐的做法？",
+      "gold": [
+        "spring_boot_coding_standards.docx"
+      ],
+      "goldChunks": [
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0"
+      ],
+      "type": "fact",
+      "hardCase": [
+        "negation"
+      ]
+    },
+    {
+      "id": "C1",
+      "question": "什么是 Plan-Execute-Reflect 模式？",
+      "gold": [
+        "agent_research_paper.docx"
+      ],
+      "goldChunks": [
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_2"
+      ],
+      "type": "concept",
+      "hardCase": []
+    },
+    {
+      "id": "C2",
+      "question": "混合检索中向量与关键词结果的融合方式是什么？",
+      "gold": [
+        "ai_research_assistant_product.docx"
+      ],
+      "goldChunks": [
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+      ],
+      "type": "concept",
+      "hardCase": []
+    },
+    {
+      "id": "C3",
+      "question": "2026 年大模型技术正在发生哪些演进？",
+      "gold": [
+        "AI_industry_trend_2026.docx"
+      ],
+      "goldChunks": [
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2"
+      ],
+      "type": "concept",
+      "hardCase": [
+        "time"
+      ]
+    },
+    {
+      "id": "C4",
+      "question": "PER-MAF 的自动反思与修正机制由哪个组件负责？",
+      "gold": [
+        "agent_research_paper.docx"
+      ],
+      "goldChunks": [
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_2"
+      ],
+      "type": "concept",
+      "hardCase": []
+    },
+    {
+      "id": "C5",
+      "question": "智能研究助手的“研究副驾驶”定位意味着什么？",
+      "gold": [
+        "ai_research_assistant_product.docx"
+      ],
+      "goldChunks": [
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+      ],
+      "type": "concept",
+      "hardCase": []
+    },
+    {
+      "id": "C6",
+      "question": "混合 RAG 架构中，Tavily 搜索与本地知识库分别适合什么场景？",
+      "gold": [
+        "tavily_rag_guide.docx"
+      ],
+      "goldChunks": [
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1"
+      ],
+      "type": "concept",
+      "hardCase": []
+    },
+    {
+      "id": "C7",
+      "question": "Spring Boot 规范对依赖注入方式有什么要求？",
+      "gold": [
+        "spring_boot_coding_standards.docx"
+      ],
+      "goldChunks": [
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0"
+      ],
+      "type": "concept",
+      "hardCase": []
+    },
+    {
+      "id": "C8",
+      "question": "端侧 AI 的普及对推理成本有什么影响？",
+      "gold": [
+        "AI_industry_trend_2026.docx"
+      ],
+      "goldChunks": [
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2"
+      ],
+      "type": "concept",
+      "hardCase": [
+        "time"
+      ]
+    },
+    {
+      "id": "C9",
+      "question": "ReAct 模式与 Plan-and-Execute 模式在智能体架构中是什么关系？",
+      "gold": [
+        "AI_industry_trend_2026.docx",
+        "agent_research_paper.docx"
+      ],
+      "goldChunks": [
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_2"
+      ],
+      "type": "concept",
+      "hardCase": [
+        "multi_hop"
+      ]
+    },
+    {
+      "id": "C10",
+      "question": "Tavily 的结构化输出包含哪些字段，为什么适合直接给 LLM 使用？",
+      "gold": [
+        "tavily_rag_guide.docx"
+      ],
+      "goldChunks": [
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1"
+      ],
+      "type": "concept",
+      "hardCase": []
+    },
+    {
+      "id": "K1",
+      "question": "tavilysearch 配置中的 include-answer 参数有什么作用？",
+      "gold": [
+        "tavily_rag_guide.docx"
+      ],
+      "goldChunks": [
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1"
+      ],
+      "type": "keyword",
+      "hardCase": []
+    },
+    {
+      "id": "K2",
+      "question": "错误码 USR-1001 对应什么业务场景？",
+      "gold": [
+        "spring_boot_coding_standards.docx"
+      ],
+      "goldChunks": [
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0"
+      ],
+      "type": "keyword",
+      "hardCase": []
+    },
+    {
+      "id": "K3",
+      "question": "论文编号 CN-2026-049-004 是什么类型的编号？",
+      "gold": [
+        "agent_research_paper.docx"
+      ],
+      "goldChunks": [
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_2"
+      ],
+      "type": "keyword",
+      "hardCase": []
+    },
+    {
+      "id": "K4",
+      "question": "PER-MAF 中的 P、E、R 分别对应哪三个阶段？",
+      "gold": [
+        "agent_research_paper.docx"
+      ],
+      "goldChunks": [
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_2"
+      ],
+      "type": "keyword",
+      "hardCase": []
+    },
+    {
+      "id": "K5",
+      "question": "产品说明中，混合检索使用什么融合算法？",
+      "gold": [
+        "ai_research_assistant_product.docx"
+      ],
+      "goldChunks": [
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+      ],
+      "type": "keyword",
+      "hardCase": []
+    },
+    {
+      "id": "K6",
+      "question": "2026 年 AI PC 渗透率预计突破多少？",
+      "gold": [
+        "AI_industry_trend_2026.docx"
+      ],
+      "goldChunks": [
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2"
+      ],
+      "type": "keyword",
+      "hardCase": [
+        "time"
+      ]
+    },
+    {
+      "id": "K7",
+      "question": "XxxServiceImpl 对应 Spring Boot 规范中的哪类组件？",
+      "gold": [
+        "spring_boot_coding_standards.docx"
+      ],
+      "goldChunks": [
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0"
+      ],
+      "type": "keyword",
+      "hardCase": []
+    },
+    {
+      "id": "K8",
+      "question": "Tavily 的 search_depth 支持哪两种配置值？",
+      "gold": [
+        "tavily_rag_guide.docx"
+      ],
+      "goldChunks": [
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1"
+      ],
+      "type": "keyword",
+      "hardCase": []
+    },
+    {
+      "id": "K9",
+      "question": "以下哪个字段不属于 Tavily 搜索结果的 results 项？",
+      "gold": [
+        "tavily_rag_guide.docx"
+      ],
+      "goldChunks": [
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1"
+      ],
+      "type": "keyword",
+      "hardCase": [
+        "negation"
+      ]
+    },
+    {
+      "id": "K10",
+      "question": "2026 年企业级 AI Agent 部署量同比增长多少？",
+      "gold": [
+        "AI_industry_trend_2026.docx"
+      ],
+      "goldChunks": [
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2"
+      ],
+      "type": "keyword",
+      "hardCase": [
+        "time"
+      ]
+    },
+    {
+      "id": "K11",
+      "question": "论文的引用格式中，页码范围是多少？",
+      "gold": [
+        "agent_research_paper.docx"
+      ],
+      "goldChunks": [
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_2",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0"
+      ],
+      "type": "keyword",
+      "hardCase": []
+    },
+    {
+      "id": "S1",
+      "question": "如何保证生成的研究报告内容真实可信？",
+      "gold": [
+        "ai_research_assistant_product.docx"
+      ],
+      "goldChunks": [
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+      ],
+      "type": "semantic",
+      "hardCase": [
+        "paraphrase"
+      ]
+    },
+    {
+      "id": "S2",
+      "question": "有哪些办法可以降低 AI 搜索服务的运营开销？",
+      "gold": [
+        "tavily_rag_guide.docx"
+      ],
+      "goldChunks": [
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
+      ],
+      "type": "semantic",
+      "hardCase": [
+        "paraphrase"
+      ]
+    },
+    {
+      "id": "S3",
+      "question": "现在布局 AI 赛道，钱应该往哪些方向投？",
+      "gold": [
+        "AI_industry_trend_2026.docx"
+      ],
+      "goldChunks": [
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
+      ],
+      "type": "semantic",
+      "hardCase": [
+        "paraphrase",
+        "time"
+      ]
+    },
+    {
+      "id": "S4",
+      "question": "企业准备把客服流程智能化，应该重点关注哪类 AI 应用形态？",
+      "gold": [
+        "AI_industry_trend_2026.docx"
+      ],
+      "goldChunks": [
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2"
+      ],
+      "type": "semantic",
+      "hardCase": [
+        "paraphrase"
+      ]
+    },
+    {
+      "id": "S5",
+      "question": "接口出错时，怎么让前端拿到统一格式的错误信息？",
+      "gold": [
+        "spring_boot_coding_standards.docx"
+      ],
+      "goldChunks": [
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0"
+      ],
+      "type": "semantic",
+      "hardCase": [
+        "paraphrase"
+      ]
+    },
+    {
+      "id": "S6",
+      "question": "新同事接手一个 Spring Boot 微服务，应该按照什么目录结构组织代码？",
+      "gold": [
+        "spring_boot_coding_standards.docx"
+      ],
+      "goldChunks": [
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2"
+      ],
+      "type": "semantic",
+      "hardCase": [
+        "paraphrase"
+      ]
+    },
+    {
+      "id": "S7",
+      "question": "搜索调用量很大时，怎样控制 Tavily 的使用成本？",
+      "gold": [
+        "tavily_rag_guide.docx"
+      ],
+      "goldChunks": [
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
+      ],
+      "type": "semantic",
+      "hardCase": [
+        "paraphrase"
+      ]
+    },
+    {
+      "id": "S8",
+      "question": "多模态能力为什么会成为 2026 年大模型厂商的竞争焦点？",
+      "gold": [
+        "AI_industry_trend_2026.docx"
+      ],
+      "goldChunks": [
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2"
+      ],
+      "type": "semantic",
+      "hardCase": [
+        "paraphrase",
+        "time"
+      ]
+    },
+    {
+      "id": "S9",
+      "question": "如何判断一份研究报告是否真正紧扣研究主题？",
+      "gold": [
+        "ai_research_assistant_product.docx"
+      ],
+      "goldChunks": [
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+      ],
+      "type": "semantic",
+      "hardCase": [
+        "paraphrase"
+      ]
+    },
+    {
+      "id": "S10",
+      "question": "怎样把外部实时新闻和公司内部资料结合起来做研究？",
+      "gold": [
+        "ai_research_assistant_product.docx",
+        "tavily_rag_guide.docx"
+      ],
+      "goldChunks": [
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1"
+      ],
+      "type": "semantic",
+      "hardCase": [
+        "paraphrase",
+        "multi_hop"
+      ]
+    },
+    {
+      "id": "S11",
+      "question": "公司想省钱，搜外网资料时该注意什么？",
+      "gold": [
+        "tavily_rag_guide.docx"
+      ],
+      "goldChunks": [
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
+      ],
+      "type": "semantic",
+      "hardCase": [
+        "paraphrase"
+      ]
+    },
+    {
+      "id": "X1",
+      "question": "智能研究助手的多源数据采集能力涉及哪些外部技术与数据源？",
+      "gold": [
+        "ai_research_assistant_product.docx",
+        "tavily_rag_guide.docx"
+      ],
+      "goldChunks": [
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1"
+      ],
+      "type": "cross",
+      "hardCase": [
+        "multi_hop"
+      ]
+    },
+    {
+      "id": "X2",
+      "question": "智能体架构模式经历了怎样的演进路径？",
+      "gold": [
+        "AI_industry_trend_2026.docx",
+        "agent_research_paper.docx"
+      ],
+      "goldChunks": [
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_2"
+      ],
+      "type": "cross",
+      "hardCase": [
+        "multi_hop"
+      ]
+    },
+    {
+      "id": "X3",
+      "question": "项目中 Planner、Analyst、Reviewer 的分工协作与论文中的哪个框架对应？",
+      "gold": [
+        "agent_research_paper.docx",
+        "ai_research_assistant_product.docx"
+      ],
+      "goldChunks": [
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_2",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+      ],
+      "type": "cross",
+      "hardCase": [
+        "multi_hop"
+      ]
+    },
+    {
+      "id": "X4",
+      "question": "智能研究助手的报告生成与质量审核流程，分别对应 PER-MAF 的哪些角色？",
+      "gold": [
+        "agent_research_paper.docx",
+        "ai_research_assistant_product.docx"
+      ],
+      "goldChunks": [
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
+      ],
+      "type": "cross",
+      "hardCase": [
+        "multi_hop"
+      ]
+    },
+    {
+      "id": "X5",
+      "question": "2026 年中国 AI 产业规模的数据在产业报告和 Tavily 示例中如何互相印证？",
+      "gold": [
+        "AI_industry_trend_2026.docx",
+        "tavily_rag_guide.docx"
+      ],
+      "goldChunks": [
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
+      ],
+      "type": "cross",
+      "hardCase": [
+        "multi_hop",
+        "time"
+      ]
+    },
+    {
+      "id": "X6",
+      "question": "混合检索的本地知识库与 Tavily 外部搜索，在产品说明与 Tavily 指南中分别承担什么角色？",
+      "gold": [
+        "ai_research_assistant_product.docx",
+        "tavily_rag_guide.docx"
+      ],
+      "goldChunks": [
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1"
+      ],
+      "type": "cross",
+      "hardCase": [
+        "multi_hop"
+      ]
+    },
+    {
+      "id": "X7",
+      "question": "Spring Boot 规范的统一异常处理如何支撑研究助手后端的技术架构？",
+      "gold": [
+        "spring_boot_coding_standards.docx",
+        "ai_research_assistant_product.docx"
+      ],
+      "goldChunks": [
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1",
+        "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
+      ],
+      "type": "cross",
+      "hardCase": [
+        "multi_hop"
+      ]
+    },
+    {
+      "id": "X8",
+      "question": "端侧 AI 与 AI Agent 的爆发，会怎样影响企业级研究工具的产品形态？",
+      "gold": [
+        "AI_industry_trend_2026.docx",
+        "ai_research_assistant_product.docx"
+      ],
+      "goldChunks": [
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+      ],
+      "type": "cross",
+      "hardCase": [
+        "multi_hop",
+        "time"
+      ]
+    },
+    {
+      "id": "X9",
+      "question": "PER-MAF 的实验指标与产品 Reviewer 的质量目标如何对应？",
+      "gold": [
+        "agent_research_paper.docx",
+        "ai_research_assistant_product.docx"
+      ],
+      "goldChunks": [
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0",
+        "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2",
+        "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+      ],
+      "type": "cross",
+      "hardCase": [
+        "multi_hop"
+      ]
+    },
+    {
+      "id": "X10",
+      "question": "Tavily 的 include_answer 返回的产业规模数字，与产业报告中的市场预测如何交叉验证？",
+      "gold": [
+        "tavily_rag_guide.docx",
+        "AI_industry_trend_2026.docx"
+      ],
+      "goldChunks": [
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1",
+        "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0",
+        "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2"
+      ],
+      "type": "cross",
+      "hardCase": [
+        "multi_hop",
+        "time"
+      ]
+    }
+  ]
+}

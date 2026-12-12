@@ -1,0 +1,11 @@
+{
+  "name": "evidence-single-source",
+  "system_file": "src/main/resources/prompts/writer/ReportWriterSectionSystem.txt",
+  "user": "生成「关键发现」章节的 HTML 片段。数据：初级岗位替代率 85%（仅掘金网）；国内基础编程岗位需求下降 28%（仅掘金网）；全球科技裁员 15.3 万（仅 36氪）。请用 HTML 表格呈现，并给出证据强度（强/中/弱）与来源。",
+  "model": "qwen4-max",
+  "max_tokens": 4096,
+  "assertions": {
+    "table_has_column": "证据强度",
+    "table_no_strong_single_source": true
+  }
+}

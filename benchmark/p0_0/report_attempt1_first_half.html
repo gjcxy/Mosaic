@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2025—2026年AI发展状况与加速原因分析（前半稿·第一至三章）</title>
+<style>
+  :root{
+    --primary:#12365c;
+    --primary-2:#1d5c8c;
+    --accent:#0e8f86;
+    --gold:#d9930d;
+    --ink:#22303e;
+    --muted:#5c6b7a;
+    --line:#dfe6ee;
+    --bg:#f2f5f9;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{
+    font-family:"Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--ink);line-height:1.85;font-size:15px;
+  }
+  .wrap{max-width:940px;margin:0 auto;padding:28px 18px 60px;}
+  /* ---------- 封面 ---------- */
+  .cover{
+    background:linear-gradient(135deg,#0d2440 0%,#16436e 55%,#1d6a86 100%);
+    color:#fff;border-radius:14px;padding:52px 44px 40px;position:relative;overflow:hidden;
+  }
+  .cover::before{
+    content:"";position:absolute;right:-80px;top:-90px;width:340px;height:340px;border-radius:50%;
+    background:radial-gradient(circle,rgba(14,143,134,.35),transparent 65%);
+  }
+  .cover::after{
+    content:"";position:absolute;left:-60px;bottom:-120px;width:300px;height:300px;border-radius:50%;
+    background:radial-gradient(circle,rgba(217,147,13,.25),transparent 65%);
+  }
+  .cover .kicker{font-size:13px;letter-spacing:6px;opacity:.85;margin-bottom:14px;position:relative;z-index:1;}
+  .cover h1{font-size:31px;line-height:1.45;letter-spacing:1px;position:relative;z-index:1;font-weight:700;}
+  .cover .sub{margin-top:14px;font-size:16px;color:#cfe3ef;position:relative;z-index:1;}
+  .cover .meta{
+    margin-top:26px;display:flex;flex-wrap:wrap;gap:10px;position:relative;z-index:1;
+  }
+  .cover .meta span{
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);
+    padding:5px 14px;border-radius:999px;font-size:12.5px;color:#eaf3fa;
+  }
+  /* ---------- 目录 ---------- */
+  .toc{
+    background:#fff;border-radius:12px;padding:26px 30px;margin-top:22px;
+    box-shadow:0 4px 16px rgba(18,54,92,.07);
+  }
+  .toc h2{font-size:18px;color:var(--primary);margin-bottom:14px;letter-spacing:2px;}
+  .toc ol{list-style:none;}
+  .toc li{
+    display:flex;align-items:baseline;gap:12px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:14.5px;
+  }
+  .toc li:last-child{border-bottom:none;}
+  .toc .no{
+    flex:0 0 auto;width:26px;height:26px;border-radius:8px;background:var(--primary);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:12.5px;transform:translateY(4px);
+  }
+  .toc .dots{flex:1;border-bottom:1px dotted #b8c4cf;transform:translateY(-5px);}
+  .toc .tag{color:var(--muted);font-size:12.5px;}
+  /* ---------- 摘要 ---------- */
+  .abstract{
+    margin-top:22px;background:linear-gradient(180deg,#eef6fb,#f7fbfd);
+    border-left:5px solid var(--accent);border-radius:10px;padding:24px 28px;
+    box-shadow:0 3px 12px rgba(14,143,134,.08);
+  }
+  .abstract h2{font-size:18px;color:#0b5f5a;margin-bottom:10px;letter-spacing:2px;}
+  .abstract p{font-size:14.5px;text-align:justify;}
+  .abstract b{color:#0b5f5a;}
+  /* ---------- 章节 ---------- */
+  section.chapter{
+    background:#fff;border-radius:12px;padding:34px 36px 30px;margin-top:24px;
+    box-shadow:0 4px 16px rgba(18,54,92,.07);
+  }
+  .ch-head{display:flex;align-items:center;gap:14px;margin-bottom:6px;}
+  .ch-num{
+    flex:0 0 auto;background:linear-gradient(135deg,var(--primary),var(--primary-2));color:#fff;
+    font-size:22px;font-weight:700;border-radius:10px;width:52px;height:52px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .ch-head h2{font-size:21px;color:var(--primary);line-height:1.4;}
+  .ch-head .en{font-size:11.5px;color:var(--muted);letter-spacing:2px;}
+  .ch-intro{
+    margin:14px 0 18px;padding:10px 16px;background:#f6f9fc;border-radius:8px;
+    border-left:4px solid var(--gold);font-size:14px;color:#4a5a68;
+  }
+  h3.sub{
+    font-size:16px;color:var(--primary-2);margin:24px 0 10px;display:flex;align-items:center;gap:8px;
+  }
+  h3.sub::before{content:"";width:8px;height:8px;background:var(--accent);border-radius:2px;display:inline-block;}
+  ul.points{list-style:none;margin:4px 0 6px;}
+  ul.points li{
+    position:relative;padding:6px 0 6px 22px;font-size:14.5px;text-align:justify;
+  }
+  ul.points li::before{
+    content:"";position:absolute;left:2px;top:16px;width:7px;height:7px;border-radius:50%;
+    background:var(--gold);
+  }
+  .src{color:var(--muted);font-size:12px;white-space:nowrap;}
+  .em{color:#0b5f5a;font-weight:700;}
+  .warn{color:#a04a16;font-weight:700;}
+  /* ---------- 表格 ---------- */
+  .tbl-box{overflow-x:auto;margin:16px 0 8px;border-radius:10px;border:1px solid var(--line);}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;background:#fff;min-width:640px;}
+  thead th{
+    background:var(--primary);color:#fff;padding:10px 12px;text-align:left;font-weight:600;
+    letter-spacing:.5px;white-space:nowrap;
+  }
+  tbody td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;}
+  tbody tr:nth-child(even){background:#f6f9fc;}
+  tbody tr:hover{background:#eef5f4;}
+  td .pill{
+    display:inline-block;background:#e8f2f1;color:#0b5f5a;border-radius:999px;
+    padding:1px 10px;font-size:11.5px;white-space:nowrap;
+  }
+  td .date{color:var(--primary-2);font-weight:700;white-space:nowrap;}
+  .tbl-cap{font-size:12.5px;color:var(--muted);margin-top:6px;}
+  .note{
+    margin-top:14px;background:#fdf6ec;border:1px solid #f0dfc0;border-radius:8px;
+    padding:12px 16px;font-size:13px;color:#7a5a24;
+  }
+  /* ---------- 时间线徽章 ---------- */
+  .tl{list-style:none;margin:14px 0 4px;}
+  .tl li{display:flex;gap:10px;align-items:flex-start;padding:3px 0;font-size:13.5px;color:var(--muted);}
+  .tl .b{flex:0 0 auto;background:var(--primary-2);color:#fff;border-radius:6px;font-size:12px;padding:1px 8px;margin-top:3px;}
+  /* ---------- 页脚 ---------- */
+  footer{
+    margin-top:28px;text-align:center;background:var(--primary);color:#dceaf5;
+    border-radius:12px;padding:26px 20px;
+  }
+  footer .fin{font-size:17px;letter-spacing:3px;color:#fff;font-weight:700;}
+  footer .file{margin-top:10px;font-size:12.5px;opacity:.85;}
+  @media (max-width:640px){
+    .cover{padding:36px 24px;}
+    .cover h1{font-size:24px;}
+    section.chapter{padding:24px 20px;}
+  }
+  @media print{
+    body{background:#fff;}
+    .wrap{padding:0;max-width:100%;}
+    .cover,section.chapter,.toc,.abstract{box-shadow:none;border-radius:0;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ================= 封面 ================= -->
+  <header class="cover">
+    <div class="kicker">RESEARCH REPORT · 前半稿</div>
+    <h1>2025—2026年AI发展状况与加速原因分析</h1>
+    <div class="sub">支出倍增 · 成本骤降 · 能力跃升：三线并进的加速时代</div>
+    <div class="meta">
+      <span>撰写日期：2026年11月</span>
+      <span>阶段：第一阶段写作（第一至三章）</span>
+      <span>文件：AI-Report-2025-2026_Part1.html</span>
+    </div>
+  </header>
+
+  <!-- ================= 目录 ================= -->
+  <nav class="toc">
+    <h2>目 录</h2>
+    <ol>
+      <li><span class="no">摘</span>摘要<span class="dots"></span><span class="tag">核心判断与关键数字</span></li>
+      <li><span class="no">一</span>第一章 需求与支出：全球AI资本投入全景<span class="dots"></span><span class="tag">表1</span></li>
+      <li><span class="no">二</span>第二章 模型能力跃升与技术路线<span class="dots"></span><span class="tag">表2</span></li>
+      <li><span class="no">三</span>第三章 关键里程碑时间线<span class="dots"></span><span class="tag">表3</span></li>
+    </ol>
+  </nav>
+
+  <!-- ================= 摘要 ================= -->
+  <div class="abstract">
+    <h2>摘 要</h2>
+    <p>2025—2026年，全球AI发展呈现<b>“支出倍增、成本骤降、能力跃升”三线并进</b>：全球AI总支出2025年1.757万亿美元→2026年<b>2.528万亿美元（+44%）</b>，2027年预计3.337万亿美元（Gartner 2026-01）；同等智能水平推理成本<b>18个月下降约725倍</b>（Epoch AI 2026-06）；<b>Agent任务成功率由约20%升至77.3%</b>（AI Index 2026）。资本前置启动“降本→能力跃升→采用扩散→现金回收→再投资”的自我强化闭环。本稿含第一至三章：需求与支出、模型能力与技术路线、关键里程碑。</p>
+  </div>
+
+  <!-- ================= 第一章 ================= -->
+  <section class="chapter">
+    <div class="ch-head">
+      <div class="ch-num">壹</div>
+      <div>
+        <h2>第一章 需求与支出：全球AI资本投入全景</h2>
+        <div class="en">CHAPTER 1 · DEMAND &amp; SPENDING</div>
+      </div>
+    </div>
+    <div class="ch-intro">本章回答“钱从哪里来、花到哪里去”：总支出、细分结构与资本形态三条线索共同印证“支出倍增”。</div>
+
+    <h3 class="sub">1.1 全球总支出三连跳</h3>
+    <ul class="points">
+      <li>总支出：2025年<span class="em">$1.757万亿</span> → 2026年<span class="em">$2.528万亿（+44%）</span> → 2027年$3.337万亿 <span class="src">（Gartner 2026-01）</span>。</li>
+      <li>基础设施占支出过半：2026年达$1.366万亿（+42%），是最大单项 <span class="src">（Gartner 2026-01）</span>。</li>
+      <li>增速最快细分：AI模型支出+83%、AI网络安全+98%，软件+60%、服务+34% <span class="src">（Gartner 2026-01）</span>。</li>
+      <li>中国侧：2025年AI核心产业规模突破<span class="em">1万亿元</span> <span class="src">（工信部）</span>。</li>
+    </ul>
+
+    <h3 class="sub">1.2 机构口径对照</h3>
+    <ul class="points">
+      <li>IDC基础设施口径：2025年<span class="em">$318B</span> → 2026E <span class="em">$497B（+56%）</span>，两年3.3倍 <span class="src">（IDC 2026-07）</span>。</li>
+      <li>Gartner与IDC基础设施口径相差约3倍，系统计边界不同，引用须注明机构 <span class="src">（分析师交叉验证）</span>。</li>
+    </ul>
+
+    <h3 class="sub">1.3 资本开支与风险投资</h3>
+    <ul class="points">
+      <li>四大云厂商2026年capex <span class="em">$630B~$725B（+62%~77%）</span>，资本前置特征显著 <span class="src">（Reuters/Yahoo 2026）</span>。</li>
+      <li>2025年全球AI风投<span class="em">$212B（+85%）</span>；2026年Q1单季<span class="em">$255.5B</span>，超上年全年 <span class="src">（Crunchbase/PitchBook）</span>。</li>
+      <li>远期需求：McKinsey估计2030年前AI数据中心累计投入需<span class="em">$5.2万亿</span> <span class="src">（McKinsey 2025）</span>。</li>
+    </ul>
+
+    <div class="tbl-box">
+      <table>
+        <thead>
+          <tr><th>指标</th><th>2025</th><th>2026</th><th>来源</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>全球AI总支出</td><td>$1.757万亿</td><td><span class="pill">$2.528万亿（+44%）</span></td><td class="src">Gartner 2026-01</td></tr>
+          <tr><td>AI基础设施</td><td>$965B</td><td>$1,366B（+42%）</td><td class="src">Gartner 2026-01</td></tr>
+          <tr><td>AI软件</td><td>$283B</td><td>$453B（+60%）</td><td class="src">Gartner 2026-01</td></tr>
+          <tr><td>AI服务</td><td>$439B</td><td>$589B（+34%）</td><td class="src">Gartner 2026-01</td></tr>
+          <tr><td>AI模型</td><td>$14.4B</td><td>$26.4B（+83%）</td><td class="src">Gartner 2026-01</td></tr>
+          <tr><td>AI网络安全</td><td>$25.9B</td><td>$51.3B（+98%）</td><td class="src">Gartner 2026-01</td></tr>
+          <tr><td>AI基础设施（IDC口径）</td><td>$318B</td><td>$497B（+56%）</td><td class="src">IDC 2026-07</td></tr>
+          <tr><td>四大云厂商capex</td><td>$388B</td><td>$630B~$725B</td><td class="src">Reuters/Yahoo 2026</td></tr>
+          <tr><td>全球AI风投</td><td>$212B（+85%）</td><td>Q1单季$255.5B</td><td class="src">Crunchbase/PitchBook</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tbl-cap">表1　全球AI支出与资本投入全景（2025→2026）</div>
+
+    <div class="note">口径提示：Gartner为含硬件与服务的全景口径；IDC聚焦AI基础设施窄口径；capex两口径差异源于是否含Oracle及统计时点，正文采用$630B基准并标注区间。</div>
+  </section>
+
+  <!-- ================= 第二章 ================= -->
+  <section class="chapter">
+    <div class="ch-head">
+      <div class="ch-num">贰</div>
+      <div>
+        <h2>第二章 模型能力跃升与技术路线</h2>
+        <div class="en">CHAPTER 2 · CAPABILITY &amp; TECHNICAL ROUTES</div>
+      </div>
+    </div>
+    <div class="ch-intro">一年半内旗舰模型完成2—3代更替，基准分数大幅跃迁；测试时计算、MoE、多模态与长上下文四条技术路线共同支撑“能力跃升、成本骤降”。</div>
+
+    <h3 class="sub">2.1 代表模型迭代</h3>
+    <ul class="points">
+      <li>标杆跃迁：GPQA Diamond <span class="em">92.4%</span>、SWE-bench Verified <span class="em">80.0%</span>、AIME 2025 <span class="em">100%</span>（GPT-5.2，2025-12）<span class="src">（OpenAI/llm-stats）</span>。</li>
+      <li>推理时扩展成为竞争焦点：ARC-AGI-2由68.8%升至<span class="em">84.6%</span> <span class="src">（Google 2025-11→2026）</span>。</li>
+      <li>国内模型逼近一线：Kimi K3 GPQA <span class="em">93.5%</span>、BrowseComp <span class="em">90.4%</span> <span class="src">（月之暗面 2026-07）</span>。</li>
+    </ul>
+
+    <div class="tbl-box">
+      <table>
+        <thead>
+          <tr><th>模型（厂商）</th><th>发布时间</th><th>关键基准 / 能力</th><th>来源</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>GPT-5（OpenAI）</td><td class="date">2025-08</td><td>SWE-bench+ 70.1%；快答/深推统一路由</td><td class="src">OpenAI 2025-08-07</td></tr>
+          <tr><td>GPT-5.2（OpenAI）</td><td class="date">2025-12</td><td>GPQA 92.4%；SWE-bench 80.0%；AIME 100%；400K上下文</td><td class="src">OpenAI 2025-12-11</td></tr>
+          <tr><td>Gemini 3 Pro / Deep Think（Google）</td><td class="date">2025-11</td><td>ARC-AGI-2 68.8%→84.6%；全模态agentic</td><td class="src">Google 2025-11</td></tr>
+          <tr><td>Claude Opus 4.6（Anthropic）</td><td class="date">2026年初</td><td>长程智能体编程；SWE-bench约77%+（待核验）</td><td class="src">厂商/第三方</td></tr>
+          <tr><td>Kimi K3（月之暗面）</td><td class="date">2026-07</td><td>GPQA 93.5%；BrowseComp 90.4%</td><td class="src">月之暗面 2026-07</td></tr>
+          <tr><td>DeepSeekMath-V2（DeepSeek）</td><td class="date">2025-11</td><td>685B；测试时计算达IMO金牌级</td><td class="src">DeepSeek 2025-11-27</td></tr>
+          <tr><td>GLM-5（智谱）</td><td class="date">2026-08</td><td>国产旗舰，推理与Agent能力强化</td><td class="src">智谱 2026-08</td></tr>
+          <tr><td>Qwen3.5（阿里）</td><td class="date">2026</td><td>MoE 2.8T总参 / 104B激活</td><td class="src">阿里 2026</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tbl-cap">表2　2025—2026年国内外代表性模型迭代与基准变化</div>
+
+    <h3 class="sub">2.2 技术路线（一）：测试时计算与长思维链</h3>
+    <ul class="points">
+      <li>GPT-5内置实时路由器，单一系统自动切换快答/深度推理 <span class="src">（OpenAI 2025-08）</span>。</li>
+      <li>o1凭推理时计算在IMO资格赛得74.4%，GPT-4o仅9.3% <span class="src">（AI Index 2025）</span>。</li>
+      <li>Gemini 3 Deep Think主打推理时扩展，思考token按输出计费 <span class="src">（Google 2025-11）</span>。</li>
+    </ul>
+
+    <h3 class="sub">2.2 技术路线（二）：MoE稀疏激活</h3>
+    <ul class="points">
+      <li>Qwen3.5采用<span class="em">2.8T总参/104B激活</span>，能力与推理成本解耦 <span class="src">（阿里 2026）</span>。</li>
+      <li>开源35B总参/3B激活即可媲美大稠密模型 <span class="src">（AI Index 2026）</span>。</li>
+    </ul>
+
+    <h3 class="sub">2.2 技术路线（三）：多模态与Agent</h3>
+    <ul class="points">
+      <li>Agent任务成功率一年内<span class="em">20%→77.3%</span>（约3.9倍）<span class="src">（Terminal-Bench / AI Index 2026）</span>。</li>
+      <li>Gemini 3全模态；GPT-5.1面向智能体编程优化 <span class="src">（Google/OpenAI 2025-11）</span>。</li>
+      <li>编码生产力：Copilot任务完成速度+55%、贡献用户代码46% <span class="src">（AI Index 2026）</span>。</li>
+    </ul>
+
+    <h3 class="sub">2.2 技术路线（四）：上下文长度 128K→1M</h3>
+    <ul class="points">
+      <li>1M上下文成新标配、占比35.3% <span class="src">（信通院 2026-05）</span>；GPT-5.2达400K <span class="src">（OpenAI 2025-12）</span>。</li>
+      <li>效率佐证：GPT-5.2单token能耗降80% <span class="src">（OpenAI 2025-12）</span>；同等智能推理成本18个月降约725倍 <span class="src">（Epoch AI 2026-06）</span>。</li>
+    </ul>
+  </section>
+
+  <!-- ================= 第三章 ================= -->
+  <section class="chapter">
+    <div class="ch-head">
+      <div class="ch-num">叁</div>
+      <div>
+        <h2>第三章 关键里程碑时间线</h2>
+        <div class="en">CHAPTER 3 · MILESTONES TIMELINE</div>
+      </div>
+    </div>
+    <div class="ch-intro">一年半内，供给（芯片）、模型（旗舰迭代）、制度（中美政策）三轮共振，构成本轮加速的外部骨架；DeepSeek-R1以低成本高性能引发全球重估，标志工程效率成为核心竞争变量。</div>
+
+    <ul class="tl">
+      <li><span class="b">2025-01</span>DeepSeek-R1冲击波：英伟达市值单日-17%</li>
+      <li><span class="b">2026-02</span>英伟达FY2026营收$2,159亿（+65%）</li>
+      <li><span class="b">2026-08</span>GLM-5发布、OpenAI自研芯片曝光</li>
+    </ul>
+
+    <div class="tbl-box">
+      <table>
+        <thead>
+          <tr><th>时间</th><th>事件</th><th>来源</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="date">2025-01</td><td>DeepSeek-R1发布，低成本高性能；英伟达市值单日-17%</td><td class="src">科技媒体 2025-01</td></tr>
+          <tr><td class="date">2025-07</td><td>美国发布AI行动计划，确立国家级投入框架</td><td class="src">白宫 2025-07</td></tr>
+          <tr><td class="date">2025-08</td><td>国发〔2025〕11号“人工智能+”行动；GPT-5发布（08-07）</td><td class="src">国务院 / OpenAI 2025-08</td></tr>
+          <tr><td class="date">2025-11</td><td>Gemini 3发布，推理时扩展成竞争焦点</td><td class="src">Google 2025-11</td></tr>
+          <tr><td class="date">2026-01</td><td>CES芯片三连发，AI硬件军备升级</td><td class="src">CES 2026</td></tr>
+          <tr><td class="date">2026-02</td><td>英伟达FY2026营收$2,159亿（+65%），数据中心Q4 $623亿</td><td class="src">英伟达财报 2026-02-25</td></tr>
+          <tr><td class="date">2026-07</td><td>Kimi K3发布，推理基准进入一线</td><td class="src">月之暗面 2026-07</td></tr>
+          <tr><td class="date">2026-08</td><td>GLM-5发布；OpenAI自研芯片曝光</td><td class="src">智谱 / 科技媒体 2026-08</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tbl-cap">表3　2025—2026年AI关键里程碑时间线</div>
+
+    <ul class="points">
+      <li>三章合观：需求侧资本前置、供给侧能力跃升、制度侧密集催化，共同构成“加速”的证据链。</li>
+      <li>驱动机制分解、风险与建议<span class="src">（见后续章节）</span>。</li>
+    </ul>
+  </section>
+
+  <!-- ================= 页脚 ================= -->
+  <footer>
+    <div class="fin">（后续章节见终稿）</div>
+    <div class="file">文件名：AI-Report-2025-2026_Part1.html ｜ 本地独立HTML文档，可直接以浏览器打开预览</div>
+  </footer>
+
+</div>
+</body>
+</html>

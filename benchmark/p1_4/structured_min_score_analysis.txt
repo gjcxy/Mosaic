@@ -1,0 +1,27 @@
+questions=52 gold_hits=164 non_gold_hits=876
+gold      min=0.227 p10=0.280 p25=0.340 median=0.438 p75=0.527 max=0.751
+non-gold  min=0.198 p10=0.234 p25=0.256 median=0.287 p75=0.327 max=0.553
+
+阈值  保留gold块  保留非gold块  完全丢失gold的题数
+0.00        164/164        876/876          1
+0.50         56/164         16/876         21
+0.55         34/164          2/876         30
+0.60         19/164          0/876         39
+0.65          6/164          0/876         48
+0.70          3/164          0/876         49
+0.75          1/164          0/876         51
+0.80          0/164          0/876         52
+
+各题 gold 最高分最低的 10 题：
+  K3   gold_max=-1.000 gold=[]
+  K11  gold_max=0.255 gold=[0.255]
+  S11  gold_max=0.303 gold=[0.303, 0.231]
+  F6   gold_max=0.330 gold=[0.33, 0.317, 0.28]
+  S3   gold_max=0.338 gold=[0.338, 0.337, 0.294]
+  S1   gold_max=0.363 gold=[0.363, 0.359, 0.29]
+  S10  gold_max=0.374 gold=[0.374, 0.35, 0.281, 0.269, 0.267]
+  C2   gold_max=0.376 gold=[0.376, 0.356]
+  S9   gold_max=0.376 gold=[0.376, 0.34, 0.288]
+  S4   gold_max=0.388 gold=[0.388, 0.38, 0.367]
+
+明细 -> D:\springcloud-demo\OrchestraResearch\benchmark\p1_4\min_score_distribution.json

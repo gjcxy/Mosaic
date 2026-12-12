@@ -1,0 +1,135 @@
+{
+ "_meta": {
+  "count": 16
+ },
+ "chunks": [
+  {
+   "file_hash": "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862",
+   "chunk_index": "0",
+   "source_name": "agent_research_paper.docx",
+   "content": "# 多智能体协作框架研究：基于 Plan-Execute-Reflect 模式\n作者：张伟, 李明, 王浩\n来源：计算机学报, 2026年 Vol.49 No.4\n摘要编号：CN-2026-049-004",
+   "heading": "# 多智能体协作框架研究：基于 Plan-Execute-Reflect 模式",
+   "chunkKey": "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_0"
+  },
+  {
+   "file_hash": "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862",
+   "chunk_index": "1",
+   "source_name": "agent_research_paper.docx",
+   "content": "## 摘要\n随着大语言模型（LLM）的快速发展，基于 LLM 的智能体（Agent）在复杂任务处理中展现出强大潜力。然而，单一智能体在处理多步骤、多领域任务时存在规划能力不足、工具调用混乱、缺乏自我纠错机制等问题。本文提出了一种基于 **Plan-Execute-Reflect** 模式的多智能体协作框架（PER-MAF），通过规划器、执行器、评估器三个核心组件的协作，实现了复杂任务的自主规划、执行与反思优化。\n## 核心贡献\n1. **Plan-Execute-Reflect 模式**：将任务处理分解为规划、执行、反思三个阶段，形成闭环优化\n2. **动态任务分解算法**：基于 LLM 的层次化任务分解，支持子任务依赖关系自动识别\n3. **多智能体协调机制**：基于状态共享的轻量级协调协议，通信开销低\n4. **自动反思与修正**：评估器自动检测执行结果质量，触发重新规划\n## 实验评估\n在 5 个复杂研究任务上的评估结果表明：\n- 任务完成率：PER-MAF **87.3%** vs 传统 ReAct 模式 **62.1%**\n- 平均执行步骤：PER-MAF **12.4** 步 vs 传统 ReAct 模式 **18.7** 步\n- 用户满意度评分：PER-MAF **4.3/5.0** vs 传统 ReAct 模式 **3.2/5.0**\n## 与本研究的关系\n本文提出的 PER-MAF 模式是智能研究助手的核心理论基础。项目中 PlannerNode、AnalystNode、ReviewerNode 的分工协作，正是 Plan-Execute-Reflect 模式的工程化落地。",
+   "heading": "# 多智能体协作框架研究：基于 Plan-Execute-Reflect 模式 > ## 摘要",
+   "chunkKey": "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_1"
+  },
+  {
+   "file_hash": "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862",
+   "chunk_index": "2",
+   "source_name": "agent_research_paper.docx",
+   "content": "## 关键词\n多智能体协作；Plan-Execute-Reflect；大语言模型；任务规划；自我反思\n---\n引用格式：张伟, 李明, 王浩. 多智能体协作框架研究：基于 Plan-Execute-Reflect 模式[J]. 计算机学报, 2026, 49(4): 823-838.",
+   "heading": "# 多智能体协作框架研究：基于 Plan-Execute-Reflect 模式 > ## 关键词",
+   "chunkKey": "042672aad326b5c83ac83812db89e4927c1fab49267c7f92b9e26872565c8862_2"
+  },
+  {
+   "file_hash": "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233",
+   "chunk_index": "0",
+   "source_name": "ai_research_assistant_product.docx",
+   "content": "## 1. 产品概述\n智能研究助手是一款面向分析师、研究员和产品经理的 AI 驱动研究工具，支持从多源数据采集、智能分析到报告生成的全流程自动化。产品核心定位为\"研究副驾驶\"，帮助用户将研究效率提升 3-5 倍。",
+   "heading": "# 智能研究助手 - 产品功能说明书 v2.1 > ## 1. 产品概述",
+   "chunkKey": "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_0"
+  },
+  {
+   "file_hash": "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233",
+   "chunk_index": "1",
+   "source_name": "ai_research_assistant_product.docx",
+   "content": "### 2.1 智能任务规划（Planner）\n- 用户输入研究主题，Agent 自动拆解为子任务链\n- 支持 Plan-and-Execute 模式，先规划后执行\n- 任务依赖关系管理，确保子任务按正确顺序执行\n### 2.2 多源数据采集（Researcher）\n- 网络搜索：集成 Tavily API，实时获取互联网信息\n- 知识库检索：基于向量数据库（pgvector）的 RAG 检索\n- 混合检索：向量检索 + BM25 关键词检索（RRF 融合）\n- 支持 PDF、Word、Markdown 等多格式文档加载\n### 2.3 智能分析（Analyst）\n- 自动提炼数据中的关键洞察和趋势\n- 支持对比分析、因果分析、SWOT 分析等\n- 分析结果以结构化 JSON 输出，供下游使用\n### 2.4 报告生成（Writer）\n- 支持 Markdown / HTML / PDF 多格式导出\n- 自动生成数据表格和图表（ECharts）\n- 报告模板可配置，支持公司品牌样式\n### 2.5 质量审核（Reviewer）\n- 自动事实核查，比对报告内容与原始数据\n- 相关性评估，确保报告紧扣研究主题\n- 生成审核报告和修改建议",
+   "heading": "# 智能研究助手 - 产品功能说明书 v2.1 > ## 2. 核心功能模块 > ### 2.1 智能任务规划（Planner）",
+   "chunkKey": "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_1"
+  },
+  {
+   "file_hash": "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233",
+   "chunk_index": "2",
+   "source_name": "ai_research_assistant_product.docx",
+   "content": "## 3. 技术架构\n| 层级 | 技术选型 |\n|------|---------|\n| AI 框架 | Spring AI Alibaba 1.1.2.0 |\n| 多智能体 | ReactAgent + LlmNode |\n| 向量数据库 | PostgreSQL 17 + pgvector |\n| 搜索引擎 | Elasticsearch（混合检索） |\n| 模型服务 | 阿里云百炼（DashScope） |\n| 前端 | Vue 3 + ECharts |\n## 4. 用户操作流程\n1. 用户输入研究主题（如\"2026年大模型行业趋势\"）\n2. Planner 自动拆解为 3-5 个子任务\n3. Researcher 依次执行搜索和知识库检索\n4. Analyst 提炼关键洞察\n5. Writer 生成结构化报告\n6. Reviewer 自动审核，通过后交付用户\n---\n版本：v2.1 | 更新日期：2026-08-01",
+   "heading": "# 智能研究助手 - 产品功能说明书 v2.1 > ## 3. 技术架构",
+   "chunkKey": "0526af325e8ae2f2da8be8bbbe139b329e79022d6d2915e6939aa986265e1233_2"
+  },
+  {
+   "file_hash": "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474",
+   "chunk_index": "0",
+   "source_name": "AI_industry_trend_2026.docx",
+   "content": "## 执行摘要\n2026年，中国人工智能产业进入\"规模化落地\"阶段。大模型技术从文本生成向多模态、具身智能演进，行业应用从互联网向制造业、医疗、金融等实体产业纵深渗透。预计全年产业规模突破 8000 亿元，同比增长 35%。",
+   "heading": "# 2026 年中国人工智能产业发展趋势报告 > ## 执行摘要",
+   "chunkKey": "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_0"
+  },
+  {
+   "file_hash": "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474",
+   "chunk_index": "1",
+   "source_name": "AI_industry_trend_2026.docx",
+   "content": "### 趋势一：多模态大模型成为主流\n2026年，多模态大模型（文本+图像+视频+3D）取代纯文本模型成为行业焦点。头部厂商如阿里、百度、腾讯均已发布多模态基础模型，参数规模集中在 1000亿 - 5000亿 之间。多模态能力使得 AI 在自动驾驶、医疗影像、工业质检等场景的落地效率提升 40% 以上。\n### 趋势二：端侧 AI 爆发式增长\n受高通、联发科等芯片厂商推动，端侧 AI（手机、PC、IoT设备）算力在 2026 年实现 3 倍增长。AI PC 渗透率突破 30%，AI 手机渗透率超过 45%。端侧 AI 的普及大幅降低了对云端算力的依赖，推理成本下降 60%。\n### 趋势三：AI 智能体（Agent）成为应用新范式\n2026 年被业界称为\"AI Agent 元年\"。从单 Agent 到多 Agent 协作，从 ReAct 模式到 Plan-and-Execute 模式，智能体架构持续演进。企业级 Agent 在客服、研发、营销等场景的部署量同比增长 200%。\n### 趋势四：AI 监管政策密集落地\n2026 年上半年，国家网信办、工信部联合发布《生成式人工智能服务管理办法（修订版）》，明确要求 AI 生成内容必须添加显式标识，大模型训练数据需通过合规审查。预计下半年将出台 AI 分级分类管理细则。",
+   "heading": "# 2026 年中国人工智能产业发展趋势报告 > ## 关键趋势 > ### 趋势一：多模态大模型成为主流",
+   "chunkKey": "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_1"
+  },
+  {
+   "file_hash": "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474",
+   "chunk_index": "2",
+   "source_name": "AI_industry_trend_2026.docx",
+   "content": "## 市场规模预测\n| 细分领域 | 2025年规模 | 2026年E | 2027年E | CAGR |\n|---------|-----------|---------|---------|------|\n| 大模型服务 | 1200亿 | 1800亿 | 2600亿 | 47% |\n| AI 芯片 | 800亿 | 1100亿 | 1500亿 | 37% |\n| AI 应用软件 | 600亿 | 900亿 | 1300亿 | 47% |\n| AI 智能体 | 200亿 | 500亿 | 1000亿 | 124% |\n| 具身智能 | 100亿 | 250亿 | 500亿 | 124% |\n## 投资建议\n1. 重点关注具备多模态大模型自主研发能力的企业\n2. 看好 AI Agent 平台型公司（如阿里、字节）\n3. 端侧 AI 芯片及边缘计算基础设施值得布局\n4. 关注 AI 数据服务、AI 安全等配套产业\n---\n来源：中国信通院《2026人工智能产业白皮书》| 报告日期：2026年7月",
+   "heading": "# 2026 年中国人工智能产业发展趋势报告 > ## 市场规模预测",
+   "chunkKey": "08acfca607c487604bcc56adda14cb295b43a7c0b0216ccf43f52de0f85f6474_2"
+  },
+  {
+   "file_hash": "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160",
+   "chunk_index": "0",
+   "source_name": "spring_boot_coding_standards.docx",
+   "content": "## 1. 项目结构规范\n所有微服务模块必须遵循以下包结构：\ncom.company.{service-name}/\n├── controller/          # REST API 控制器\n├── service/             # 业务逻辑层\n│   ├── impl/            # 服务实现类\n│   └── model/           # 业务模型类\n├── repository/          # 数据访问层（JPA/MyBatis）\n├── config/              # 配置类（Redis、MQ、Security）\n├── dto/                 # 数据传输对象\n├── enums/               # 枚举常量\n├── exception/           # 自定义异常\n├── util/                # 工具类\n├── aop/                 # AOP切面（日志、鉴权）\n└── job/                 # 定时任务",
+   "heading": "# Spring Boot 微服务开发规范（内部版 v4.2） > ## 1. 项目结构规范",
+   "chunkKey": "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_0"
+  },
+  {
+   "file_hash": "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160",
+   "chunk_index": "1",
+   "source_name": "spring_boot_coding_standards.docx",
+   "content": "## 2. 命名规范\n| 类型 | 规范 | 示例 |\n|------|------|------|\n| Controller | XxxController | UserController |\n| Service接口 | XxxService | UserService |\n| Service实现 | XxxServiceImpl | UserServiceImpl |\n| Repository | XxxRepository | UserRepository |\n| DTO | XxxRequest / XxxResponse | LoginRequest |\n| 枚举 | XxxEnum | StatusEnum |\n| 常量类 | XxxConstants | RedisConstants |\n| 工具类 | XxxUtils | DateUtils |\n## 3. 依赖注入规范\n- 优先使用**构造器注入**（Constructor Injection），禁止使用 Field 注入（@Autowired on fields）\n- 对于必需依赖，使用构造器参数；对于可选依赖，使用 Setter 注入\n✅ 正确示例：\n@RestController\npublic class UserController {\nprivate final UserService userService;\npublic UserController(UserService userService) {\nthis.userService = userService;\n}\n}\n错误示例：\n@RestController\npublic class UserController {\n@Autowired\nprivate UserService userService;  // 不建议\n}",
+   "heading": "# Spring Boot 微服务开发规范（内部版 v4.2） > ## 2. 命名规范",
+   "chunkKey": "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_1"
+  },
+  {
+   "file_hash": "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160",
+   "chunk_index": "2",
+   "source_name": "spring_boot_coding_standards.docx",
+   "content": "## 4. 日志规范\n- 使用 Slf4j + Logback，禁止使用 System.out.println\n- 日志级别使用规范：\n-- ERROR：系统错误、不可恢复异常\n-- WARN：可恢复异常、降级处理\n-- INFO：关键业务流程节点（登录、下单、支付）\n-- DEBUG：开发调试信息（生产环境关闭）\n@Slf4j\n@Service\npublic class OrderService {\npublic void createOrder(OrderDTO dto) {\nlog.info(\"创建订单开始, userId={}, orderNo={}\", dto.getUserId(), dto.getOrderNo());\n// ...\nlog.info(\"创建订单成功, orderId={}\", order.getId());\n}\n}\n## 5. 异常处理规范\n- 统一使用全局异常处理器 @ControllerAdvice\n- 业务异常继承 RuntimeException，使用自定义错误码\n- 错误码格式：模块前缀 + 4位数字（如 USR-1001）\n// 统一响应格式\n{\n\"code\": \"USR-1001\",\n\"message\": \"用户不存在\",\n\"timestamp\": \"2026-08-16 10:00:00\",\n\"data\": null\n}",
+   "heading": "# Spring Boot 微服务开发规范（内部版 v4.2） > ## 4. 日志规范",
+   "chunkKey": "08d6f85cd87ce0c6d5eefe459c15dfffa1ebe70bc15402e958ce12f38f09d160_2"
+  },
+  {
+   "file_hash": "b5b8f1f30ba0b4c839500659d8fe22fd736852a1b849b248adc252fd9465f817",
+   "chunk_index": "0",
+   "source_name": "es_dual_write_test.md",
+   "content": "# Zephyr Sprocket 维护手册（ES 双写验证文档）\nZephyr Sprocket is a proprietary rotor component used in the QuantumQuill thruster assembly.\n本手册描述 QuantumQuill 推进器使用的 Zephyr Sprocket 转子组件的维护流程与润滑规范。",
+   "heading": "# Zephyr Sprocket 维护手册（ES 双写验证文档）",
+   "chunkKey": "b5b8f1f30ba0b4c839500659d8fe22fd736852a1b849b248adc252fd9465f817_0"
+  },
+  {
+   "file_hash": "b5b8f1f30ba0b4c839500659d8fe22fd736852a1b849b248adc252fd9465f817",
+   "chunk_index": "1",
+   "source_name": "es_dual_write_test.md",
+   "content": "## 维护流程\n1. 使用 KX-9000 型润滑剂，每运行 500 小时加注一次。\n2. 检查转子间隙，标准值为 0.15mm 至 0.25mm。\n3. 每年校准一次 QuantumQuill 的推力矢量控制器。\n## 安全事项\n维护前必须断开 QuantumQuill 的氢燃料管路，并确认压力表读数低于 0.5 bar。",
+   "heading": "# Zephyr Sprocket 维护手册（ES 双写验证文档） > ## 维护流程",
+   "chunkKey": "b5b8f1f30ba0b4c839500659d8fe22fd736852a1b849b248adc252fd9465f817_1"
+  },
+  {
+   "file_hash": "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33",
+   "chunk_index": "0",
+   "source_name": "tavily_rag_guide.docx",
+   "content": "## 1. 什么是 Tavily API\nTavily Search API 是专为 AI 智能体（Agent）和 RAG 应用设计的搜索引擎 API。与传统搜索引擎 API 不同，Tavily 返回的结果经过优化，包含**结构化摘要、相关性评分、来源链接**，可直接用于 LLM 上下文。\n## 2. 核心特性\n| 特性 | 说明 |\n|------|------|\n| 结构化输出 | 返回 JSON 格式，包含 title、url、content、score |\n| 相关性排序 | 基于语义匹配度自动排序，无需额外 rerank |\n| 支持深度搜索 | 可配置搜索深度（basic / advanced） |\n| 专用 AI 模式 | 支持 `include_answer=true` 返回 AI 生成的摘要回答 |\n| 多语言支持 | 支持中文、英文、日文等多语言搜索 |\n| 无广告 | 纯净搜索结果，不含商业广告 |\n## 3. Spring AI Alibaba 集成配置\nspring:\nai:\nalibaba:\ntoolcalling:\ntavilysearch:\napi-key: ${TAVILY_API_KEY}\nsearch-depth: basic\nmax-results: 5\ninclude-answer: true\n## 4. Tavily 搜索在 RAG 中的定位\n在混合 RAG 架构中，Tavily 作为 外部数据源补充，解决知识库覆盖不足的问题：\n| 数据源 | 适用场景| 特点 |\n| 本地知识库（pgvector） | 历史报告、内部文档、FAQ | 静态、专业、可控 |\n| Tavily 搜索 | 最新资讯、实时数据、新闻 | 动态、及时、外部 |",
+   "heading": "# Tavily Search API 与 RAG 集成开发指南 > ## 1. 什么是 Tavily API",
+   "chunkKey": "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_0"
+  },
+  {
+   "file_hash": "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33",
+   "chunk_index": "1",
+   "source_name": "tavily_rag_guide.docx",
+   "content": "## 5. API调用示例\n// 请求\nPOST https://api.tavily.com/search\n{\n\"query\": \"2026年AI大模型行业趋势\",\n\"search_depth\": \"basic\",\n\"max_results\": 5,\n\"include_answer\": true\n}\n// 响应\n{\n\"answer\": \"2026年AI大模型行业规模预计达到8000亿元，同比增长35%...\",\n\"results\": [\n{\n\"title\": \"2026人工智能产业白皮书\",\n\"url\": \"https://xxx.com/report\",\n\"content\": \"中国信通院发布《2026人工智能产业白皮书》...\",\n\"score\": 0.98\n}\n]\n}\n## 6. 最佳实践\n不要过度依赖搜索：优先从知识库检索，Tavily 作为补充\n合理设置 max_results：建议 3-5 条，过多增加 Token 消耗\n结合查询改写：将用户问题改写为搜索关键词，提升召回率\n缓存高频搜索：对相同查询结果进行 Redis 缓存，降低成本\n监控 Token 消耗：Tavily 返回的 content 越长，LLM 调用消耗越大",
+   "heading": "# Tavily Search API 与 RAG 集成开发指南 > ## 5. API调用示例",
+   "chunkKey": "fefcc8e075f1ac3d7b6f16378a318cf236d05238f2bf14588f9f0e07e68a4b33_1"
+  }
+ ]
+}

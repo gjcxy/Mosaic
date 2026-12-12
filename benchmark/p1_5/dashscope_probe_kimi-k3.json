@@ -1,0 +1,1 @@
+{"error":{"message":"Free quota exhausted. To continue accessing the model on a paid basis, please add funds or disable the \"use free tier only\" mode in the management console.","type":"AllocationQuota.FreeTierOnly","param":null,"code":"AllocationQuota.FreeTierOnly"},"id":"chatcmpl-2400fdf5-f137-9c77-9544-0ba1a0c57298","request_id":"2400fdf5-f137-9c77-9544-0ba1a0c57298"}

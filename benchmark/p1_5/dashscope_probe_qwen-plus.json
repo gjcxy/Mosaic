@@ -1,0 +1,1 @@
+{"model":"qwen-plus","id":"chatcmpl-6fb3eb3f-db42-9e11-b3e2-fb1468837091","choices":[{"message":{"content":"P","role":"assistant"},"index":0,"finish_reason":"length"}],"created":1795444220,"object":"chat.completion","usage":{"total_tokens":10,"completion_tokens":1,"prompt_tokens":9,"prompt_tokens_details":{"cached_tokens":0}}}

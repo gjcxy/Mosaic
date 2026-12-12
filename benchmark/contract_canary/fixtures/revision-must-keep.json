@@ -1,0 +1,11 @@
+{
+  "name": "revision-must-keep",
+  "system_file": "src/main/resources/prompts/writer/ReportWriterSectionSystem.txt",
+  "user": "返修任务：上一稿证据表有独立「证据强度」列。REVISION_ITEMS: [{\"id\":\"R1\",\"type\":\"must_keep\",\"target\":\"evidence_table\",\"instruction\":\"保留独立证据强度列\"}]。数据：初级岗位替代率 85%（仅掘金网）。生成「关键发现」章节的 HTML 片段。",
+  "model": "qwen4-max",
+  "max_tokens": 4096,
+  "assertions": {
+    "table_has_column": "证据强度",
+    "table_no_strong_single_source": true
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "source": "Langfuse v2 observations",
+  "window": "2026-11-16T08:55:00Z..09:35:00Z",
+  "generations": 26,
+  "input": 279049,
+  "output": 89459,
+  "total": 368508,
+  "zero_usage_calls": 6,
+  "by_model": {
+    "chat kimi-k3": {
+      "calls": 8,
+      "input": 24686,
+      "output": 6993,
+      "total": 31679,
+      "latency": 530.6
+    },
+    "chat qwen3.8-flash": {
+      "calls": 18,
+      "input": 254363,
+      "output": 82466,
+      "total": 336829,
+      "latency": 1264.0
+    }
+  }
+}

@@ -1,0 +1,1 @@
+{"choices":[{"finish_reason":"length","index":0,"message":{"content":"pong","role":"assistant"}}],"created":1795444221,"id":"chatcmpl-39b3fc8b-a7b3-92e2-9eac-8448f8a062a7","model":"qwen-flash","object":"chat.completion","usage":{"completion_tokens":1,"prompt_tokens":9,"prompt_tokens_details":{"cached_tokens":0},"total_tokens":10}}

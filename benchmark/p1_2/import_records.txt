@@ -1,0 +1,10 @@
+file_name	source_type	status	chunk_count	coalesce
+~$_industry_trend_2026.docx	builtin	FAILED	0	
+agent_research_paper.docx	builtin	SUCCESS	2	
+AI_industry_trend_2026.docx	builtin	SUCCESS	2	
+ai_research_assistant_product.docx	builtin	SUCCESS	2	
+es_dual_write_test.md	upload	SUCCESS	1	
+failing_doc.bin	upload	FAILED	0	D:\tmp\my-manus\knowledge\526c0c781a5a082b571e7fa0ec91927f4815115863040ab1bd1de25788611cd2.bin
+spring_boot_coding_standards.docx	builtin	SUCCESS	3	
+tavily_rag_guide.docx	builtin	SUCCESS	2	
+(8 rows)

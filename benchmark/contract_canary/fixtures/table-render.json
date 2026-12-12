@@ -1,0 +1,10 @@
+{
+  "name": "table-render",
+  "system_file": "src/main/resources/prompts/writer/ReportWriterSectionSystem.txt",
+  "user": "生成「关键发现」章节的 HTML 片段，使用标准 HTML 表格呈现两条数据：岗位需求 -28%（掘金 2025）、裁员 15.3 万（36氪 2026-06）。",
+  "model": "qwen4-max",
+  "max_tokens": 4096,
+  "assertions": {
+    "table_headers": true
+  }
+}
