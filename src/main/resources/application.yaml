@@ -7,7 +7,7 @@ spring:
   application:
     name: OrchestraResearch
 
-  # 排除 DashScope 全家自动配置：模型由 ModelConfig 手写管理（agent-model / plan-model 走火山 ARK），
+  # 排除 DashScope 全家自动配置：模型由 ModelConfig 手写管理（走 OpenAI 兼容端点），
   # 不依赖 spring.ai.dashscope.api-key，避免自动配置创建未使用的 bean（agent/audio/image/video 等）
   autoconfigure:
     exclude:
@@ -77,7 +77,7 @@ file:
 # ========== Langfuse 可观测（OTLP HTTP） ==========
 langfuse:
   enabled: ${LANGFUSE_ENABLED:true}
-  host: ${LANGFUSE_HOST:https://cloud.langfuse.com}   # 自建实例换成自己的 host
+  host: ${LANGFUSE_HOST:https://us.cloud.langfuse.com}
   public-key: ${LANGFUSE_PUBLIC_KEY:}
   secret-key: ${LANGFUSE_KEY:}                        # LANGFUSE_KEY = secret key
   capture-content: ${LANGFUSE_CAPTURE_CONTENT:true}   # false 时只发元数据与 token usage
@@ -96,24 +96,25 @@ management:
 
 
 # ========== 模型配置 ==========
-# 开发期：使用智谱免费模型 GLM-4-Flash（OpenAI 兼容端点），
-# API Key 优先取 ZHIPU_API_KEY（智谱平台 Key），未设置时回退 AGENT_API_KEY
 agent-model:
-  base-url: https://open.bigmodel.cn/api/paas/v4/
-  api-key: ${ZHIPU_API_KEY}
-  model-name: glm-4.7-flash
+#  base-url: https://open.bigmodel.cn/api/paas/v4/
+#  api-key: ${ZHIPU_API_KEY}
+#  model-name: glm-4.7-flash
+  base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+  api-key: ${DASH_SCOPE_API_KEY}
+  model-name: qwen-flash
   completions-path: /chat/completions
   # 流式输出开关：true 时 GenerationBaseAgent（Writer/Analyst）逐 chunk 推送增量文本；
   # ReAct 路径（Researcher）同步激活流式分支（mergeStreamingChunks 聚合，语义等价）。
   # 切换回 false 即整体回退非流式
   stream: true
 plan-model:
-  base-url: https://open.bigmodel.cn/api/paas/v4/
-  api-key: ${ZHIPU_API_KEY}
-  model-name: glm-4.7-flash
+  base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+  api-key: ${DASH_SCOPE_API_KEY}
+  model-name: qwen4-max
   completions-path: /chat/completions
 
-# 火山 ARK（生产配置，开发期停用；恢复生产时取消注释以下块，并注释掉上面的智谱配置）
+# 火山 ARK（生产配置参考，开发期停用；恢复生产时取消注释以下块，并注释掉上面的对应配置）
 # agent-model:
 #   base-url: https://ark.cn-beijing.volces.com/api/
 #   api-key: ${AGENT_API_KEY}
@@ -132,11 +133,14 @@ mybatis-plus:
     map-underscore-to-camel-case: true
 
 # ========== 嵌入模型配置 ==========
-# 智谱 embedding-3（OpenAI 兼容 /embeddings 端点），供知识库文档向量化使用
+# 百炼 qwen3.7-text-embedding-flash（OpenAI 兼容 /embeddings 端点），供知识库文档向量化使用
 embedding-model:
-  base-url: https://open.bigmodel.cn/api/paas/v4/
-  api-key: ${ZHIPU_API_KEY}
-  model-name: embedding-3
+#  base-url: https://open.bigmodel.cn/api/paas/v4/
+#  api-key: ${ZHIPU_API_KEY}
+#  model-name: embedding-3
+  base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+  api-key: ${DASH_SCOPE_API_KEY:}
+  model-name: qwen3.7-text-embedding-flash
   dimensions: 1024
   timeout-ms: 30000
   max-retries: 2
@@ -219,24 +223,29 @@ xtfcg:
           candidates:
             - id: primary
               primary: true
-            # 备用模型（火山 ARK）；AGENT_API_KEY 未配置时告警并跳过该候选，不影响启动
-            - id: ark-main-fallback
-              base-url: https://ark.cn-beijing.volces.com/api/
-              api-key: ${AGENT_API_KEY:}
-              model-name: deepseek-v4-flash-ga-260731
-              completions-path: /v3/chat/completions
+              timeoutMs: 180000      # 流式块间空闲超时（基线：避开长推理静默误杀）
+            # 跨供应商备用：智谱限流/故障时切百炼；DASH_SCOPE_API_KEY 未配置时告警并跳过该候选
+            - id: dashscope-main-fallback
+              base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+              api-key: ${DASH_SCOPE_API_KEY:}
+              model-name: qwen3.8-max-0902
+              completions-path: /chat/completions
               stream: false
+              timeoutMs: 180000
           terminal-degradation: FAIL
         plan-agent:
           candidates:
             - id: primary
               primary: true
-            - id: ark-plan-fallback
-              base-url: https://ark.cn-beijing.volces.com/api/
-              api-key: ${AGENT_API_KEY:}
-              model-name: deepseek-v4-pro-260425
-              completions-path: /v3/chat/completions
+              timeoutMs: 180000
+            # 同供应商备用模型：qwen-plus 限流时切 deepseek-v4.1-flash，规划链路不回落智谱
+            - id: dashscope-plan-fallback
+              base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+              api-key: ${DASH_SCOPE_API_KEY:}
+              model-name: deepseek-v4.1-flash
+              completions-path: /chat/completions
               stream: false
+              timeoutMs: 180000
           terminal-degradation: FAIL
     checkpoint:
       # 旧 CHECKPOINT:{conversationId} 只读兼容（新任务续跑由 TaskMemoryCoordinator + MEM:WORKING 负责）；
@@ -268,12 +277,15 @@ xtfcg:
         max-top-k: 5           # 知识库检索 topK 硬上限
     writer:
       # 分章节生成：先大纲、再逐章生成，最后拼进统一 HTML 模板；默认关闭，灰度开启
-      sectioned-enabled: false
+      sectioned-enabled: true
       max-sections: 8          # 大纲最多章节数
   rag:
     # 知识库分块与去重参数
     chunk-size: 800          # 单块最大字符数
     chunk-overlap: 100       # 相邻块重叠字符数
+    chunking:
+      structured-enabled: false # 结构感知分块开关；A/B 通过后再改 true
+      heading-in-embedding: true # 生成向量时拼接标题路径
     dedup-threshold: 0.92    # 语义去重余弦相似度阈值，>= 该值视为重复内容跳过
     embedding-batch-size: 8  # 每批嵌入请求的文本条数
     max-chunks: 500          # 单文档分块数上限，超限判定为异常文档
