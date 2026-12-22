@@ -36,9 +36,11 @@ flowchart LR
 - **上下文装配**：每次 LLM 调用按固定顺序装配 `TASK → USER_PREFERENCES → RESUME_VIEW → WORKING_STATE → SESSION_SUMMARY → LONG_TERM_SEMANTIC → LONG_TERM_EPISODIC → RECENT_TURNS`；偏好固定注入，TASK 与偏好不因预算省略。
 - **截断与交付完整性**：生成类 Agent 检测 `finish_reason=length`——Writer/Reviewer 截断直接失败，Analyst 保留部分结果并标注未完成；Reviewer 前置 `ReportCompletenessChecker`（HTML 闭合、必需章节、长度），Planner 收尾再校验报告文件，不完整拒绝一次，仍坚持则按 `FAILED` 收尾且不晋升长期记忆。
 - **Planner 摘要视野**：每个子任务生成 `summary`，Reviewer 的 `passed`、分数与前 2 条返修建议直接进入 Planner 上下文；状态行展示 200 字符，不再用 20/400 字节截断。
-- **上下文与 token 预算**：ReAct 历史超过 `xtfcg.ai.react.history-token-budget` 时压缩旧观察（保留系统/任务/栅栏/最近 N 步）；SearchTool 限制结果条数与正文长度，RagTool 限制 topK。
+- **上下文与 token 预算**：ReAct 历史超过 `xtfcg.ai.react.history-token-budget`（默认 12000）时先压缩最旧观察（保留 action 参数，保留最近 `keep-recent-steps` 步原文），仍超预算再压缩旧 assistant 消息的 `current_state.thinking/memory`（保留 80/120 字并加标记）；SearchTool 限制结果条数与正文长度，RagTool 限制 topK。
 - **分章节写作**：`xtfcg.ai.writer.sectioned-enabled=true` 时先生成大纲、再逐章生成 HTML 片段并拼进统一模板；任一章截断/失败不落盘残缺报告。默认关闭。
-- **Token 观测**：网关按候选 attempt 记录 input/output，指标 `llm.gateway.tokens`；生成类 Agent 与任务收尾日志输出 token 用量。
+- **业务缓存**：RAG 检索结果 / Embedding 内容 / Tavily 搜索三级业务缓存（Redis 前缀 `CACHE:`）；总开关 `xtfcg.cache.enabled` 默认 `false`（`XTFCG_CACHE_ENABLED=true` 开启）；知识库导入/ES 同步/标签回填递增 `CACHE:KB:VERSION` 失效 RAG 缓存；`/knowledge/benchmark` 通过 `CacheBypass` 旁路。
+- **Prompt 前缀布局**：动态记忆块放在 ReAct 历史之后、当前状态之前（内容不变不移动），Writer 分章模板稳定字段在前；便于模型平台命中输入前缀缓存。
+- **Token 观测与成本基线**：网关按候选 attempt 记录 input/output，指标 `llm.gateway.tokens`；任务收尾日志输出调用次数、总 token、分角色（main-agent / plan-agent）input/output token 与外部调用计数（`ragSearch / tavilyQuery / embeddingCall / embeddingTexts`）；缓存指标 `cache.gets / cache.puts / cache.get.latency`。
 
 ## 技术栈
 
@@ -79,6 +81,7 @@ docker compose up -d
 | `TAVILY_API_KEY` | 可选 | 空 | 网络搜索；未配置时 SearchTool 自动跳过 |
 | `DB_USERNAME` / `DB_PASSWORD` | 可选 | `postgres` / `password` | pgvector 连接凭据（与 compose 一致） |
 | `LLM_GATEWAY_ENABLED` | 可选 | `true` | LLM 网关开关；`false` 为 kill switch |
+| `XTFCG_CACHE_ENABLED` | 可选 | `false` | 业务缓存总开关（对应 `xtfcg.cache.enabled`）；`false` 一键回退直通 |
 | `LANGFUSE_HOST` / `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_KEY` | 可选 | — | Langfuse 追踪；缺任一 key 时 exporter 关闭，应用照常启动 |
 
 ### 3. 运行
@@ -131,6 +134,8 @@ src/main/java/com/xtfcg/orchestraresearch/
 │   ├── retrieval/  # 混合检索：向量 + 全文 RRF 融合、通道级降级
 │   └── store/      # PgVectorRepository（向量）、EsDocumentStore（全文写入）
 ├── tool/           # 智能体工具：SearchTool(网络) · RagTool(知识检索) · ReportTool
+├── cache/          # 业务缓存：CacheService / CacheKeys / CacheMetrics / CacheProperties / CacheBypass
+├── observability/  # 外部调用计数 ExternalCallCounter（RAG / Tavily / Embedding）
 ├── memory/         # 记忆模块：api / config / working / shortterm / longterm / promotion
 │                   # context / lifecycle / storage（短期窗口、长期记忆、上下文装配、旧键迁移）
 ├── llm/            # LLM 接缝与网关：角色路由、重试、熔断、降级、Langfuse 观测、token 计量
@@ -202,12 +207,25 @@ src/main/java/com/xtfcg/orchestraresearch/
 
 **调试/演示 REST**（`xtfcg.ai.memory.debug-api.enabled=true`，默认关闭）：`/api/memory/sessions`、`/tasks`、`/long-term`、`/preferences` 提供会话/任务/分区/长期记忆/偏好的查询、审计与删除；`/api/memory/demo/{merge,promotion,conflict}` 为纯内存、确定性演示，不写库、不调用 LLM。
 
+## 业务缓存与成本优化
+
+- **总开关**：`xtfcg.cache.enabled` 默认 `false`（环境变量 `XTFCG_CACHE_ENABLED=true` 开启）；关闭时全部走直通，一键回退。Redis 异常 fail-open（限频 WARN，按 miss 直通），不影响任务。
+- **缓存域**（`xtfcg.cache.*`，TTL 可按域配置）：
+  - **RAG 检索结果** `CACHE:RAG:v1:<sha256>`（默认 24h）：key = 归一化 query + topK + filter(domain/docType) + 检索配置指纹 + `CACHE:KB:VERSION`；仅非降级且非空结果写入。
+  - **Embedding 内容** `CACHE:EMB:v1:<sha256>`（默认 7d）：key 含文本 + model + dimensions；向量 Base64 存储，坏值/维度不符按 miss 重算。
+  - **Tavily 搜索结果** `CACHE:SEARCH:v1:<sha256>`（默认 6h）：按 effectiveQueries + maxResults + contentBytes；失败/空/部分失败不写。
+  - **Query 改写** `CACHE:REWRITE:v1:<sha256>`（默认关闭）。
+- **失效与一致性**：知识库导入成功、ES 同步完成、标签回填时 `INCR CACHE:KB:VERSION`，RAG 结果换 key 自动失效；旧 key 由 TTL 过期，不做全键扫描删除；值 JSON 带 schema 校验与 64KB 上限；key 不含原始 query。
+- **评测旁路**：`/knowledge/benchmark` 通过 `CacheBypass` 线程级旁路，始终实时检索，避免缓存影响评测与延迟数据。
+- **Prompt 前缀布局**：动态记忆块置于 ReAct 历史之后、当前状态之前（内容未变化不移动）；Writer 分章模板按 `title → outline → task → heading → focus` 排序，稳定前缀在前。
+- **验证记录**：`benchmark/cache_baseline/phase5_validation_2026-12-23.md`、`benchmark/cache_baseline/phase6_cache_validation_2026-12-23.md`。
+
 ## LLM 网关
 
 `LlmProvider` 接缝后挂一层进程内网关：`AiConfig`、Agent、提示词均不感知，所有 `ChatClient` 调用自动经过统一策略。
 
 - **开关**：`xtfcg.ai.gateway.enabled`（默认 `true`，`LLM_GATEWAY_ENABLED=false` 一键回退 `DefaultLlmProvider`）。调用点已不自行重试，关闭网关即失去重试/熔断保护。
-- **角色与候选**：`main-agent`（执行/采集/写作）、`plan-agent`（规划/评审）。`primary` 复用 `agent-model` / `plan-model`；备用候选在 `xtfcg.ai.gateway.roles.*` 中配置（当前主/备均走百炼：main-agent → qwen3.8-max-0902，plan-agent → deepseek-v4.1-flash），缺 `DASH_SCOPE_API_KEY` 时告警跳过，不阻断启动。
+- **角色与候选**：`main-agent`（执行/采集/写作）、`plan-agent`（规划/评审）。`primary` 复用 `agent-model` / `plan-model`；备用候选在 `xtfcg.ai.gateway.roles.*` 中配置（当前均走百炼：main-agent `qwen3.7-flash` / 备用 `qwen-flash`；plan-agent `qwen4-35b-a3b` / 备用 `deepseek-v4.1-flash-1214`），缺 `DASH_SCOPE_API_KEY` 时告警跳过，不阻断启动。
 - **错误分类与重试**：优先级 `CANCELLED → TIMEOUT → RATE_LIMIT → TRANSIENT → AUTH → BAD_REQUEST → UNKNOWN`；429 最多 6 次尝试、5xx/超时 3 次、未知 2 次，4xx/取消/闸门超时不重试。退避 1s→2s→4s…封顶 20s，带抖动，优先 `Retry-After`；按 `(角色, 候选)` 令牌桶限制重试预算（默认 60 次/分钟）。
 - **熔断**：每个 `(角色, 候选)` 独立滑动窗口（默认 20 次、至少 5 次、失败率 ≥ 50%），打开 30s 后半开放 1 个试探请求；取消、参数错误、闸门超时不计失败。
 - **降级**：重试耗尽 / 熔断 / 鉴权失败 → 下一候选；全部失败按角色终结降级 `FAIL`（抛 `LlmGatewayException`）或 `EMPTY`（空响应）。取消与闸门超时不降级。
@@ -245,8 +263,9 @@ src/main/java/com/xtfcg/orchestraresearch/
 - **证据分级**：报告中的「强/中/弱」证据表按信源独立性判断——至少两个相互独立、非转载来源才算「强」；单一来源（含同源转载）标「中/弱」并注明未经交叉核验。Writer/Reviewer/Planner 提示词均已约束。
 - **Writer 落盘前契约门禁**：报告保存前确定性校验必需章节、证据强度表（要求分级时必须有独立列；「强」行不得为单一/同源来源或“否/部分/间接”交叉验证）、返修「不得回退」项、正文「强信源支持」与证据表定级一致性、来源链接；失败不落盘、任务按失败收尾，结果文本列出违规项。弱模型 Writer 违反「强」规则的行会先被确定性降为「中」并同步正文表述（保守降级），结构性问题（缺列/缺链接/缺章节）仍拦截。
 - **报告契约单一来源**：`xtfcg.ai.report.*` 由 `ReportContract` 渲染，注入 Planner / Writer 大纲 / Writer 章节 / Reviewer 提示词的 `{{REPORT_CONTRACT}}` / `{{REPORT_SECTION_CONTRACT}}` 占位符；提示词文件不再重复维护章节与证据规则。缺少占位符的提示词原样返回；占位符存在但契约未注入时直接报错，避免未渲染规则流向模型。
-- **ReAct 历史预算**：`xtfcg.ai.react.history-token-budget`（默认 12000）与 `keep-recent-steps`（默认 2）。超预算时压缩最旧的行动结果观察，保留系统/任务/记忆栅栏/当前状态与最近 N 步原文；压缩后仍超预算只告警。
+- **ReAct 历史预算**：`xtfcg.ai.react.history-token-budget`（默认 12000）与 `keep-recent-steps`（默认 2）。超预算时先压缩最旧的行动结果观察（保留 action 参数），仍超预算再压缩旧 assistant 消息的 `current_state.thinking/memory`（保留 80/120 字并加 `…[历史已压缩]` 标记，保留 action 与最近 N 步原文）；压缩后仍超预算只告警。
 - **工具结果上限**：`xtfcg.ai.tools.search.max-results`（默认 5）、`content-bytes`（默认 500，UTF-8 字节）；`xtfcg.ai.tools.rag.max-top-k`（默认 5）。
+- **业务缓存默认关闭**：`xtfcg.cache.enabled=false`；开启后 RAG 结果 / Embedding / Tavily 结果写入 Redis db=2（`CACHE:` 前缀，与 `MEM:*` 隔离），所有键带 TTL；Redis 故障 fail-open；`/knowledge/benchmark` 旁路缓存；知识库变更通过 `CACHE:KB:VERSION` 失效 RAG 结果。注意：内置文档启动时标签回填也会递增 `CACHE:KB:VERSION`，因此开启缓存后应用重启会使 RAG 结果缓存换版本重新计算。
 - **分章节写作（灰度）**：`xtfcg.ai.writer.sectioned-enabled` 默认 `false`；开启后先大纲、再逐章生成，最后拼进 `ReportShell` 模板。任一章截断/为空/含完整 HTML 外壳、或大纲解析失败，整份报告失败且不落盘；`max-sections` 默认 8。分章节会增加大纲 + N 次章节调用。
 - **Reviewer 输入**：`HtmlReportTextExtractor` 移除 `<style>/<script>` 与注释，保留 Markdown 标题、列表与表格结构；审核输入不再包含 CSS 噪声。
 - **非流式 180s 硬切**：供应商对非流式请求约 180s 强制断开（应用层 `timeoutMs` 只约束流式块间空闲）。Reviewer 结构化判定走静默流式聚合（不向客户端推 chunk），kimi 长推理不再被切断；机器评估仍为非流式，实测 45s 内完成。
