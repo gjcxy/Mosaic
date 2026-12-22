@@ -1,5 +1,7 @@
 # P1-3 Rerank 精排报告（2026-11-20）
 
+> 后续复测（2026-12-23）：120 题评测集上 rerank 明显提升（hybrid R@3 96.7%→99.2%，NDCG 0.912→0.932），已改为默认开启；本报告 52 题结论仅作历史记录，详见 `docs/superpowers/P1_3_RERANK_120.md`。
+
 > 目标：融合后取 top 20 用 cross-encoder/LLM 精排再截断 top 3-5，提升 Precision/NDCG。
 > 实现：DashScope `gte-rerank-v2` 远程精排，`HybridRetriever` 融合后调用，异常/超时回退 RRF；配置开关可一键关闭。
 > 结论：**功能落地、延迟达标、回退可靠；A/B 未通过——P@3 38.5%（-0.6pp）、NDCG 0.868（-0.012）、MRR 0.837（-0.008），仅 Recall@3 提升至 100%。按约定默认关闭。P@3 +10pp 目标本身不可达：题库块级 gold 决定的 P@3 理论上限仅 42.3%。**

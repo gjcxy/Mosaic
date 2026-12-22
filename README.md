@@ -149,7 +149,7 @@ src/main/java/com/xtfcg/orchestraresearch/
 
 **分块策略**：`xtfcg.rag.chunking.structured-enabled` 默认 `false`；开启后按 Markdown 标题/代码块/表格递归分块，块携带 `heading` 标题路径并参与嵌入（`heading-in-embedding`），关闭时保持原句级贪心分块。P1-2 A/B 结论与复跑方式见 `docs/superpowers/P1_2_CHUNKING.md`。
 
-**混合检索**：query 嵌入 → pgvector 向量通道（SQL 侧 min-score 过滤）→ ES 全文通道（multiMatch title+content+heading）→ **RRF 融合**（k=60，score=Σ 1/(k+rank)）→ 内容归一化跨通道去重 → 截断 topK；命中块透出 `heading` 章节路径。P2-1 的 k=40/60/80 网格见 `docs/superpowers/P2_1_RRF_K.md`，默认保持 k=60。
+**混合检索**：query 嵌入 → pgvector 向量通道（SQL 侧 min-score 过滤）→ ES 全文通道（multiMatch title+content+heading）→ **RRF 融合**（k=60，score=Σ 1/(k+rank)）→ 内容归一化跨通道去重 → **rerank 精排**（`gte-rerank-v2`，取 top-20 候选重排后截断 topK，当前默认开启；异常/超时回退 RRF 顺序）→ 截断 topK；命中块透出 `heading` 章节路径。P2-1 的 k=40/60/80 网格见 `docs/superpowers/P2_1_RRF_K.md`，默认保持 k=60；rerank 120 题复测见 `docs/superpowers/P1_3_RERANK_120.md`。
 
 **文档标签与生产过滤**：`knowledge_chunks` / `knowledge_import_record` / ES 增加 `domain` / `doc_type`；内置标签来自 `knowledge-base/metadata.yaml`，上传可选 `domain` / `docType`（默认 `general/upload`）。生产检索（RagTool、`/knowledge/search`）按 `xtfcg.rag.retrieval.domain=ai_industry` 过滤；`/knowledge/benchmark` 默认不过滤，保持评测可比。
 
@@ -159,12 +159,13 @@ src/main/java/com/xtfcg/orchestraresearch/
 
 | 策略 | Recall@3 | Recall@5 | Precision@3 | MRR@5 | NDCG@5 |
 |---|---:|---:|---:|---:|---:|
-| hybrid（RRF 融合） | 96.7% | 99.2% | 36.9% | 0.901 | 0.912 |
+| hybrid + rerank（**当前默认**） | 99.2% | 100.0% | 38.6% | 0.916 | 0.932 |
+| hybrid（rerank 关闭基线） | 96.7% | 99.2% | 36.9% | 0.901 | 0.912 |
 | rewrite（强制改写，评测用） | 97.5% | 98.3% | 37.5% | 0.891 | 0.908 |
 | vector（纯向量） | 96.7% | 96.7% | 37.5% | 0.886 | 0.891 |
 | es（纯全文） | 94.2% | 95.8% | 36.1% | 0.893 | 0.885 |
 
-块级 gold 下 hybrid 的 Recall@5 / MRR / NDCG 均为最高；rewrite 为评测专用强制改写（生产默认关闭），R@3 略高但 MRR/NDCG 低于 hybrid；纯通道各有短板（vector R@5 96.7%，ES R@3 94.2%）。详细报表见 `benchmark/benchmark_result.md`；历史 P0-1/P2-1 文档对应扩容前的 52 题基线，RRF k 网格见 `docs/superpowers/P2_1_RRF_K.md`。
+块级 gold 下 hybrid + rerank 的 R@3 / R@5 / MRR / NDCG 均为最高；rerank 相比关闭基线 R@3 +2.5pp、NDCG +0.020，代价是 P50 延迟约 +190ms（120 题 hybrid 逐题 P50 184ms → 374ms，异常自动回退 RRF）。`benchmark/benchmark_result.md` 为 rerank 关闭基线；rerank A/B 明细见 `docs/superpowers/P1_3_RERANK_120.md` 与 `benchmark/p1_3/rerank_{off,on}_120_result.*`。rewrite 为评测专用强制改写（生产默认关闭）；历史 P0-1/P2-1 文档对应扩容前的 52 题基线，RRF k 网格见 `docs/superpowers/P2_1_RRF_K.md`。
 
 ## 主动停止（任务取消）
 
