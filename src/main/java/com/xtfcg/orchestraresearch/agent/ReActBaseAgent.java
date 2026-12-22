@@ -63,7 +63,8 @@ public abstract class ReActBaseAgent extends BaseAgent{
     public static final String AGENT_OUTPUT_METHOD = "AgentOutput";
 
     /**
-     * 记忆栅栏起始标记：addInitInput 的列表末尾必须放它，历史对话追加在其后。
+     * 记忆栅栏起始标记：addInitInput 的列表末尾必须放它，历史对话追加在其后；
+     * 动态记忆块置于历史尾部、当前状态之前，保证 system/task/已有历史构成稳定前缀。
      * 与状态模板首行的"[任务历史记忆到此结束]"成对圈出记忆区，改字需同步两处模板。
      */
     public static final String MEMORY_FENCE_START = "[你的历史记忆从此处开始]";
@@ -156,8 +157,9 @@ public abstract class ReActBaseAgent extends BaseAgent{
             // 如果没有标记为停止，并且当前的步骤小于等于最大步骤，且未收到取消请求
             while (!this.agentStop && this.currentStep <= this.reActConfig.getMaxStep() && !this.sessionCancelled()) {
                 this.buildCurrentParse(inputList);
-                // 每次 LLM 调用前重装配：工作记忆随子任务执行变化
-                this.injectMemoryContext(inputList);
+                // 每次 LLM 调用前重装配：工作记忆随子任务执行变化；
+                // 记忆块放在历史之后、当前状态之前，避免动态内容击穿前缀缓存
+                this.injectMemoryContext(inputList, true);
                 this.ensureHistoryBudget(inputList);
                 this.callingLLM(inputList, tokenCount);
                 log.info("step:{},tokenCount:{}", this.currentStep, tokenCount.get());
@@ -178,7 +180,7 @@ public abstract class ReActBaseAgent extends BaseAgent{
                         需要包含具体的内容，不允许任何省略，最后总结尚未完成的任务并对遇到的问题加以说明
                         """;
                 inputList.add(new UserMessage(text));
-                this.injectMemoryContext(inputList);
+                this.injectMemoryContext(inputList, true);
                 this.ensureHistoryBudget(inputList);
                 this.callingLLM(inputList, tokenCount);
             }
@@ -215,9 +217,21 @@ public abstract class ReActBaseAgent extends BaseAgent{
     }
 
     /**
-     * 装配并原位替换记忆区 SystemMessage（栅栏之后；TASK 区块不重复注入）。
+     * 装配记忆区 SystemMessage 并放在列表末尾（初始舞台：历史尚未产生，等价于栅栏之后）。
      */
     void injectMemoryContext(List<Message> inputList) {
+        injectMemoryContext(inputList, false);
+    }
+
+    /**
+     * 装配并原位替换记忆区 SystemMessage（TASK 区块不重复注入）。
+     * <ul>
+     *   <li>内容未变化：保持原 message 位置不动，避免无谓重排；</li>
+     *   <li>内容变化：移除旧块并插到列表末尾（beforeTrailingStatus=true 时插在最后一条当前状态之前），
+     *       使 system + task + 已有历史 成为一致前缀，提高模型平台前缀缓存命中。</li>
+     * </ul>
+     */
+    void injectMemoryContext(List<Message> inputList, boolean beforeTrailingStatus) {
         if (taskMemorySession == null || taskMemoryCoordinator == null || inputList == null) {
             return;
         }
@@ -225,6 +239,10 @@ public abstract class ReActBaseAgent extends BaseAgent{
             var budget = contextProperties == null ? 0 : contextProperties.getTokenBudget();
             var bundle = taskMemoryCoordinator.assemble(taskMemorySession, budget);
             var text = MemoryContextRenderer.render(bundle);
+            if (memoryContextMessage != null && inputList.contains(memoryContextMessage)
+                    && StrUtil.equals(memoryContextMessage.getText(), text)) {
+                return;
+            }
             if (memoryContextMessage != null) {
                 inputList.remove(memoryContextMessage);
                 memoryContextMessage = null;
@@ -233,7 +251,9 @@ public abstract class ReActBaseAgent extends BaseAgent{
                 return;
             }
             var message = new SystemMessage(text);
-            inputList.add(memoryFenceInsertIndex(inputList), message);
+            var insertAt = beforeTrailingStatus && !inputList.isEmpty()
+                    ? inputList.size() - 1 : inputList.size();
+            inputList.add(insertAt, message);
             memoryContextMessage = message;
         } catch (Exception e) {
             log.warn("记忆上下文注入失败（本次无记忆区）: {}", e.getMessage());
@@ -308,16 +328,6 @@ public abstract class ReActBaseAgent extends BaseAgent{
         } catch (Exception e) {
             log.warn("工作记忆步骤写入失败（任务继续）: {}", e.getMessage());
         }
-    }
-
-    private static int memoryFenceInsertIndex(List<Message> inputList) {
-        int index = inputList.size();
-        for (int i = 0; i < inputList.size(); i++) {
-            if (StrUtil.equals(inputList.get(i).getText(), MEMORY_FENCE_START)) {
-                index = i + 1;
-            }
-        }
-        return index;
     }
 
     /**
