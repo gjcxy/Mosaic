@@ -41,3 +41,4 @@ __pycache__/
 *.jsonl
 benchmark/verify_reviewer16k/*.json
 benchmark/p1_4/channels_kb36.json
+benchmark/cache_baseline/contract_canary_phase5/
