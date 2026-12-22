@@ -24,8 +24,8 @@ def main():
     hard_cases = set(meta["hard_cases"])
     docs = set(meta["docs"])
 
-    if not 50 <= len(qs) <= 80:
-        fail(f"题量 {len(qs)} 不在 50-80")
+    if not 80 <= len(qs) <= 120:
+        fail(f"题量 {len(qs)} 不在 80-120")
     ids = [q["id"] for q in qs]
     if len(ids) != len(set(ids)):
         fail("题目 id 重复")
