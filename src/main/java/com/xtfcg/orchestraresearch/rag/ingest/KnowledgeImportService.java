@@ -6,6 +6,8 @@ import com.xtfcg.orchestraresearch.rag.document.TextChunker;
 import com.xtfcg.orchestraresearch.rag.document.DocumentLoader;
 import com.xtfcg.orchestraresearch.rag.config.VectorStoreConfig;
 import com.xtfcg.orchestraresearch.rag.config.RagProperties;
+import com.xtfcg.orchestraresearch.cache.CacheKeys;
+import com.xtfcg.orchestraresearch.cache.CacheService;
 import com.xtfcg.orchestraresearch.rag.DocMetadata;
 import com.xtfcg.orchestraresearch.rag.SourceType;
 
@@ -59,6 +61,11 @@ public class KnowledgeImportService {
     /** ES 全文索引专用单线程投递池（与知识导入池解耦，双写失败不阻塞导入） */
     @Resource(name = VectorStoreConfig.ES_WRITE_EXECUTOR)
     private ExecutorService esWriteExecutor;
+
+    @Resource
+    private CacheService cacheService;
+    @Resource
+    private CacheKeys cacheKeys;
 
     /** taskId -> 任务 */
     private final Map<String, ImportTask> tasks = new ConcurrentHashMap<>();
@@ -207,6 +214,7 @@ public class KnowledgeImportService {
             esWriteExecutor.execute(() -> syncToEs(task, accepted));
 
             task.setStatus(ImportTaskStatus.SUCCESS);
+            bumpKbVersion("import-success:" + task.getFileHash());
             log.info("知识导入成功 file={} total={} imported={} deduped={} elapsed={}ms",
                     task.getFileName(), chunks.size(), accepted.size(),
                     task.getDedupedChunks().get(), System.currentTimeMillis() - start);
@@ -339,6 +347,7 @@ public class KnowledgeImportService {
             log.warn("ES 标签回填失败（pgvector 已更新，下次启动重试）file={} hash={}: {}",
                     fileName, fileHash, e.getMessage());
         }
+        bumpKbVersion("backfill:" + fileHash);
     }
 
     /**
@@ -361,6 +370,19 @@ public class KnowledgeImportService {
         } catch (Exception e) {
             log.warn("ES 全文索引同步失败（不影响导入结果）file={} hash={}: {}",
                     task.getFileName(), task.getFileHash(), e.getMessage());
+        } finally {
+            bumpKbVersion("es-sync:" + task.getFileHash());
+        }
+    }
+
+    /** 知识库内容或标签变化后递增缓存版本号；缓存关闭或失败静默跳过 */
+    private void bumpKbVersion(String reason) {
+        if (cacheService == null || cacheKeys == null || !cacheService.isEnabled()) {
+            return;
+        }
+        var version = cacheService.increment(cacheKeys.kbVersionKey());
+        if (version != null) {
+            log.info("知识库缓存版本递增 reason={} version={}", reason, version);
         }
     }
 

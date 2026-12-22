@@ -1,6 +1,7 @@
 package com.xtfcg.orchestraresearch.controller;
 
 import cn.hutool.core.util.StrUtil;
+import com.xtfcg.orchestraresearch.cache.CacheBypass;
 import com.xtfcg.orchestraresearch.rag.ingest.ImportTaskResult;
 import com.xtfcg.orchestraresearch.rag.ingest.ImportTaskStatus;
 import com.xtfcg.orchestraresearch.rag.ingest.KnowledgeImportService;
@@ -109,30 +110,32 @@ public class KnowledgeController {
                                         @RequestParam(value = "topK", defaultValue = "3") int topK,
                                         @RequestParam(value = "domain", required = false) String domain,
                                         @RequestParam(value = "docType", required = false) String docType) {
-        var top = Math.min(Math.max(topK, 1), 20);
-        var filter = new SearchFilter(domain, docType);
-        if ("vector".equalsIgnoreCase(strategy)) {
-            var hits = pgVectorRepository.isAvailable()
-                    ? pgVectorRepository.searchSimilar(embeddingService.embed(List.of(query)).get(0), top,
-                            ragProperties.getHybrid().getVectorMinScore(), filter)
-                    : List.<PgVectorRepository.VectorHit>of();
-            return hits.stream().map(h -> new BenchmarkHit(h.fileHash(), h.sourceName(), h.heading(),
-                    h.text(), h.score(), HybridRetriever.chunkKey(h.fileHash(), h.chunkIndex()))).toList();
-        }
-        if ("es".equalsIgnoreCase(strategy)) {
-            return esRagSearchService.searchHits(query, top, filter).stream()
-                    .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.heading(), h.content(), h.score(),
-                            HybridRetriever.chunkKey(h.fileHash(), h.chunkIndex()))).toList();
-        }
-        if ("rewrite".equalsIgnoreCase(strategy)) {
-            // 评测专用：强制走改写（不受生产开关影响）
-            return hybridRetriever.retrieveWithRewrite(query, top, filter, true).stream()
+        try (var ignored = CacheBypass.open()) {
+            var top = Math.min(Math.max(topK, 1), 20);
+            var filter = new SearchFilter(domain, docType);
+            if ("vector".equalsIgnoreCase(strategy)) {
+                var hits = pgVectorRepository.isAvailable()
+                        ? pgVectorRepository.searchSimilar(embeddingService.embed(List.of(query)).get(0), top,
+                                ragProperties.getHybrid().getVectorMinScore(), filter)
+                        : List.<PgVectorRepository.VectorHit>of();
+                return hits.stream().map(h -> new BenchmarkHit(h.fileHash(), h.sourceName(), h.heading(),
+                        h.text(), h.score(), HybridRetriever.chunkKey(h.fileHash(), h.chunkIndex()))).toList();
+            }
+            if ("es".equalsIgnoreCase(strategy)) {
+                return esRagSearchService.searchHits(query, top, filter).stream()
+                        .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.heading(), h.content(), h.score(),
+                                HybridRetriever.chunkKey(h.fileHash(), h.chunkIndex()))).toList();
+            }
+            if ("rewrite".equalsIgnoreCase(strategy)) {
+                // 评测专用：强制走改写（不受生产开关影响）
+                return hybridRetriever.retrieveWithRewrite(query, top, filter, true).stream()
+                        .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.heading(), h.content(), h.score(),
+                                h.chunkKey())).toList();
+            }
+            return hybridRetriever.retrieve(query, top, filter).stream()
                     .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.heading(), h.content(), h.score(),
                             h.chunkKey())).toList();
         }
-        return hybridRetriever.retrieve(query, top, filter).stream()
-                .map(h -> new BenchmarkHit(h.fileHash(), h.title(), h.heading(), h.content(), h.score(),
-                        h.chunkKey())).toList();
     }
 
     /**

@@ -64,6 +64,14 @@ public class EsRagSearchService implements RagSearchService {
 
     @SuppressWarnings("unchecked")
     public List<FullTextHit> searchHits(String query, int topK, SearchFilter filter) {
+        return searchHitsWithStatus(query, topK, filter).hits();
+    }
+
+    /**
+     * 带降级状态的全文检索：异常/索引缺失时 failed=true（供上层决定是否写缓存）。
+     */
+    @SuppressWarnings("unchecked")
+    public SearchOutcome searchHitsWithStatus(String query, int topK, SearchFilter filter) {
         try {
             var safeFilter = filter == null ? SearchFilter.none() : filter;
             var filters = new ArrayList<Query>();
@@ -106,10 +114,10 @@ public class EsRagSearchService implements RagSearchService {
                 results.add(new FullTextHit(title, fileHash, chunkIndex, heading, content,
                         hit.score() == null ? 0.0 : hit.score()));
             }
-            return results;
+            return new SearchOutcome(results, false);
         } catch (Exception e) {
             log.warn("知识库检索失败（索引:{}, query:{}），返回空结果: {}", indexName, query, e.getMessage());
-            return List.of();
+            return new SearchOutcome(List.of(), true);
         }
     }
 
@@ -138,6 +146,13 @@ public class EsRagSearchService implements RagSearchService {
                               String content, double score) {
         public FullTextHit(String title, String fileHash, int chunkIndex, String content, double score) {
             this(title, fileHash, chunkIndex, "", content, score);
+        }
+    }
+
+    /** 全文检索结果与降级标记：failed 仅在 ES 异常/索引不可用时为 true */
+    public record SearchOutcome(List<FullTextHit> hits, boolean failed) {
+        public SearchOutcome {
+            hits = hits == null ? List.of() : List.copyOf(hits);
         }
     }
 }

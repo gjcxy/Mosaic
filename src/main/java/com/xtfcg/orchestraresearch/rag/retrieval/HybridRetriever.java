@@ -59,8 +59,16 @@ public class HybridRetriever {
     }
 
     public List<RetrievalHit> retrieve(String query, int topK, SearchFilter filter) {
+        return retrieveWithOutcome(query, topK, filter).hits();
+    }
+
+    /**
+     * 带降级标记的检索：任一通道失败/嵌入失败/精排失败时 degraded=true，
+     * 供上层判断是否可写入结果缓存（降级结果不缓存）。
+     */
+    public RetrievalOutcome retrieveWithOutcome(String query, int topK, SearchFilter filter) {
         if (topK <= 0) {
-            return List.of();
+            return new RetrievalOutcome(List.of(), false);
         }
         var safeFilter = filter == null ? SearchFilter.none() : filter;
         var hybrid = ragProperties.getHybrid();
@@ -68,6 +76,7 @@ public class HybridRetriever {
         var k = Math.max(1, hybrid.getRrfK());
         log.debug("混合检索 topK={} fetchK={} domain={} docType={}",
                 topK, fetchK, safeFilter.domain(), safeFilter.docType());
+        boolean degraded = false;
 
         // 1. 向量通道：嵌入失败（无 Key/网络问题）降级为仅全文，不阻断检索
         List<PgVectorRepository.VectorHit> vectorHits = List.of();
@@ -77,12 +86,19 @@ public class HybridRetriever {
                 vectorHits = pgVectorRepository.searchSimilar(
                         queryVec, fetchK, hybrid.getVectorMinScore(), safeFilter);
             } catch (Exception e) {
+                degraded = true;
                 log.warn("query 嵌入失败，仅走全文通道: {}", e.getMessage());
             }
+        } else {
+            degraded = true;
         }
 
         // 2. 全文通道（ES 内部已对异常/索引缺失降级为空）
-        var fullTextHits = esRagSearchService.searchHits(query, fetchK, safeFilter);
+        var fullTextOutcome = esRagSearchService.searchHitsWithStatus(query, fetchK, safeFilter);
+        var fullTextHits = fullTextOutcome.hits();
+        if (fullTextOutcome.failed()) {
+            degraded = true;
+        }
 
         // 3. RRF 融合 + 跨通道去重：dedupKey = 内容空白归一化，
         //    每通道记录首次出现名次（最小 rank），同内容两通道的分都计入融合
@@ -105,9 +121,14 @@ public class HybridRetriever {
                         .thenComparing(e -> e.content))
                 .toList();
         // 5. 融合后精排再截断；精排异常/超时回退 RRF 顺序
-        return reorder(query, ranked, topK).stream()
+        var reorderResult = reorder(query, ranked, topK);
+        if (reorderResult.degraded()) {
+            degraded = true;
+        }
+        var hits = reorderResult.entries().stream()
                 .map(e -> new RetrievalHit(e.title, e.fileHash, e.chunkIndex, e.heading, e.content, e.score))
                 .toList();
+        return new RetrievalOutcome(hits, degraded);
     }
 
     /**
@@ -127,27 +148,40 @@ public class HybridRetriever {
 
     public List<RetrievalHit> retrieveWithRewrite(String query, int topK,
                                                   SearchFilter filter, boolean forceRewrite) {
+        return retrieveWithRewriteOutcome(query, topK, filter, forceRewrite).hits();
+    }
+
+    /**
+     * 带降级标记的改写检索：任一子查询降级则整体标记 degraded=true。
+     */
+    public RetrievalOutcome retrieveWithRewriteOutcome(String query, int topK,
+                                                       SearchFilter filter, boolean forceRewrite) {
         if (topK <= 0) {
-            return List.of();
+            return new RetrievalOutcome(List.of(), false);
         }
         var queries = queryRewriteService.rewrite(query, forceRewrite);
         if (queries.size() <= 1) {
-            return retrieve(query, topK, filter);
+            return retrieveWithOutcome(query, topK, filter);
         }
-        var resultLists = queries.stream()
-                .map(effective -> retrieve(effective, topK, filter))
-                .toList();
-        return mergeMultiQuery(resultLists, topK, ragProperties.getHybrid().getRrfK());
+        boolean degraded = false;
+        var resultLists = new ArrayList<List<RetrievalHit>>(queries.size());
+        for (var effective : queries) {
+            var outcome = retrieveWithOutcome(effective, topK, filter);
+            degraded |= outcome.degraded();
+            resultLists.add(outcome.hits());
+        }
+        return new RetrievalOutcome(
+                mergeMultiQuery(resultLists, topK, ragProperties.getHybrid().getRrfK()), degraded);
     }
 
     /**
      * 融合后精排：取 topN 候选交给 reranker，按精排分重排后截断 topK；
      * 开关关闭、候选不足或精排失败时保持 RRF 顺序。
      */
-    private List<RrfEntry> reorder(String query, List<RrfEntry> ranked, int topK) {
+    private ReorderResult reorder(String query, List<RrfEntry> ranked, int topK) {
         var config = ragProperties.getHybrid().getRerank();
         if (!rerankService.isEnabled() || ranked.size() <= topK) {
-            return ranked.stream().limit(topK).toList();
+            return new ReorderResult(ranked.stream().limit(topK).toList(), false);
         }
         int candidateLimit = Math.min(Math.max(1, config.getTopN()), ranked.size());
         var candidates = ranked.subList(0, candidateLimit);
@@ -173,10 +207,20 @@ public class HybridRetriever {
             }
             log.debug("rerank 精排候选 {} 条，返回 {} 条", candidateLimit,
                     Math.min(topK, reordered.size()));
-            return reordered.stream().limit(topK).toList();
+            return new ReorderResult(reordered.stream().limit(topK).toList(), false);
         } catch (Exception e) {
             log.warn("rerank 失败，回退 RRF 顺序: {}", e.getMessage());
-            return ranked.stream().limit(topK).toList();
+            return new ReorderResult(ranked.stream().limit(topK).toList(), true);
+        }
+    }
+
+    private record ReorderResult(List<RrfEntry> entries, boolean degraded) {
+    }
+
+    /** 检索结果与降级标记：degraded=true 表示至少一个通道/嵌入/精排发生降级 */
+    public record RetrievalOutcome(List<RetrievalHit> hits, boolean degraded) {
+        public RetrievalOutcome {
+            hits = hits == null ? List.of() : List.copyOf(hits);
         }
     }
 

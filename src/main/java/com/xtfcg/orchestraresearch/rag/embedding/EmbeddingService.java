@@ -1,4 +1,8 @@
 package com.xtfcg.orchestraresearch.rag.embedding;
+import com.xtfcg.orchestraresearch.cache.CacheBypass;
+import com.xtfcg.orchestraresearch.cache.CacheDomain;
+import com.xtfcg.orchestraresearch.cache.CacheKeys;
+import com.xtfcg.orchestraresearch.cache.CacheService;
 import com.xtfcg.orchestraresearch.observability.ExternalCallCounter;
 import com.xtfcg.orchestraresearch.rag.config.VectorStoreConfig;
 import com.xtfcg.orchestraresearch.rag.config.RagProperties;
@@ -14,8 +18,12 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -34,6 +42,10 @@ public class EmbeddingService {
     private final RagProperties ragProperties;
     @Resource
     private ExternalCallCounter externalCallCounter;
+    @Resource
+    private CacheService cacheService;
+    @Resource
+    private CacheKeys cacheKeys;
 
     public EmbeddingService(VectorStoreConfig.EmbeddingModelConfig config, RagProperties ragProperties) {
         this.config = config;
@@ -41,21 +53,110 @@ public class EmbeddingService {
     }
 
     /**
-     * 批量嵌入：按 batchSize 分片请求（嵌入 API 单次输入有长度限制）
-     *
-     * @param texts 待嵌入文本（非空）
-     * @return 与输入顺序一一对应的向量列表
+     * 批量嵌入：按单条文本内容哈希查缓存，未命中项再按 batchSize 分片请求；
+     * 返回顺序与输入一一对应，失败项不写缓存。benchmark 可通过 {@link CacheBypass} 旁路。
      */
     public List<float[]> embed(List<String> texts) {
         if (CollUtil.isEmpty(texts)) {
             return List.of();
         }
+        if (CacheBypass.isActive() || cacheService == null || cacheKeys == null
+                || !cacheService.isEnabled(CacheDomain.EMBEDDING)) {
+            return embedUncached(texts);
+        }
+        var dimensions = config.getDimensions();
+        var keys = new ArrayList<String>(texts.size());
+        var results = new float[texts.size()][];
+        var missingKeys = new LinkedHashMap<String, String>();
+        for (int i = 0; i < texts.size(); i++) {
+            var text = texts.get(i);
+            var key = cacheKeys.embedding(text, config.getModelName(), dimensions);
+            keys.add(key);
+            var cached = cacheService.get(CacheDomain.EMBEDDING, key, this::decodeVector);
+            if (cached != null && cached.length == dimensions) {
+                results[i] = cached;
+            } else {
+                missingKeys.putIfAbsent(key, text);
+            }
+        }
+        if (!missingKeys.isEmpty()) {
+            var vectors = embedUncached(new ArrayList<>(missingKeys.values()));
+            if (vectors.size() != missingKeys.size()) {
+                throw new EmbeddingException("embedding 数量与请求不一致");
+            }
+            var keyToVector = new LinkedHashMap<String, float[]>();
+            int index = 0;
+            for (var key : missingKeys.keySet()) {
+                var vector = vectors.get(index++);
+                keyToVector.put(key, vector);
+                if (vector != null && vector.length == dimensions) {
+                    try {
+                        cacheService.put(CacheDomain.EMBEDDING, key, encodeVector(vector));
+                    } catch (RuntimeException e) {
+                        log.warn("写入 Embedding 缓存失败（忽略）: {}", e.getMessage());
+                    }
+                }
+            }
+            for (int i = 0; i < keys.size(); i++) {
+                if (results[i] == null) {
+                    results[i] = keyToVector.get(keys.get(i));
+                }
+            }
+        }
+        var output = new ArrayList<float[]>(texts.size());
+        for (var vector : results) {
+            output.add(vector);
+        }
+        return output;
+    }
+
+    private List<float[]> embedUncached(List<String> texts) {
         var batchSize = Math.max(1, ragProperties.getEmbeddingBatchSize());
         var vectors = new ArrayList<float[]>(texts.size());
         for (List<String> batch : ListUtil.partition(texts, batchSize)) {
             vectors.addAll(embedBatch(batch));
         }
         return vectors;
+    }
+
+    /** 向量缓存编码：little-endian float32 → Base64，外层带 schema/dims */
+    String encodeVector(float[] vector) {
+        var buffer = ByteBuffer.allocate(vector.length * Float.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+        for (float value : vector) {
+            buffer.putFloat(value);
+        }
+        return JSONUtil.createObj()
+                .set("schema", 1)
+                .set("dims", vector.length)
+                .set("encoding", "f32base64")
+                .set("data", Base64.getEncoder().encodeToString(buffer.array()))
+                .toString();
+    }
+
+    /** 向量缓存解码：schema/维度/长度不合法时抛异常，由 CacheService 删除损坏值并按 miss 处理 */
+    float[] decodeVector(String raw) {
+        var obj = JSONUtil.parseObj(raw);
+        if (obj.getInt("schema", -1) != 1) {
+            throw new IllegalArgumentException("unsupported embedding cache schema");
+        }
+        var dims = obj.getInt("dims", -1);
+        if (dims != config.getDimensions()) {
+            throw new IllegalArgumentException("embedding cache dims mismatch: " + dims);
+        }
+        var data = obj.getStr("data");
+        if (StrUtil.isBlank(data)) {
+            throw new IllegalArgumentException("embedding cache missing data");
+        }
+        var bytes = Base64.getDecoder().decode(data);
+        if (bytes.length != dims * Float.BYTES) {
+            throw new IllegalArgumentException("embedding cache bytes length mismatch");
+        }
+        var buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        var vector = new float[dims];
+        for (int i = 0; i < dims; i++) {
+            vector[i] = buffer.getFloat();
+        }
+        return vector;
     }
 
     /**

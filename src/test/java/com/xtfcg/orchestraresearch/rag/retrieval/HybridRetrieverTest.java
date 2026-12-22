@@ -52,7 +52,8 @@ class HybridRetrieverTest {
                 rerankService, queryRewriteService, ragProperties);
         when(repository.isAvailable()).thenReturn(true);
         when(embeddingService.embed(anyList())).thenReturn(List.of(new float[]{0.1f}));
-        when(esRagSearchService.searchHits(any(), anyInt(), any(SearchFilter.class))).thenReturn(List.of());
+        when(esRagSearchService.searchHitsWithStatus(any(), anyInt(), any(SearchFilter.class)))
+                .thenReturn(outcome(List.of()));
         when(rerankService.isEnabled()).thenReturn(false);
     }
 
@@ -68,13 +69,17 @@ class HybridRetrieverTest {
         return new EsRagSearchService.FullTextHit("全文标题", "hash-f", 1, content, 8.0);
     }
 
+    private static EsRagSearchService.SearchOutcome outcome(List<EsRagSearchService.FullTextHit> hits) {
+        return new EsRagSearchService.SearchOutcome(hits, false);
+    }
+
     @Test
     void rrfFusesChannelsAndDedupesAcrossChannels() {
         // 向量通道: [V1(rank1), V2(rank2)]；全文通道: [F1(rank1), V2(rank2, 与向量通道 V2 同内容)]
         when(repository.searchSimilar(any(), anyInt(), anyDouble(), any(SearchFilter.class))).thenReturn(
                 List.of(vectorHit("向量内容一"), vectorHit("向量内容二")));
-        when(esRagSearchService.searchHits(eq("查询"), eq(6), any(SearchFilter.class))).thenReturn(
-                List.of(fullTextHit("全文内容一"), fullTextHit("向量内容二")));
+        when(esRagSearchService.searchHitsWithStatus(eq("查询"), eq(6), any(SearchFilter.class))).thenReturn(
+                outcome(List.of(fullTextHit("全文内容一"), fullTextHit("向量内容二"))));
 
         var hits = retriever.retrieve("查询", 3);
 
@@ -85,7 +90,7 @@ class HybridRetrieverTest {
         assertThat(hits).hasSize(3);
         // fetchK = topK × 2 传给两通道
         verify(repository).searchSimilar(any(), eq(6), anyDouble(), any(SearchFilter.class));
-        verify(esRagSearchService).searchHits(eq("查询"), eq(6), any(SearchFilter.class));
+        verify(esRagSearchService).searchHitsWithStatus(eq("查询"), eq(6), any(SearchFilter.class));
         // 向量通道标题用 source_name
         assertThat(hits.get(0).title()).isEqualTo("向量来源.docx");
         // 融合命中保留块标识（首次出现通道：向量）
@@ -96,12 +101,12 @@ class HybridRetrieverTest {
     void filterIsPassedToBothChannels() {
         var filter = new SearchFilter("ai_industry", "report");
         when(repository.searchSimilar(any(), anyInt(), anyDouble(), eq(filter))).thenReturn(List.of());
-        when(esRagSearchService.searchHits(eq("查询"), eq(6), eq(filter))).thenReturn(List.of());
+        when(esRagSearchService.searchHitsWithStatus(eq("查询"), eq(6), eq(filter))).thenReturn(outcome(List.of()));
 
         retriever.retrieve("查询", 3, filter);
 
         verify(repository).searchSimilar(any(), eq(6), anyDouble(), eq(filter));
-        verify(esRagSearchService).searchHits(eq("查询"), eq(6), eq(filter));
+        verify(esRagSearchService).searchHitsWithStatus(eq("查询"), eq(6), eq(filter));
     }
 
     @Test
@@ -117,8 +122,8 @@ class HybridRetrieverTest {
     @Test
     void pgVectorUnavailableSkipsEmbeddingAndUsesFullTextOnly() {
         when(repository.isAvailable()).thenReturn(false);
-        when(esRagSearchService.searchHits(any(), anyInt(), any(SearchFilter.class))).thenReturn(
-                List.of(fullTextHit("全文内容一")));
+        when(esRagSearchService.searchHitsWithStatus(any(), anyInt(), any(SearchFilter.class))).thenReturn(
+                outcome(List.of(fullTextHit("全文内容一"))));
 
         var hits = retriever.retrieve("查询", 3);
 
@@ -159,7 +164,7 @@ class HybridRetrieverTest {
     void nonPositiveTopKReturnsEmptyWithoutAnyCall() {
         assertThat(retriever.retrieve("查询", 0)).isEmpty();
         verify(embeddingService, never()).embed(anyList());
-        verify(esRagSearchService, never()).searchHits(any(), anyInt(), any(SearchFilter.class));
+        verify(esRagSearchService, never()).searchHitsWithStatus(any(), anyInt(), any(SearchFilter.class));
     }
 
     @Test
