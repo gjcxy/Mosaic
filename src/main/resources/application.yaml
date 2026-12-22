@@ -102,7 +102,7 @@ agent-model:
 #  model-name: glm-4.7-flash
   base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
   api-key: ${DASH_SCOPE_API_KEY}
-  model-name: qwen-flash
+  model-name: qwen3.7-flash
   completions-path: /chat/completions
   # 流式输出开关：true 时 GenerationBaseAgent（Writer/Analyst）逐 chunk 推送增量文本；
   # ReAct 路径（Researcher）同步激活流式分支（mergeStreamingChunks 聚合，语义等价）。
@@ -111,7 +111,7 @@ agent-model:
 plan-model:
   base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
   api-key: ${DASH_SCOPE_API_KEY}
-  model-name: qwen4-max
+  model-name: qwen4-35b-a3b
   completions-path: /chat/completions
 
 # 火山 ARK（生产配置参考，开发期停用；恢复生产时取消注释以下块，并注释掉上面的对应配置）
@@ -228,7 +228,7 @@ xtfcg:
             - id: dashscope-main-fallback
               base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
               api-key: ${DASH_SCOPE_API_KEY:}
-              model-name: qwen3.8-max-0902
+              model-name: qwen-flash
               completions-path: /chat/completions
               stream: false
               timeoutMs: 180000
@@ -242,7 +242,7 @@ xtfcg:
             - id: dashscope-plan-fallback
               base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
               api-key: ${DASH_SCOPE_API_KEY:}
-              model-name: deepseek-v4.1-flash
+              model-name: deepseek-v4.1-flash-1214
               completions-path: /chat/completions
               stream: false
               timeoutMs: 180000
