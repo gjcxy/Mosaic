@@ -146,6 +146,22 @@ embedding-model:
   max-retries: 2
 
 xtfcg:
+  cache:
+    enabled: false            # 业务缓存总开关（灰度/回滚）；false 时全部走直通
+    key-prefix: CACHE
+    max-value-bytes: 65536
+    rag:
+      enabled: true
+      ttl-seconds: 86400      # 24h；知识库变更由版本号失效
+    embedding:
+      enabled: true
+      ttl-seconds: 604800     # 7d；模型/维度变化由 key 隔离
+    search:
+      enabled: true
+      ttl-seconds: 21600      # 6h；按内容时效性调整
+    rewrite:
+      enabled: false
+      ttl-seconds: 86400
   ai:
     memory:
       working:
