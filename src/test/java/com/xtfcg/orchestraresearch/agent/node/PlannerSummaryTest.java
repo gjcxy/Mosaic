@@ -62,7 +62,7 @@ class PlannerSummaryTest {
 
         var summary = planner.latestBatchSummary(List.of(node));
 
-        assertThat(summary).isEqualTo("passed=false; score=62; 缺第四章");
+        assertThat(summary).isEqualTo("[reviewerAgent] 审核:\npassed=false; score=62; 缺第四章");
     }
 
     @Test

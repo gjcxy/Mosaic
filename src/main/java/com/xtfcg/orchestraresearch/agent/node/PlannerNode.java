@@ -320,15 +320,18 @@ public class PlannerNode extends ReActBaseAgent {
             }
         }
         if (nodes.size() == 1) {
-            return nodeSummary(nodes.get(0));
+            return labeledSummary(nodes.get(0));
         }
         var sb = new StringBuilder();
         for (SubTaskNode node : nodes) {
-            sb.append('[').append(node.getSubTask()).append("]:\n")
-                    .append(nodeSummary(node)).append('\n');
+            sb.append(labeledSummary(node)).append('\n');
         }
         sb.append(StrUtil.format("(共 {} 项并行子任务)", nodes.size()));
         return sb.toString();
+    }
+
+    private static String labeledSummary(SubTaskNode node) {
+        return "[" + node.getAgent() + "] " + node.getSubTask() + ":\n" + nodeSummary(node);
     }
 
     private static String nodeSummary(SubTaskNode node) {
@@ -614,6 +617,11 @@ public class PlannerNode extends ReActBaseAgent {
                                @ToolParam(description = "子任务内容") String subTask,
                                @ToolParam(description = "完成任务的最大步数") int maxStep,
                                @ToolParam(description = "并行分组标识（可选）：同一轮规划出的、groupId 相同的子任务并行执行；不填则串行执行", required = false) String groupId) {
+        // 待执行队列守卫：之前轮次规划的子任务还未执行完时，拒绝继续追加规划，避免队列积压与误判
+        var pendingRejection = checkPendingQueue();
+        if (pendingRejection != null) {
+            return pendingRejection;
+        }
         // 返修/格式返工守卫：审核后的返修受 maxRevisionRounds 限制；
         // 门禁格式返工不占返修额度，但受独立的 maxContractRetries 限制。
         var rejection = checkWriterDispatch(agent);
@@ -623,6 +631,12 @@ public class PlannerNode extends ReActBaseAgent {
         var res = subTaskChain.stream()
                 .reduce((x,y) -> y) // 获取最后一个元素
                 .map(p -> { // 对最后一个任务进行描述，生成了新的子任务
+                    if (p.getStatus() == PlanItemStatus.PENDING
+                            && StrUtil.isBlank(p.getResult()) && StrUtil.isBlank(p.getSummary())) {
+                        return StrUtil.format(
+                                "子任务{}尚未执行（本轮待执行队列中，暂无结果）\n成功规划下一个子任务节点:{}",
+                                p.getSubTask(), subTask);
+                    }
                     var result = "子任务{}的执行结果:\n{}\n基于此结果成功规划下一个子任务节点:{}";
                     return StrUtil.format(result, p.getSubTask(), p.getResult(), subTask);
                 })
@@ -656,6 +670,30 @@ public class PlannerNode extends ReActBaseAgent {
         // 计划骨架先落 PENDING 项：任务中断/重启后可恢复出完整子任务链
         this.onMemoryStepCompleted(this.buildPlannedWrite(subTaskNode));
         return res;
+    }
+
+    /**
+     * 待执行队列守卫：存在上一轮（round &lt; currentStep）规划但尚未执行的子任务时，
+     * 拒绝继续追加新子任务并明确提示等待，避免模型把队列中的空结果误判为“执行返回空”。
+     *
+     * @return null 表示允许规划；否则返回给模型的拒绝提示
+     */
+    String checkPendingQueue() {
+        var pending = new ArrayList<String>();
+        for (var node : subTaskChain) {
+            if (node.getStatus() == PlanItemStatus.PENDING
+                    && (node.getRound() == null || node.getRound() < this.currentStep)) {
+                pending.add(StrUtil.format("[{}]{}", node.getAgent(),
+                        StrUtil.truncateUtf8(StrUtil.nullToEmpty(node.getSubTask()), 60)));
+            }
+        }
+        if (pending.isEmpty()) {
+            return null;
+        }
+        log.warn("[{}] 仍有 {} 个待执行子任务（之前轮次规划），拒绝继续规划", name(), pending.size());
+        return StrUtil.format(
+                "仍有 {} 个待执行子任务尚未执行（{}）：请等待其执行完成后再规划新的子任务，不要重复规划或假设它们返回空",
+                pending.size(), String.join("；", pending));
     }
 
     /**
@@ -970,12 +1008,18 @@ public class PlannerNode extends ReActBaseAgent {
         private PlanItemStatus status = PlanItemStatus.PENDING;
 
         public String strInStatus() {
+            if (status == PlanItemStatus.PENDING
+                    && StrUtil.isBlank(summary) && StrUtil.isBlank(result)) {
+                return StrUtil.format("[{},Task:{},Status:PENDING,Result:待执行（尚未执行）]",
+                        agent, subTask);
+            }
             var value = StrUtil.isNotBlank(summary) ? summary : StrUtil.nullToEmpty(result);
             var display = value.length() <= STATUS_SUMMARY_CHARS ? value
                     : StrUtil.subPre(value, STATUS_SUMMARY_CHARS) + "…[已截断]";
-            return StrUtil.format("[{},Task:{},Result:{},resultStep:{}]",
+            return StrUtil.format("[{},Task:{},Status:{},Result:{},resultStep:{}]",
                     agent,
                     subTask,
+                    status == null ? PlanItemStatus.PENDING : status,
                     display,
                     resultStep);
         }
