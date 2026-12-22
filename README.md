@@ -155,15 +155,16 @@ src/main/java/com/xtfcg/orchestraresearch/
 
 **降级策略**：任一通道不可用（ES 宕机 / pgvector 未起 / 嵌入失败）只降级不阻断——单通道退化为该通道直接排序，研究员采集流程不受影响。ES 写入失败不影响导入成功（数据仍可被向量通道检索）。
 
-**检索层评测**（`benchmark/benchmark_questions.json` 52 题 × 5 类题型 + 4 类难例，块级 gold；运行库 30 篇/36 块，`vector-min-score=0.35`；`benchmark/run_benchmark.py` 一键复跑，`benchmark/benchmark_result.md` 结果）：
+**检索层评测**（`benchmark/benchmark_questions.json` 120 题 × 5 类题型 + 4 类难例，块级 gold；覆盖 29 篇内置文档 / 运行库 30 篇 36 块，`vector-min-score=0.35`；`benchmark/run_benchmark.py` 一键复跑，`benchmark/benchmark_result.md` 结果）：
 
 | 策略 | Recall@3 | Recall@5 | Precision@3 | MRR@5 | NDCG@5 |
 |---|---:|---:|---:|---:|---:|
-| hybrid（RRF 融合） | 94.2% | 98.1% | 35.9% | 0.804 | 0.829 |
-| vector（纯向量） | 92.3% | 92.3% | 34.6% | 0.747 | 0.757 |
-| es（纯全文） | 88.5% | 92.3% | 34.6% | 0.794 | 0.801 |
+| hybrid（RRF 融合） | 96.7% | 99.2% | 36.9% | 0.901 | 0.912 |
+| rewrite（强制改写，评测用） | 97.5% | 98.3% | 37.5% | 0.891 | 0.908 |
+| vector（纯向量） | 96.7% | 96.7% | 37.5% | 0.886 | 0.891 |
+| es（纯全文） | 94.2% | 95.8% | 36.1% | 0.893 | 0.885 |
 
-块级 gold 下 hybrid 的 Recall@3 / Recall@5 / MRR 均为最高；纯通道各有短板（vector R@5 92.3%，ES R@3 88.5%）。P@3 理论上限 42.3%（39 题仅 1 个 gold 块）。详细报表与验收见 `docs/superpowers/P0_1_BENCHMARK.md`，RRF k 网格见 `docs/superpowers/P2_1_RRF_K.md`。
+块级 gold 下 hybrid 的 Recall@5 / MRR / NDCG 均为最高；rewrite 为评测专用强制改写（生产默认关闭），R@3 略高但 MRR/NDCG 低于 hybrid；纯通道各有短板（vector R@5 96.7%，ES R@3 94.2%）。详细报表见 `benchmark/benchmark_result.md`；历史 P0-1/P2-1 文档对应扩容前的 52 题基线，RRF k 网格见 `docs/superpowers/P2_1_RRF_K.md`。
 
 ## 主动停止（任务取消）
 
