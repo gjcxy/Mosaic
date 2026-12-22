@@ -1,7 +1,11 @@
 package com.xtfcg.orchestraresearch.tool;
 
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONUtil;
 import com.alibaba.cloud.ai.toolcalling.tavily.TavilySearchService;
+import com.xtfcg.orchestraresearch.cache.CacheDomain;
+import com.xtfcg.orchestraresearch.cache.CacheKeys;
+import com.xtfcg.orchestraresearch.cache.CacheService;
 import com.xtfcg.orchestraresearch.observability.ExternalCallCounter;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +34,10 @@ public class SearchTool {
     private TavilySearchService tavilySearchService;
     @Resource
     private ExternalCallCounter externalCallCounter;
+    @Resource
+    private CacheService cacheService;
+    @Resource
+    private CacheKeys cacheKeys;
     // 单次查询最多返回条数：防止一次搜索把太多结果塞进 ReAct 历史
     @Value("${xtfcg.ai.tools.search.max-results:5}")
     private int maxResults = 5;
@@ -50,6 +58,19 @@ public class SearchTool {
             return "未搜索到任何结果，请尝试更换关键词或使用同义词。";
         }
         log.info("网络搜索 query 规则：原始[{}] → 生效{}条{}", query, queries.size(), queries);
+        int limit = Math.max(1, this.maxResults);
+        int contentLimit = Math.max(1, this.contentBytes);
+        boolean cacheEnabled = cacheService != null && cacheKeys != null
+                && cacheService.isEnabled(CacheDomain.SEARCH);
+        String cacheKey = null;
+        if (cacheEnabled) {
+            cacheKey = cacheKeys.search(queries, limit, contentLimit);
+            var cached = cacheService.get(CacheDomain.SEARCH, cacheKey, SearchTool::decodeCached);
+            if (cached != null) {
+                log.info("网络搜索命中缓存 query={} 生效{}条", query, queries.size());
+                return cached;
+            }
+        }
 
         var perQueryContents = new ArrayList<List<SearchContentView>>();
         int nullResponses = 0;
@@ -102,7 +123,6 @@ public class SearchTool {
                     : "未搜索到任何结果，请尝试更换关键词或使用同义词。";
         }
 
-        int limit = Math.max(1, this.maxResults);
         var sb = new StringBuilder();
         sb.append(StrUtil.format("搜索关键词[{}]共找到{}条结果（最多展示{}条）[生效查询{}条]:\n",
                 query, contents.size(), limit, queries.size()));
@@ -113,10 +133,34 @@ public class SearchTool {
         for (var content : contents.values().stream().limit(limit).toList()) {
             sb.append(index++).append(". ").append(content.title()).append('\n')
                     .append("   内容: ").append(StrUtil.truncateUtf8(
-                            content.content(), Math.max(1, this.contentBytes))).append('\n')
+                            content.content(), contentLimit)).append('\n')
                     .append("   来源: ").append(content.url()).append('\n');
         }
-        return sb.toString();
+        var output = sb.toString();
+        // 部分子查询失败/无响应属于降级结果，不写缓存
+        if (cacheEnabled && lastError == null && nullResponses == 0) {
+            cacheService.put(CacheDomain.SEARCH, cacheKey, encodeCached(output));
+        }
+        return output;
+    }
+
+    static String encodeCached(String text) {
+        return JSONUtil.createObj()
+                .set("schema", 1)
+                .set("text", text)
+                .toString();
+    }
+
+    static String decodeCached(String raw) {
+        var obj = JSONUtil.parseObj(raw);
+        if (obj.getInt("schema", -1) != 1) {
+            throw new IllegalArgumentException("unsupported search cache schema");
+        }
+        var text = obj.getStr("text");
+        if (text == null) {
+            throw new IllegalArgumentException("search cache missing text");
+        }
+        return text;
     }
 
     /**
