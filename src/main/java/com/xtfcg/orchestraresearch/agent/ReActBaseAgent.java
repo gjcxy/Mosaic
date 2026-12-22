@@ -71,6 +71,10 @@ public abstract class ReActBaseAgent extends BaseAgent{
     // 历史压缩标记与每条旧观察保留的字符数
     private static final String COMPACTED_OBSERVATION_MARKER = "[历史观察已压缩";
     private static final int COMPACTED_OBSERVATION_KEEP_CHARS = 200;
+    // 旧 assistant 消息 current_state 的压缩标记与保留字符数（超出预算时才触发，最近步骤保留原文）
+    private static final String COMPACTED_ASSISTANT_MARKER = "…[历史已压缩]";
+    private static final int COMPACTED_THINKING_KEEP_CHARS = 80;
+    private static final int COMPACTED_MEMORY_KEEP_CHARS = 120;
 
     @Resource
     protected ReActConfig reActConfig;
@@ -386,13 +390,93 @@ public abstract class ReActBaseAgent extends BaseAgent{
             compressed++;
             after = TokenEstimator.estimate(inputList);
         }
+        int compressedAssistants = 0;
         if (after > budget) {
-            log.warn("[{}] 历史压缩后仍超预算：{} > {}（压缩 {} 条观察）",
-                    name(), after, budget, compressed);
-        } else {
-            log.info("[{}] 历史压缩：{} -> {} tokens（预算 {}，压缩 {} 条观察）",
-                    name(), before, after, budget, compressed);
+            var assistantIndexes = new ArrayList<Integer>();
+            for (int i = 0; i < inputList.size(); i++) {
+                if (inputList.get(i) instanceof AssistantMessage) {
+                    assistantIndexes.add(i);
+                }
+            }
+            int compressibleAssistants = Math.max(0, assistantIndexes.size() - keep);
+            for (int i = 0; i < compressibleAssistants && after > budget; i++) {
+                int index = assistantIndexes.get(i);
+                var original = inputList.get(index);
+                var compacted = compactAssistantCurrentState(original);
+                if (compacted != original) {
+                    inputList.set(index, compacted);
+                    compressedAssistants++;
+                    after = TokenEstimator.estimate(inputList);
+                }
+            }
         }
+        if (after > budget) {
+            log.warn("[{}] 历史压缩后仍超预算：{} > {}（压缩 {} 条观察 / {} 条 assistant 摘要）",
+                    name(), after, budget, compressed, compressedAssistants);
+        } else {
+            log.info("[{}] 历史压缩：{} -> {} tokens（预算 {}，压缩 {} 条观察 / {} 条 assistant 摘要）",
+                    name(), before, after, budget, compressed, compressedAssistants);
+        }
+    }
+
+    /**
+     * 压缩旧 assistant 消息中的 current_state.thinking/memory（保留 action 与 toolCall 元数据）；
+     * 参数非法、无 current_state 或字段未超阈值时原样返回。
+     */
+    static Message compactAssistantCurrentState(Message message) {
+        if (!(message instanceof AssistantMessage assistant)
+                || assistant.getToolCalls() == null || assistant.getToolCalls().isEmpty()) {
+            return message;
+        }
+        boolean changed = false;
+        var compactedCalls = new ArrayList<AssistantMessage.ToolCall>(assistant.getToolCalls().size());
+        for (var call : assistant.getToolCalls()) {
+            var args = call.arguments();
+            if (StrUtil.isBlank(args) || !args.trim().startsWith("{")) {
+                compactedCalls.add(call);
+                continue;
+            }
+            boolean callChanged = false;
+            try {
+                var json = JSONUtil.parseObj(args);
+                var state = json.getJSONObject("current_state");
+                if (state == null) {
+                    compactedCalls.add(call);
+                    continue;
+                }
+                var thinking = StrUtil.nullToEmpty(state.getStr("thinking"));
+                if (!thinking.contains(COMPACTED_ASSISTANT_MARKER)
+                        && thinking.length() > COMPACTED_THINKING_KEEP_CHARS) {
+                    state.set("thinking", StrUtil.subPre(thinking, COMPACTED_THINKING_KEEP_CHARS)
+                            + COMPACTED_ASSISTANT_MARKER);
+                    callChanged = true;
+                }
+                var memory = StrUtil.nullToEmpty(state.getStr("memory"));
+                if (!memory.contains(COMPACTED_ASSISTANT_MARKER)
+                        && memory.length() > COMPACTED_MEMORY_KEEP_CHARS) {
+                    state.set("memory", StrUtil.subPre(memory, COMPACTED_MEMORY_KEEP_CHARS)
+                            + COMPACTED_ASSISTANT_MARKER);
+                    callChanged = true;
+                }
+                if (callChanged) {
+                    changed = true;
+                    compactedCalls.add(new AssistantMessage.ToolCall(
+                            call.id(), call.type(), call.name(), json.toString()));
+                } else {
+                    compactedCalls.add(call);
+                }
+            } catch (RuntimeException e) {
+                compactedCalls.add(call);
+            }
+        }
+        if (!changed) {
+            return message;
+        }
+        return AssistantMessage.builder()
+                .content(StrUtil.nullToEmpty(assistant.getText()))
+                .properties(Map.of())
+                .toolCalls(compactedCalls)
+                .build();
     }
 
     /**
