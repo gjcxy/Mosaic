@@ -1,7 +1,9 @@
 package com.xtfcg.orchestraresearch.rag.retrieval;
 
+import com.xtfcg.orchestraresearch.observability.ExternalCallCounter;
 import com.xtfcg.orchestraresearch.rag.SearchFilter;
 import com.xtfcg.orchestraresearch.rag.config.RagProperties;
+import jakarta.annotation.Resource;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +24,8 @@ public class HybridRagSearchService implements RagSearchService {
 
     private final HybridRetriever hybridRetriever;
     private final RagProperties ragProperties;
+    @Resource
+    private ExternalCallCounter externalCallCounter;
 
     public HybridRagSearchService(HybridRetriever hybridRetriever, RagProperties ragProperties) {
         this.hybridRetriever = hybridRetriever;
@@ -35,6 +39,9 @@ public class HybridRagSearchService implements RagSearchService {
 
     @Override
     public List<String> search(String query, int topK, SearchFilter filter) {
+        if (externalCallCounter != null) {
+            externalCallCounter.ragSearch();
+        }
         // 改写开关关闭时等同于 retrieve；开启后原 query + 改写 query 各自检索并 RRF 合并
         return hybridRetriever.retrieveWithRewrite(query, topK, filter, false).stream()
                 .map(h -> HybridRetriever.formatHit(h.title(), h.heading(), h.content()))

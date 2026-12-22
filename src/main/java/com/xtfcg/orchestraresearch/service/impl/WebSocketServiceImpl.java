@@ -10,6 +10,7 @@ import com.xtfcg.orchestraresearch.llm.gateway.LlmCallCounter;
 import com.xtfcg.orchestraresearch.llm.gateway.LlmTokenCounter;
 import com.xtfcg.orchestraresearch.message.MessageSession;
 import com.xtfcg.orchestraresearch.message.WSSessionManagement;
+import com.xtfcg.orchestraresearch.observability.ExternalCallCounter;
 import com.xtfcg.orchestraresearch.service.WebSocketService;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
@@ -30,6 +31,7 @@ public class WebSocketServiceImpl implements WebSocketService {
     private final ObservationRegistry observationRegistry;
     private final LlmCallCounter llmCallCounter;
     private final LlmTokenCounter llmTokenCounter;
+    private final ExternalCallCounter externalCallCounter;
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     @Override
@@ -106,8 +108,10 @@ public class WebSocketServiceImpl implements WebSocketService {
                     var costMs = System.currentTimeMillis() - start;
                     var calls = llmCallCounter.drain();
                     var tokens = llmTokenCounter.drain();
-                    log.info("任务完成 耗时:{}s LLM调用次数:{} inputTokens:{} outputTokens:{}",
-                            costMs / 1000.0, calls, tokens.input(), tokens.output());
+                    var externalCalls = externalCallCounter.drain();
+                    log.info("任务完成 耗时:{}s LLM调用次数:{} inputTokens:{} outputTokens:{} 分角色Tokens:{} 外部调用:{}",
+                            costMs / 1000.0, calls, tokens.input(), tokens.output(),
+                            tokens.byRoleSummary(), externalCalls.summary());
                     wsSession.endTask();
                     wsSessionManagement.clean(sessionId);
                 }

@@ -332,7 +332,7 @@ public class DefaultLlmGateway implements LlmGateway {
         if (usage == null) {
             return;
         }
-        tokenCounter.add(usage);
+        tokenCounter.add(role, usage);
         metrics.tokens(role, candidate.id(), usage);
     }
 

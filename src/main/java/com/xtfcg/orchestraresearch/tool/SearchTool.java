@@ -2,6 +2,7 @@ package com.xtfcg.orchestraresearch.tool;
 
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.cloud.ai.toolcalling.tavily.TavilySearchService;
+import com.xtfcg.orchestraresearch.observability.ExternalCallCounter;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.annotation.Tool;
@@ -27,6 +28,8 @@ public class SearchTool {
 
     @Resource
     private TavilySearchService tavilySearchService;
+    @Resource
+    private ExternalCallCounter externalCallCounter;
     // 单次查询最多返回条数：防止一次搜索把太多结果塞进 ReAct 历史
     @Value("${xtfcg.ai.tools.search.max-results:5}")
     private int maxResults = 5;
@@ -53,6 +56,9 @@ public class SearchTool {
         String lastError = null;
         for (var effective : queries) {
             var hits = new ArrayList<SearchContentView>();
+            if (externalCallCounter != null) {
+                externalCallCounter.tavilyQuery();
+            }
             try {
                 var response = tavilySearchService.query(effective);
                 if (response == null) {

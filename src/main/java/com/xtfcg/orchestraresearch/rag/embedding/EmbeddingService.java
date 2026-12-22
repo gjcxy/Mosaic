@@ -1,4 +1,5 @@
 package com.xtfcg.orchestraresearch.rag.embedding;
+import com.xtfcg.orchestraresearch.observability.ExternalCallCounter;
 import com.xtfcg.orchestraresearch.rag.config.VectorStoreConfig;
 import com.xtfcg.orchestraresearch.rag.config.RagProperties;
 
@@ -9,6 +10,7 @@ import cn.hutool.http.HttpRequest;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -30,6 +32,8 @@ public class EmbeddingService {
 
     private final VectorStoreConfig.EmbeddingModelConfig config;
     private final RagProperties ragProperties;
+    @Resource
+    private ExternalCallCounter externalCallCounter;
 
     public EmbeddingService(VectorStoreConfig.EmbeddingModelConfig config, RagProperties ragProperties) {
         this.config = config;
@@ -65,6 +69,9 @@ public class EmbeddingService {
                 "dimensions", config.getDimensions());
 
         for (int attempt = 0; ; attempt++) {
+            if (externalCallCounter != null) {
+                externalCallCounter.embedding(batch.size());
+            }
             try {
                 var resp = HttpRequest.post(url)
                         .header("Authorization", "Bearer " + config.getApiKey())
