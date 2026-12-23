@@ -31,7 +31,7 @@ code { background:#f1f5f9; padding:2px 6px; border-radius:4px; }
 <div class="report">
 <header class="report-header">
 <h1><!--REPORT_TITLE--></h1>
-<p>由 OrchestraResearch 多智能体协同生成</p>
+<p>由 Mosaic 多智能体协同生成</p>
 </header>
 <main>
 <!--REPORT_CONTENT-->

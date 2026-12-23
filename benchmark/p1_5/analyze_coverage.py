@@ -12,7 +12,7 @@ from collections import OrderedDict, defaultdict
 from datetime import datetime
 from pathlib import Path
 
-THREAD_RE = re.compile(r"\[OrchestraResearch\]\s+\[([^\]]+)\]")
+THREAD_RE = re.compile(r"\[(?:OrchestraResearch|Mosaic)\]\s+\[([^\]]+)\]")
 QUERY_RE = re.compile(r"网络搜索 query 规则：原始\[(.*?)\] → 生效(\d+)条")
 REJECT_RE = re.compile(r"重复搜索已拦截 query=(.*?) matched=(.*?) similarity=([0-9.]+)")
 

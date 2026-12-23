@@ -1,4 +1,4 @@
-# OrchestraResearch 基础设施
+# Mosaic 基础设施
 # pgvector:5433（向量存储） + Elasticsearch:9201（全文检索，混合检索全文通道）
 #
 # 如已手动运行 Elasticsearch 8.13.4（监听 9201），可只起 pgvector：

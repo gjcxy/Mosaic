@@ -9,10 +9,10 @@
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>com.xtfcg</groupId>
-    <artifactId>OrchestraResearch</artifactId>
+    <artifactId>Mosaic</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>OrchestraResearch</name>
-    <description>OrchestraResearch</description>
+    <name>Mosaic</name>
+    <description>Mosaic — 多智能体研究报告生成系统</description>
 
     <properties>
         <java.version>17</java.version>

@@ -5,7 +5,7 @@ server:
 
 spring:
   application:
-    name: OrchestraResearch
+    name: Mosaic
 
   # 排除 DashScope 全家自动配置：模型由 ModelConfig 手写管理（走 OpenAI 兼容端点），
   # 不依赖 spring.ai.dashscope.api-key，避免自动配置创建未使用的 bean（agent/audio/image/video 等）
